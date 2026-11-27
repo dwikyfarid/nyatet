@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
+import 'receipt_scan_screen.dart';
 import '../format.dart';
 import '../providers.dart';
 import '../widgets/transaction_detail.dart';
@@ -22,6 +23,15 @@ class TransactionsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Transaksi'),
         actions: [
+          IconButton(
+            tooltip: 'Foto nota',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ReceiptScanScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.photo_camera_outlined),
+          ),
           if (query.isNotEmpty)
             IconButton(
               tooltip: 'Hapus pencarian',

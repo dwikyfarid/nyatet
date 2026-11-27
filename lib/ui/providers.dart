@@ -9,6 +9,7 @@ import '../data/repository/transaction_repository.dart';
 import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
 import '../domain/budget_repository.dart';
+import '../ocr/receipt_reader.dart';
 import '../domain/report_service.dart';
 import '../domain/transaction_service.dart';
 import '../update/apk_bridge.dart';
@@ -223,3 +224,11 @@ final updateServiceProvider = Provider<UpdateService>(
     network: const ConnectivityProbe(),
   ),
 );
+
+
+/// Pembaca OCR (F5). Satu titik untuk mengganti mesin OCR.
+final receiptReaderProvider = Provider<ReceiptReader>((ref) {
+  final reader = MlKitReceiptReader();
+  ref.onDispose(reader.dispose);
+  return reader;
+});
