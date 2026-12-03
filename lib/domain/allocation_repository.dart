@@ -183,6 +183,91 @@ class AllocationRepository {
     return (planned: planned);
   }
 
+  /// U6: salin alokasi bulan [fromMonthKey] ke [toMonthKey]. Hanya kategori
+  /// pengeluaran yang punya alokasi di bulan asal; alokasi lama kategori itu
+  /// di bulan tujuan ditimpa, kategori lain dibiarkan. Alokasi di atas budget
+  /// kategori (batas bulan tujuan) dilewati dan dihitung di `skipped`.
+  /// Total yang melebihi masuk tetap disalin: pemanggil menampilkan
+  /// peringatan memakai `overIncome` (D-15, bukan penolakan).
+  Future<({int copied, int skipped, double total, bool overIncome})>
+      copyAllocations({
+    required AccessPolicy policy,
+    required String fromMonthKey,
+    required String toMonthKey,
+  }) async {
+    final decision = policy.canManageCategories();
+    if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
+    if (fromMonthKey == toMonthKey) {
+      throw AllocationRuleViolation('Bulan asal dan tujuan sama');
+    }
+    final source = await allocationsFor(fromMonthKey);
+    final categories = await (_db.select(_db.categories)
+          ..where((c) => c.type.equals(TransactionType.outFlow)))
+        .get();
+    final outIds = {for (final c in categories) c.id};
+    final limits = await (_db.select(_db.budgets)
+          ..where(
+            (b) => b.month.equals(toMonthKey) & b.type.equals(BudgetType.limit),
+          ))
+        .get();
+    final limitOf = {for (final b in limits) b.categoryId: b.limitAmount};
+    final target = await allocationsFor(toMonthKey);
+    final targetOf = {for (final b in target) b.categoryId: b};
+
+    var copied = 0;
+    var skipped = 0;
+    final saved = <String>[];
+    final now = DateTime.now().toUtc();
+    await _db.transaction(() async {
+      for (final s in source) {
+        if (!outIds.contains(s.categoryId)) continue;
+        final limit = limitOf[s.categoryId];
+        if (limit != null && s.allocatedAmount > limit) {
+          skipped++;
+          continue;
+        }
+        final existing = targetOf[s.categoryId];
+        if (existing == null) {
+          final id = const Uuid().v4();
+          await _db.into(_db.budgets).insert(
+                BudgetsCompanion.insert(
+                  id: id,
+                  month: toMonthKey,
+                  categoryId: s.categoryId,
+                  type: const Value(BudgetType.allocation),
+                  allocatedAmount: Value(s.allocatedAmount),
+                  updatedAt: Value(now),
+                ),
+              );
+          saved.add(id);
+        } else {
+          await (_db.update(_db.budgets)
+                ..where((b) => b.id.equals(existing.id)))
+              .write(
+            BudgetsCompanion(
+              allocatedAmount: Value(s.allocatedAmount),
+              updatedAt: Value(now),
+            ),
+          );
+          saved.add(existing.id);
+        }
+        copied++;
+      }
+    });
+    for (final id in saved) {
+      await _enqueueBudget(id);
+    }
+    final total = await _reports.totalAllocation(toMonthKey);
+    final income =
+        (await _reports.summary(policy, _monthFromKey(toMonthKey))).masuk;
+    return (
+      copied: copied,
+      skipped: skipped,
+      total: total,
+      overIncome: income > 0 && total > income,
+    );
+  }
+
   /// Simpan batas (budget) satu kategori — dipakai F7, tetap admin saja.
   Future<void> setLimit({
     required AccessPolicy policy,

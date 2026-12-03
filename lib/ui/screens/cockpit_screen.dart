@@ -244,7 +244,7 @@ class _BasketTile extends ConsumerWidget {
                 (t.merchant ?? t.note ?? 'Transaksi', t.amount),
             ],
             onOpenTransactions: () =>
-                _openTransactions(ref, type: basket.types.first),
+                openTransactionsWithFilter(ref, type: basket.types.first),
           ),
         );
       },
@@ -368,7 +368,7 @@ class _AllocationTopCard extends ConsumerWidget {
                           count: 0,
                           rangeLabel: 'alokasi − terpakai',
                           topRows: const [],
-                          onOpenTransactions: () => _openTransactions(
+                          onOpenTransactions: () => openTransactionsWithFilter(
                             ref,
                             type: TransactionType.outFlow,
                             categoryId: b.categoryId,
@@ -539,7 +539,7 @@ class _BalanceTap extends ConsumerWidget {
               for (final (t, sign) in rows.take(5))
                 (t.merchant ?? t.note ?? labelTipe(t.type), sign * t.amount),
             ],
-            onOpenTransactions: () => _openTransactions(ref),
+            onOpenTransactions: () => openTransactionsWithFilter(ref),
           ),
         );
       },
@@ -575,7 +575,7 @@ String _range(DateTime d) {
 
 /// "Buka di Transaksi" membawa filter yang sama dengan angka yang diketuk
 /// (SPEC v2 §3.6); filter lain dilepas supaya jumlahnya cocok.
-void _openTransactions(WidgetRef ref, {String? type, String? categoryId}) {
+void openTransactionsWithFilter(WidgetRef ref, {String? type, String? categoryId}) {
   ref.read(txTypeFilterProvider.notifier).state = type;
   ref.read(txSourceFilterProvider.notifier).state = null;
   ref.read(txCategoryFilterProvider.notifier).state = categoryId;
