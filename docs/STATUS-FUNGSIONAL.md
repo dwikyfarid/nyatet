@@ -42,7 +42,7 @@ Kolom "Uji" memakai nama berkas di `test/` kecuali disebut lain; `—` = tidak a
 |---|---|---|---|---|
 | U1 | Token v2, `NumberSourceSheet`, tanggal, papan state | selesai | `lib/ui/v2/tokens.dart`, `number_source_sheet.dart`, `date_field.dart`, `state_views.dart` | `u1_foundation_test`, `u1_golden_test`* |
 | U2 | Beranda cockpit + detail transaksi | selesai | `lib/ui/screens/cockpit_screen.dart`, `lib/ui/widgets/transaction_detail.dart` | `home_and_detail_test`, `u2_golden_test`*, `screens_smoke_test` |
-| U3 | Catat (keypad) | selesai; "keyboard sistem tidak muncul" hanya bisa dibuktikan di perangkat (resep M4) | `lib/ui/screens/quick_add_screen.dart` | `u3_catat_test` (keypad ≥48dp, skala 1.0/1.3; golden `u3_catat_light.png` tersimpan, tanpa tes golden) |
+| U3 | Catat (keypad) | selesai; "keyboard sistem tidak muncul" hanya bisa dibuktikan di perangkat (resep M4) | `lib/ui/screens/quick_add_screen.dart` | `u3_catat_test` (keypad ≥48dp, skala 1.0/1.3; tes golden `U3 catat 360dp light` → `u3_catat_light.png`, `skip: Platform.isLinux`) |
 | U4 | Hasil baca nota | sebagian: layar `ReceiptScanScreen` (gerbang keyakinan <85%, state gagal total) **tidak punya tes widget**; hanya parser, service, tombol, thumbnail | `lib/ui/screens/receipt_scan_screen.dart`, `lib/ocr/receipt_parser.dart` | `u4_ocr_test`, `receipt_ocr_test`, `receipt_parser_test` |
 | U5 | Transaksi (v2 + cari) | selesai | `lib/ui/screens/transactions_screen.dart`, `lib/ui/v2/day_grouped_list.dart` | `u5_transaksi_test`, `f15_filter_widget_test` |
 | U6 | Alokasi | selesai | `lib/ui/screens/allocation_screen.dart` | `u6_alokasi_test`, `allocation_copy_test` |

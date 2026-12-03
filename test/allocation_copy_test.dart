@@ -69,8 +69,7 @@ void main() {
       fromMonthKey: '2026-10',
       toMonthKey: '2026-11',
     );
-    expect(
-        (r.copied, r.skipped, r.total, r.planned), (2, 0, 2200000.0, false));
+    expect((r.copied, r.skipped, r.total, r.planned), (2, 0, 2200000.0, false));
     final nov = await amounts('2026-11');
     expect(nov[ids['Makan']], 1000000);
     expect(nov[ids['Transport']], 500000);
@@ -174,5 +173,68 @@ void main() {
       toMonthKey: '2026-11',
     );
     expect(r.copied, 0);
+  });
+
+  test('review akhir: masuk turun di bawah total → menurunkan tetap boleh',
+      () async {
+    await repo.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: ids['Makan']!,
+      amount: 3000000,
+    );
+    await repo.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: ids['Transport']!,
+      amount: 2000000,
+    );
+    // Pemasukan dikoreksi turun: 5 jt → 1 jt (total alokasi 5 jt > masuk).
+    final income = (await db.select(db.transactions).get())
+        .firstWhere((t) => t.type == TransactionType.inFlow);
+    await (db.update(db.transactions)..where((t) => t.id.equals(income.id)))
+        .write(const TransactionsCompanion(amount: Value(1000000)));
+
+    // Menurunkan satu kategori (masih di atas masuk) dan sampai 0: boleh.
+    await repo.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: ids['Makan']!,
+      amount: 1500000,
+    );
+    await repo.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: ids['Makan']!,
+      amount: 0,
+    );
+    expect(await amounts('2026-11'),
+        {ids['Makan']: 0.0, ids['Transport']: 2000000.0});
+
+    // Menaikkan tetap ditolak selama total > masuk.
+    await expectLater(
+      repo.setAllocation(
+        policy: admin,
+        monthKey: '2026-11',
+        categoryId: ids['Makan']!,
+        amount: 1,
+      ),
+      throwsA(isA<AllocationRuleViolation>()),
+    );
+    // Menurunkan Transport sampai muat, lalu menaikkan lagi dalam batas boleh.
+    await repo.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: ids['Transport']!,
+      amount: 500000,
+    );
+    await repo.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: ids['Makan']!,
+      amount: 500000,
+    );
+    expect(await amounts('2026-11'),
+        {ids['Makan']: 500000.0, ids['Transport']: 500000.0});
   });
 }

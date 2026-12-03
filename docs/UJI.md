@@ -46,7 +46,7 @@ Opsi: `seed: false` (hanya kategori bawaan, untuk state kosong), `seedExtra: (db
 
 ## Golden
 
-`u1_golden_test.dart` dan `u2_golden_test.dart` memakai `skip: Platform.isLinux`: render teks di Linux berbeda dari platform tempat golden dibuat (macOS), sehingga CI Linux melewatinya. Konsekuensinya CI **tidak** menjaga golden. Jalankan di macOS/Windows sebelum mengubah tampilan U1/U2; memperbarui gambar di `test/goldens/` dengan `flutter test --update-goldens <berkas>` hanya bila perubahan tampilan memang disengaja.
+`u1_golden_test.dart`, `u2_golden_test.dart`, dan tes golden `U3 catat 360dp light` di `u3_catat_test.dart` memakai `skip: Platform.isLinux`: render teks di Linux berbeda dari platform tempat golden dibuat (macOS), sehingga CI Linux melewatinya. Konsekuensinya CI **tidak** menjaga golden. Jalankan di macOS/Windows sebelum mengubah tampilan U1/U2/U3; memperbarui gambar di `test/goldens/` dengan `flutter test --update-goldens <berkas>` hanya bila perubahan tampilan memang disengaja.
 
 ## Integration test
 

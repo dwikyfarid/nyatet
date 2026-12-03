@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
 import '../config/dev_tools.dart';
 import '../data/database/app_database.dart';
@@ -178,40 +179,42 @@ final selectedMonthProvider = StateProvider<String>(
 
 /// Satu tempat untuk menyegarkan semua angka uang setelah mutasi.
 /// Kalau hanya daftar transaksi yang di-invalidate, cockpit tetap menampilkan
-/// angka lama sampai aplikasi dibuka ulang (D-16/D-17).
+/// angka lama sampai aplikasi dibuka ulang (D-16/D-17). Daftar ini satu-satunya
+/// sumber untuk kedua varian (WidgetRef & ProviderContainer); provider yang
+/// diturunkan dari provider di bawah (mis. `filteredTransactionsProvider`)
+/// ikut segar lewat `watch`.
+List<ProviderOrFamily> get moneyProviders => [
+      visibleTransactionsProvider,
+      cashSummaryProvider,
+      unallocatedProvider,
+      allocationRowsProvider,
+      categorySpendProvider,
+      goalsProvider,
+      goalHistoryProvider,
+      budgetStatusProvider,
+      draftQueueProvider,
+      pendingDraftsProvider,
+      globalSearchProvider,
+      dashboardDataProvider,
+      dashboardGroupsProvider,
+      periodRowsProvider,
+    ];
+
 extension MoneyRefresh on WidgetRef {
   /// Dipakai layar setelah simpan/ubah/hapus transaksi.
   void refreshMoneyProviders() {
-    invalidate(visibleTransactionsProvider);
-    invalidate(cashSummaryProvider);
-    invalidate(unallocatedProvider);
-    invalidate(allocationRowsProvider);
-    invalidate(goalsProvider);
-    invalidate(goalHistoryProvider);
-    invalidate(budgetStatusProvider);
-    invalidate(draftQueueProvider);
-    invalidate(pendingDraftsProvider);
-    invalidate(dashboardDataProvider);
-    invalidate(dashboardGroupsProvider);
-    invalidate(periodRowsProvider);
+    for (final p in moneyProviders) {
+      invalidate(p);
+    }
   }
 }
 
 extension MoneyRefreshContainer on ProviderContainer {
   /// Varian untuk uji provider tanpa widget.
   void refreshMoneyProviders() {
-    invalidate(visibleTransactionsProvider);
-    invalidate(cashSummaryProvider);
-    invalidate(unallocatedProvider);
-    invalidate(allocationRowsProvider);
-    invalidate(goalsProvider);
-    invalidate(goalHistoryProvider);
-    invalidate(budgetStatusProvider);
-    invalidate(draftQueueProvider);
-    invalidate(pendingDraftsProvider);
-    invalidate(dashboardDataProvider);
-    invalidate(dashboardGroupsProvider);
-    invalidate(periodRowsProvider);
+    for (final p in moneyProviders) {
+      invalidate(p);
+    }
   }
 }
 

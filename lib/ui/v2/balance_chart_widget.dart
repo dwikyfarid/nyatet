@@ -119,7 +119,7 @@ class _BalanceChartState extends State<BalanceChart>
             excludeFromSemantics: true,
             onTapUp: (d) {
               final i = layout.columnAt(d.localPosition);
-              if (i != null && !widget.bars[i].isFuture) widget.onColumnTap(i);
+              if (i != null && widget.bars[i].selectable) widget.onColumnTap(i);
             },
             child: Stack(
               children: [
@@ -136,13 +136,13 @@ class _BalanceChartState extends State<BalanceChart>
                     child: Semantics(
                       key: Key('chart-col-$i'),
                       container: true,
-                      button: !widget.bars[i].isFuture,
+                      button: widget.bars[i].selectable,
                       selected: widget.selected == i,
                       label: widget.bars[i].semanticLabel,
                       value: widget.bars[i].semanticValue,
-                      onTap: widget.bars[i].isFuture
-                          ? null
-                          : () => widget.onColumnTap(i),
+                      onTap: widget.bars[i].selectable
+                          ? () => widget.onColumnTap(i)
+                          : null,
                       child: const SizedBox.expand(),
                     ),
                   ),

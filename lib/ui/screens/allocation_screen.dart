@@ -637,6 +637,7 @@ class _AllocationRow extends ConsumerWidget {
         initial: current == null ? '' : _plain(current),
         otherTotal: otherTotal,
         masuk: masuk,
+        current: current ?? 0,
       ),
     );
     if (text == null) return;
@@ -666,19 +667,24 @@ class _AllocationRow extends ConsumerWidget {
 }
 
 /// Dialog atur alokasi: bila total melebihi masuk, peringatan merah muncul
-/// dan Simpan dinonaktifkan (aturan sama dengan repository, D-15).
+/// dan Simpan dinonaktifkan — kecuali nilai diturunkan, yang selalu boleh
+/// (aturan sama dengan repository, D-15).
 class _AllocationDialog extends StatefulWidget {
   const _AllocationDialog({
     required this.title,
     required this.initial,
     required this.otherTotal,
     required this.masuk,
+    required this.current,
   });
 
   final String title;
   final String initial;
   final double otherTotal;
   final double masuk;
+
+  /// Alokasi tersimpan kategori ini; nilai lebih kecil selalu bisa disimpan.
+  final double current;
 
   @override
   State<_AllocationDialog> createState() => _AllocationDialogState();
@@ -697,8 +703,10 @@ class _AllocationDialogState extends State<_AllocationDialog> {
   @override
   Widget build(BuildContext context) {
     final t = NyatetTokens.of(context);
-    final total = widget.otherTotal + parseRupiah(_controller.text);
+    final value = parseRupiah(_controller.text);
+    final total = widget.otherTotal + value;
     final over = widget.masuk > 0 && total > widget.masuk;
+    final lowering = value < widget.current;
     return AlertDialog(
       title: Text(widget.title),
       content: Column(
@@ -736,8 +744,9 @@ class _AllocationDialogState extends State<_AllocationDialog> {
           child: const Text('Batal'),
         ),
         FilledButton(
-          onPressed:
-              over ? null : () => Navigator.of(context).pop(_controller.text),
+          onPressed: over && !lowering
+              ? null
+              : () => Navigator.of(context).pop(_controller.text),
           child: const Text('Simpan alokasi'),
         ),
       ],

@@ -31,7 +31,8 @@ class PeriodBucket {
   /// Jumlah transaksi yang masuk keranjang (transfer tidak dihitung).
   final int txCount;
 
-  /// Bucket yang awalnya setelah "sekarang"; nilainya selalu 0.
+  /// Bucket yang awalnya setelah "sekarang" — hanya penanda tampilan; angka
+  /// tetap berisi transaksi bertanggal di dalamnya (bisa 0).
   final bool isFuture;
 
   double get balance => masuk - terpakai - disisihkan;
@@ -185,7 +186,9 @@ class PeriodReport {
     bool future,
     Iterable<Transaction> rows,
   ) {
-    final c = future ? CashSummary.empty : ReportService.summarize(rows);
+    // Transaksi selalu masuk bucket tanggalnya, termasuk bertanggal masa
+    // depan; `isFuture` hanya penanda tampilan. Σ bucket = total periode.
+    final c = ReportService.summarize(rows);
     return PeriodBucket(
       label: s.label,
       start: s.start,
@@ -193,7 +196,7 @@ class PeriodReport {
       masuk: c.masuk,
       terpakai: c.terpakai,
       disisihkan: c.disisihkan,
-      txCount: future ? 0 : rows.where((t) => basketOf(t.type) != null).length,
+      txCount: rows.where((t) => basketOf(t.type) != null).length,
       isFuture: future,
     );
   }

@@ -43,7 +43,7 @@ void main() {
     );
   }
 
-  /// Data acak tetap (seed 7) di Okt–Des 2026, semua <= jam beku (bucket masa depan selalu 0).
+  /// Data acak tetap (seed 7) di Okt–Des 2026, semua <= jam beku.
   Future<void> seedRandom() async {
     final rnd = Random(7);
     const types = [
@@ -122,7 +122,8 @@ void main() {
     expect(t.previous.terpakai, 5000);
   });
 
-  test('Tahun: 12 bucket berlabel, bucket mendatang kosong', () async {
+  test('Tahun: 12 bucket berlabel, bucket mendatang tetap berisi tanggalnya',
+      () async {
     await add(TransactionType.inFlow, 100, DateTime(2026, 3, 5));
     await add(TransactionType.outFlow, 40, DateTime(2026, 12, 25));
     final b = await report.buckets(admin, PeriodView.year, DateTime(2026, 6));
@@ -130,8 +131,10 @@ void main() {
     expect(b[2].masuk, 100);
     expect(b[10].isFuture, isFalse); // Nov = bulan berjalan
     expect(b[11].isFuture, isTrue);
-    expect(b[11].terpakai, 0);
-    expect(b[11].txCount, 0);
+    // Review akhir: isFuture hanya penanda tampilan; transaksi bertanggal
+    // Des tetap dihitung supaya Σ bar = total tahun.
+    expect(b[11].terpakai, 40);
+    expect(b[11].txCount, 1);
   });
 
   test('Bulan: Feb 2026 (28 hari) 4 bucket, Okt 2026 (31) 5 bucket', () async {
@@ -166,6 +169,33 @@ void main() {
     final b = await report.buckets(admin, PeriodView.month, DateTime(2026, 11));
     // now = 19 Nov -> Mg3 (15-21) berjalan, Mg4 (22-28) mendatang.
     expect(b.map((x) => x.isFuture), [false, false, false, true, true]);
+  });
+
+  test('review akhir: transaksi bertanggal masa depan tetap di bucket-nya',
+      () async {
+    // now = 19 Nov; 25 Nov (Mg4) dan 30 Nov (Mg5) masih di masa depan.
+    await add(TransactionType.inFlow, 1000, DateTime(2026, 11, 3, 9));
+    await add(TransactionType.outFlow, 300, DateTime(2026, 11, 25, 9));
+    await add(TransactionType.goalDeposit, 200, DateTime(2026, 11, 30, 9));
+    for (final view in [PeriodView.year, PeriodView.month, PeriodView.week]) {
+      final anchor = view == PeriodView.week
+          ? DateTime(2026, 11, 25)
+          : DateTime(2026, 11, 19);
+      final b = await report.buckets(admin, view, anchor);
+      final t = (await report.totals(admin, view, anchor)).current;
+      double sum(double Function(PeriodBucket) f) =>
+          b.fold(0.0, (a, x) => a + f(x));
+      expect(sum((x) => x.masuk), t.masuk, reason: '$view masuk');
+      expect(sum((x) => x.terpakai), t.terpakai, reason: '$view terpakai');
+      expect(sum((x) => x.disisihkan), t.disisihkan, reason: '$view sisih');
+      expect(sum((x) => x.balance), t.sisaKas, reason: '$view balance');
+    }
+    final m = await report.buckets(admin, PeriodView.month, DateTime(2026, 11));
+    expect(m[3].isFuture, isTrue);
+    expect((m[3].terpakai, m[3].txCount), (300.0, 1));
+    expect(m[4].isFuture, isTrue);
+    expect((m[4].disisihkan, m[4].txCount), (200.0, 1));
+    expect(m.fold<int>(0, (n, x) => n + x.txCount), 3);
   });
 
   test('Minggu: ISO Sen-Min lintas bulan', () async {

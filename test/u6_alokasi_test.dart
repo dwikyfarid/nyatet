@@ -148,9 +148,48 @@ void main() {
     h.expectNoErrors();
   });
 
-  testWidgetsScaled('masuk 0 dengan alokasi: label Rencana', (t, scale) async {
-    await pumpScreen(t, const AllocationScreen(),
+  testWidgetsScaled(
+      'total > masuk: menurunkan tetap bisa disimpan, menaikkan tidak',
+      (t, scale) async {
+    final h = await pumpScreen(t, const AllocationScreen(),
         textScale: scale, seed: false, seedExtra: (db) async {
+      await _seed(db);
+      final cats = await db.select(db.categories).get();
+      await db.into(db.budgets).insert(
+            BudgetsCompanion.insert(
+              id: 'over',
+              month: '2026-11',
+              categoryId: cats.firstWhere((c) => c.name == 'Cicilan').id,
+              type: const Value(BudgetType.allocation),
+              allocatedAmount: const Value(4000000),
+              updatedAt: Value(DateTime.utc(2026, 11, 1)),
+            ),
+          );
+    });
+    final id = await _catId(h, t, 'Makan');
+    FilledButton save() => t.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Simpan alokasi'));
+
+    await t.longPress(find.byKey(Key('alokasi-row-$id')));
+    await settleScreen(t, h);
+    // Menaikkan (2 jt → 2,5 jt) saat total sudah > masuk: ditolak.
+    await t.enterText(find.byType(TextField), '2500000');
+    await settleScreen(t, h);
+    expect(find.byKey(const Key('alokasi-dialog-over')), findsOneWidget);
+    expect(save().onPressed, isNull);
+    // Menurunkan (2 jt → 1,5 jt): total masih 10,2 jt > 10 jt, tetap boleh.
+    await t.enterText(find.byType(TextField), '1500000');
+    await settleScreen(t, h);
+    expect(find.byKey(const Key('alokasi-dialog-over')), findsOneWidget);
+    expect(save().onPressed, isNotNull);
+    await t.tap(find.text('Simpan alokasi'));
+    await settleScreen(t, h);
+    expect(find.text('2.080.000 / 1.500.000'), findsOneWidget);
+  });
+
+  testWidgetsScaled('masuk 0 dengan alokasi: label Rencana', (t, scale) async {
+    await pumpScreen(t, const AllocationScreen(), textScale: scale, seed: false,
+        seedExtra: (db) async {
       await _seed(db);
       await (db.delete(db.transactions)
             ..where((x) => x.type.equals(TransactionType.inFlow)))
@@ -286,8 +325,7 @@ void main() {
     expect(find.text('1.120.000 / 2.500.000'), findsOneWidget);
   });
 
-  testWidgetsScaled(
-      'salin melebihi masuk: ditolak, tidak ada yang ditulis',
+  testWidgetsScaled('salin melebihi masuk: ditolak, tidak ada yang ditulis',
       (t, scale) async {
     final h = await pumpScreen(t, const AllocationScreen(),
         textScale: scale, seed: false, seedExtra: (db) async {

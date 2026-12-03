@@ -102,7 +102,9 @@ class AllocationRepository {
   /// - hanya admin (D-03),
   /// - alokasi ≤ budget bila budget kategori itu diisi,
   /// - total alokasi ≤ pemasukan bulan itu; bila pemasukan belum tercatat,
-  ///   alokasi boleh disimpan sebagai **rencana** (dikembalikan `planned=true`).
+  ///   alokasi boleh disimpan sebagai **rencana** (dikembalikan `planned=true`),
+  /// - menurunkan alokasi kategori selalu boleh, walau total masih di atas
+  ///   pemasukan/budget (supaya bisa kembali muat).
   Future<({bool planned})> setAllocation({
     required AccessPolicy policy,
     required String monthKey,
@@ -115,6 +117,14 @@ class AllocationRepository {
       throw AllocationRuleViolation('Alokasi tidak boleh negatif');
     }
 
+    // Menurunkan alokasi selalu boleh (review akhir): bila pemasukan turun di
+    // bawah total, keluarga harus bisa mengurangi alokasi agar kembali muat.
+    final existing = await allocationsFor(monthKey);
+    final currentAmount = existing
+        .where((b) => b.categoryId == categoryId)
+        .fold<double>(0, (sum, b) => sum + b.allocatedAmount);
+    final lowering = amount < currentAmount;
+
     final limitRow = await (_db.select(_db.budgets)
           ..where(
             (b) =>
@@ -123,19 +133,24 @@ class AllocationRepository {
                 b.type.equals(BudgetType.limit),
           ))
         .getSingleOrNull();
-    if (limitRow != null && amount > limitRow.limitAmount) {
+    if (limitRow != null && amount > limitRow.limitAmount && !lowering) {
       throw AllocationRuleViolation(
         'Alokasi melebihi budget kategori ini '
         '(batas Rp ${GoalProgress._rp(limitRow.limitAmount)})',
       );
     }
 
-    final existing = await allocationsFor(monthKey);
     final otherTotal = existing
         .where((b) => b.categoryId != categoryId)
         .fold<double>(0, (sum, b) => sum + b.allocatedAmount);
-    final planned =
-        await _checkWithinIncome(policy, monthKey, otherTotal + amount);
+    bool planned;
+    try {
+      planned =
+          await _checkWithinIncome(policy, monthKey, otherTotal + amount);
+    } on AllocationRuleViolation {
+      if (!lowering) rethrow;
+      planned = false;
+    }
 
     final current = existing.where((b) => b.categoryId == categoryId).toList();
     final now = DateTime.now().toUtc();

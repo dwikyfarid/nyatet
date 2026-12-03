@@ -33,7 +33,8 @@ class ChartBar {
       keluar: b.terpakai + b.disisihkan,
       isFuture: b.isFuture,
       semanticLabel: '${b.label}, ${row.period}',
-      semanticValue: b.isFuture ? 'belum terjadi' : row.values,
+      semanticValue:
+          b.isFuture && b.txCount == 0 ? 'belum terjadi' : row.values,
     );
   }
 
@@ -48,6 +49,10 @@ class ChartBar {
   final String semanticValue;
 
   double get balance => masuk - keluar;
+
+  /// Kolom masa depan kosong tidak bisa dipilih; yang berisi transaksi
+  /// bertanggal masa depan tetap bisa (angkanya ikut total periode).
+  bool get selectable => !isFuture || masuk != 0 || keluar != 0;
 
   @override
   bool operator ==(Object other) =>
@@ -224,8 +229,10 @@ class BalanceChartPainter extends CustomPainter {
     for (var i = 0; i < scene.bars.length; i++) {
       final b = scene.bars[i];
       final cx = l.column(i).center.dx;
-      final dim = sel != null && sel != i ? 0.5 : 1.0;
-      if (!b.isFuture && unit > 0) {
+      // Masa depan diredupkan (penanda tampilan saja, angka tetap digambar).
+      final dim =
+          (sel != null && sel != i ? 0.5 : 1.0) * (b.isFuture ? 0.5 : 1);
+      if (unit > 0) {
         _shadow(canvas, cx, l, b.masuk * unit * k, up: true, dim: dim);
         _shadow(canvas, cx, l, b.keluar * unit * k, up: false, dim: dim);
         _balance(canvas, cx, l, b.balance * unit * k, dim: dim);
@@ -251,7 +258,7 @@ class BalanceChartPainter extends CustomPainter {
     // Gelembung nilai balance di atas kolom terpilih.
     if (sel != null && sel >= 0 && sel < scene.bars.length) {
       final b = scene.bars[sel];
-      if (!b.isFuture) _bubble(canvas, size, l.column(sel).center.dx, b);
+      if (b.selectable) _bubble(canvas, size, l.column(sel).center.dx, b);
     }
   }
 

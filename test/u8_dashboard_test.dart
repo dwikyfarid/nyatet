@@ -223,6 +223,41 @@ void main() {
     if (scale == 1.0) await _snapshot(t, DashboardScreen, 'dashboard.png');
   });
 
+  testWidgetsScaled(
+      'transaksi bertanggal masa depan: Σ bar = tile, bisa dipilih',
+      (t, scale) async {
+    final h = await pumpScreen(t, const DashboardScreen(), textScale: scale,
+        seedExtra: (db) async {
+      await db.into(db.transactions).insert(TransactionsCompanion.insert(
+            id: 'future30',
+            date: DateTime(2026, 11, 30, 9),
+            type: TransactionType.outFlow,
+            amount: 123000,
+            memberEmail: 'bapak@example.com',
+            source: 'manual',
+            createdAt: DateTime(2026, 11, 28),
+            updatedAt: DateTime(2026, 11, 28),
+          ));
+    });
+    final c = (await t.runAsync(() => _totals(h, PeriodView.month)))!.current;
+    expect(find.text(formatRupiah(c.terpakai)), findsOneWidget);
+    final chart = t.widget<BalanceChart>(find.byType(BalanceChart));
+    double sum(double Function(ChartBar) f) =>
+        chart.bars.fold(0.0, (a, b) => a + f(b));
+    expect(chart.bars[4].isFuture, isTrue);
+    expect(chart.bars[4].keluar, 123000);
+    expect(sum((b) => b.masuk), c.masuk);
+    expect(sum((b) => b.keluar), c.terpakai + c.disisihkan);
+    final data = await t.runAsync(() => h.container.read(dashboardDataProvider(
+        (view: PeriodView.month, anchor: DateTime(2026, 11, 28))).future));
+    expect(t.widget<Text>(find.byKey(const Key('dash-period'))).data,
+        'Nov 2026 · ${data!.txCount} transaksi');
+    expect(data.buckets[4].txCount, 1);
+    await _tapColumn(t, h, 4);
+    expect(
+        find.text('29–30 Nov  ▲ 0 · ▼ 123.000 · ▼ −123.000'), findsOneWidget);
+  });
+
   testWidgetsScaled('ketuk kolom → baris angka; ketuk ulang → turun level',
       (t, scale) async {
     final h = await pumpScreen(t, const DashboardScreen(), textScale: scale);

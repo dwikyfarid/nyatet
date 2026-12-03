@@ -70,7 +70,8 @@ void main() {
     expect(await terpakai(), 50000);
   });
 
-  test('tanpa refresh, FutureProvider memang menyajikan angka lama (alasan fix)',
+  test(
+      'tanpa refresh, FutureProvider memang menyajikan angka lama (alasan fix)',
       () async {
     // Layar memegang listener; tanpa invalidate, cache inilah yang tampil.
     final sub = container.listen(cashSummaryProvider, (_, __) {});
@@ -106,8 +107,40 @@ void main() {
     );
     container.refreshMoneyProviders();
 
-    final groups = await services.byCategory(admin, DateTime.now(), Basket.terpakai);
+    final groups =
+        await services.byCategory(admin, DateTime.now(), Basket.terpakai);
     expect(groups.single.total, 45000);
     expect(groups.single.label, 'Makan');
+  });
+
+  test('review akhir: categorySpendProvider ikut segar setelah simpan & hapus',
+      () async {
+    final makan = (await db.select(db.categories).get())
+        .firstWhere((c) => c.name == 'Makan');
+    // Layar Alokasi/Beranda memegang listener (cache aktif).
+    final sub = container.listen(categorySpendProvider, (_, __) {});
+    addTearDown(sub.close);
+    expect(
+        (await container.read(categorySpendProvider.future))[makan.id], isNull);
+
+    // Jalur simpan nyata layar Catat: TransactionService.createManual lalu
+    // refreshMoneyProviders.
+    final service = container.read(transactionServiceProvider);
+    final id = await service.createManual(
+      policy: admin,
+      date: DateTime.now(),
+      type: TransactionType.outFlow,
+      amount: 45000,
+      categoryId: makan.id,
+    );
+    container.refreshMoneyProviders();
+    expect(
+        (await container.read(categorySpendProvider.future))[makan.id], 45000);
+
+    final txn = await db.transactionById(id);
+    await service.delete(policy: admin, txn: txn!);
+    container.refreshMoneyProviders();
+    expect(
+        (await container.read(categorySpendProvider.future))[makan.id], isNull);
   });
 }
