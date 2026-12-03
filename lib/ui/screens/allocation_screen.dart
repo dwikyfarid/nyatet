@@ -216,8 +216,8 @@ class _TopCard extends ConsumerWidget {
     final t = NyatetTokens.of(context);
     final masuk = summary.masuk;
     final tujuan = summary.disisihkan;
-    final belum = unallocated ?? (masuk - allocationTotal);
-    final over = masuk > 0 && allocationTotal > masuk;
+    final belum = unallocated ?? (masuk - allocationTotal - tujuan);
+    final lewat = belum < 0;
     final prev = DateTime(month.year, month.month - 1);
     return Card(
       margin: EdgeInsets.zero,
@@ -258,30 +258,22 @@ class _TopCard extends ConsumerWidget {
                   text: 'Tujuan ${formatShortRupiah(tujuan)}',
                 ),
                 _LegendItem(
-                  swatch: _Swatch.outline(t.controlLine),
-                  text: 'Belum ${formatShortRupiah(belum)}',
+                  swatch: _Swatch.outline(lewat ? t.redText : t.controlLine),
+                  text: lewat
+                      ? '▲ Lewat ${formatShortRupiah(-belum)}'
+                      : 'Belum ${formatShortRupiah(belum)}',
+                  color: lewat ? t.redText : null,
+                  bold: lewat,
                   key: const Key('alokasi-unallocated'),
                 ),
               ],
             ),
-            if (over)
+            if (masuk <= 0 && allocationTotal > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '▲ Alokasi melebihi masuk '
-                  '${formatRupiah(allocationTotal - masuk)}',
-                  key: const Key('alokasi-over'),
-                  style: TextStyle(
-                    color: t.redText,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            if (masuk <= 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'rencana — pemasukan belum masuk',
+                  'Rencana',
+                  key: const Key('alokasi-rencana'),
                   style: TextStyle(fontSize: 12, color: t.label),
                 ),
               ),
@@ -361,12 +353,11 @@ Future<void> _copyFromPrevious(
     ref.refreshMoneyProviders();
     final buf = StringBuffer('${r.copied} alokasi disalin dari $prevLabel');
     if (r.skipped > 0) buf.write(' · ${r.skipped} dilewati (di atas budget)');
-    if (r.overIncome) {
-      buf.write(' · ▲ total alokasi melebihi masuk');
-    }
     messenger.showSnackBar(SnackBar(content: Text(buf.toString())));
   } on AllocationRuleViolation catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    messenger.showSnackBar(
+      SnackBar(content: Text('Tidak disalin — ${e.message}')),
+    );
   }
 }
 
@@ -447,10 +438,18 @@ class _Swatch extends StatelessWidget {
 }
 
 class _LegendItem extends StatelessWidget {
-  const _LegendItem({required this.swatch, required this.text, super.key});
+  const _LegendItem({
+    required this.swatch,
+    required this.text,
+    this.color,
+    this.bold = false,
+    super.key,
+  });
 
   final Widget swatch;
   final String text;
+  final Color? color;
+  final bool bold;
 
   @override
   Widget build(BuildContext context) {
@@ -459,7 +458,14 @@ class _LegendItem extends StatelessWidget {
       children: [
         swatch,
         const SizedBox(width: 6),
-        Text(text, style: const TextStyle(fontSize: 13)),
+        Text(
+          text,
+          style: TextStyle(
+            fontSize: 13,
+            color: color,
+            fontWeight: bold ? FontWeight.w600 : null,
+          ),
+        ),
       ],
     );
   }
@@ -623,66 +629,17 @@ class _AllocationRow extends ConsumerWidget {
     final category = line.category;
     final current = line.allocation;
     final otherTotal = allocationTotal - (current ?? 0);
-    final controller = TextEditingController(
-      text: current == null ? '' : _plain(current),
-    );
     final messenger = ScaffoldMessenger.of(context);
-    final saved = await showDialog<bool>(
+    final text = await showDialog<String>(
       context: context,
-      builder: (ctx) {
-        final t = NyatetTokens.of(ctx);
-        return StatefulBuilder(
-          builder: (ctx, setState) {
-            final total = otherTotal + parseRupiah(controller.text);
-            final over = masuk > 0 && total > masuk;
-            return AlertDialog(
-              title: Text('Alokasi ${category.name}'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: controller,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [RupiahInputFormatter()],
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Alokasi per bulan',
-                      prefixText: 'Rp ',
-                    ),
-                  ),
-                  if (over)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        '▲ Total alokasi melebihi masuk '
-                        '${formatRupiah(total - masuk)}',
-                        key: const Key('alokasi-dialog-over'),
-                        style: TextStyle(
-                          color: t.redText,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  child: const Text('Batal'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                  child: const Text('Simpan alokasi'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (ctx) => _AllocationDialog(
+        title: 'Alokasi ${category.name}',
+        initial: current == null ? '' : _plain(current),
+        otherTotal: otherTotal,
+        masuk: masuk,
+      ),
     );
-    final text = controller.text;
-    if (saved != true) return;
+    if (text == null) return;
 
     final monthKey = ref.read(selectedMonthProvider);
     try {
@@ -705,5 +662,85 @@ class _AllocationRow extends ConsumerWidget {
     } on AllocationRuleViolation catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     }
+  }
+}
+
+/// Dialog atur alokasi: bila total melebihi masuk, peringatan merah muncul
+/// dan Simpan dinonaktifkan (aturan sama dengan repository, D-15).
+class _AllocationDialog extends StatefulWidget {
+  const _AllocationDialog({
+    required this.title,
+    required this.initial,
+    required this.otherTotal,
+    required this.masuk,
+  });
+
+  final String title;
+  final String initial;
+  final double otherTotal;
+  final double masuk;
+
+  @override
+  State<_AllocationDialog> createState() => _AllocationDialogState();
+}
+
+class _AllocationDialogState extends State<_AllocationDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NyatetTokens.of(context);
+    final total = widget.otherTotal + parseRupiah(_controller.text);
+    final over = widget.masuk > 0 && total > widget.masuk;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: _controller,
+            keyboardType: TextInputType.number,
+            inputFormatters: [RupiahInputFormatter()],
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Alokasi per bulan',
+              prefixText: 'Rp ',
+            ),
+          ),
+          if (over)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '▲ Total alokasi melebihi masuk '
+                '${formatRupiah(total - widget.masuk)}',
+                key: const Key('alokasi-dialog-over'),
+                style: TextStyle(
+                  color: t.redText,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed:
+              over ? null : () => Navigator.of(context).pop(_controller.text),
+          child: const Text('Simpan alokasi'),
+        ),
+      ],
+    );
   }
 }

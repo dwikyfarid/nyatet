@@ -137,19 +137,12 @@ class AllocationRepository {
       );
     }
 
-    final month = _monthFromKey(monthKey);
-    final income = (await _reports.summary(policy, month)).masuk;
     final existing = await allocationsFor(monthKey);
     final otherTotal = existing
         .where((b) => b.categoryId != categoryId)
         .fold<double>(0, (sum, b) => sum + b.allocatedAmount);
-    final planned = income <= 0;
-    if (!planned && income - otherTotal - amount < 0) {
-      final overflow = GoalProgress._rp((otherTotal + amount) - income);
-      throw AllocationRuleViolation(
-        'alokasi lebih Rp $overflow dari pemasukan',
-      );
-    }
+    final planned =
+        await _checkWithinIncome(policy, monthKey, otherTotal + amount);
 
     final current = existing
         .where((b) => b.categoryId == categoryId)
@@ -183,13 +176,34 @@ class AllocationRepository {
     return (planned: planned);
   }
 
+  /// Aturan tunggal alokasi (D-15/D-19) untuk simpan dan salin: ditulis bila
+  /// pemasukan bulan itu 0 (disimpan sebagai rencana, mengembalikan true) atau
+  /// total hasil ≤ pemasukan. Selain itu melempar [AllocationRuleViolation].
+  Future<bool> _checkWithinIncome(
+    AccessPolicy policy,
+    String monthKey,
+    double resultingTotal,
+  ) async {
+    final income =
+        (await _reports.summary(policy, _monthFromKey(monthKey))).masuk;
+    if (income <= 0) return true;
+    if (resultingTotal > income) {
+      throw AllocationRuleViolation(
+        'alokasi lebih Rp ${GoalProgress._rp(resultingTotal - income)} '
+        'dari pemasukan',
+      );
+    }
+    return false;
+  }
+
   /// U6: salin alokasi bulan [fromMonthKey] ke [toMonthKey]. Hanya kategori
   /// pengeluaran yang punya alokasi di bulan asal; alokasi lama kategori itu
   /// di bulan tujuan ditimpa, kategori lain dibiarkan. Alokasi di atas budget
   /// kategori (batas bulan tujuan) dilewati dan dihitung di `skipped`.
-  /// Total yang melebihi masuk tetap disalin: pemanggil menampilkan
-  /// peringatan memakai `overIncome` (D-15, bukan penolakan).
-  Future<({int copied, int skipped, double total, bool overIncome})>
+  /// Aturan sama dengan [setAllocation]: bila total hasil > masuk bulan
+  /// tujuan (dan masuk > 0), tidak ada yang ditulis dan dilempar
+  /// [AllocationRuleViolation].
+  Future<({int copied, int skipped, double total, bool planned})>
       copyAllocations({
     required AccessPolicy policy,
     required String fromMonthKey,
@@ -213,6 +227,20 @@ class AllocationRepository {
     final limitOf = {for (final b in limits) b.categoryId: b.limitAmount};
     final target = await allocationsFor(toMonthKey);
     final targetOf = {for (final b in target) b.categoryId: b};
+
+    final toCopy = [
+      for (final s in source)
+        if (outIds.contains(s.categoryId) &&
+            !(limitOf[s.categoryId] != null &&
+                s.allocatedAmount > limitOf[s.categoryId]!))
+          s,
+    ];
+    final copiedIds = {for (final s in toCopy) s.categoryId};
+    final resulting = toCopy.fold<double>(0, (a, b) => a + b.allocatedAmount) +
+        target
+            .where((b) => !copiedIds.contains(b.categoryId))
+            .fold<double>(0, (a, b) => a + b.allocatedAmount);
+    final planned = await _checkWithinIncome(policy, toMonthKey, resulting);
 
     var copied = 0;
     var skipped = 0;
@@ -258,14 +286,7 @@ class AllocationRepository {
       await _enqueueBudget(id);
     }
     final total = await _reports.totalAllocation(toMonthKey);
-    final income =
-        (await _reports.summary(policy, _monthFromKey(toMonthKey))).masuk;
-    return (
-      copied: copied,
-      skipped: skipped,
-      total: total,
-      overIncome: income > 0 && total > income,
-    );
+    return (copied: copied, skipped: skipped, total: total, planned: planned);
   }
 
   /// Simpan batas (budget) satu kategori — dipakai F7, tetap admin saja.

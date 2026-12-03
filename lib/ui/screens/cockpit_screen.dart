@@ -575,7 +575,11 @@ String _range(DateTime d) {
 
 /// "Buka di Transaksi" membawa filter yang sama dengan angka yang diketuk
 /// (SPEC v2 §3.6); filter lain dilepas supaya jumlahnya cocok.
-void openTransactionsWithFilter(WidgetRef ref, {String? type, String? categoryId}) {
+void openTransactionsWithFilter(
+  WidgetRef ref, {
+  String? type,
+  String? categoryId,
+}) {
   ref.read(txTypeFilterProvider.notifier).state = type;
   ref.read(txSourceFilterProvider.notifier).state = null;
   ref.read(txCategoryFilterProvider.notifier).state = categoryId;

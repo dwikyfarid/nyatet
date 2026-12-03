@@ -70,7 +70,7 @@ void main() {
       toMonthKey: '2026-11',
     );
     expect(
-        (r.copied, r.skipped, r.total, r.overIncome), (2, 0, 2200000.0, false));
+        (r.copied, r.skipped, r.total, r.planned), (2, 0, 2200000.0, false));
     final nov = await amounts('2026-11');
     expect(nov[ids['Makan']], 1000000);
     expect(nov[ids['Transport']], 500000);
@@ -97,17 +97,64 @@ void main() {
     expect(nov.keys, [ids['Makan']]);
   });
 
-  test('total melebihi masuk tetap disalin dan ditandai overIncome', () async {
+  test('total melebihi masuk: ditolak, tidak ada yang ditulis', () async {
     await put('2026-10', 'Makan', 4000000);
     await put('2026-10', 'Transport', 3000000);
+    await put('2026-11', 'Sekolah', 100000);
+    await expectLater(
+      repo.copyAllocations(
+        policy: admin,
+        fromMonthKey: '2026-10',
+        toMonthKey: '2026-11',
+      ),
+      throwsA(isA<AllocationRuleViolation>()),
+    );
+    expect(await amounts('2026-11'), {ids['Sekolah']: 100000});
+  });
+
+  test('aturan sama untuk setAllocation dan salin (masuk 5 jt)', () async {
+    // Tepat sama dengan masuk boleh di kedua jalur.
+    await repo.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: ids['Makan']!,
+      amount: 5000000,
+    );
+    await expectLater(
+      repo.setAllocation(
+        policy: admin,
+        monthKey: '2026-11',
+        categoryId: ids['Transport']!,
+        amount: 1,
+      ),
+      throwsA(isA<AllocationRuleViolation>()),
+    );
+    await put('2026-10', 'Makan', 5000000);
     final r = await repo.copyAllocations(
       policy: admin,
       fromMonthKey: '2026-10',
       toMonthKey: '2026-11',
     );
-    expect(r.copied, 2);
-    expect(r.total, 7000000);
-    expect(r.overIncome, isTrue);
+    expect((r.total, r.planned), (5000000.0, false));
+  });
+
+  test('masuk bulan itu 0: boleh disalin dan disimpan sebagai rencana',
+      () async {
+    await put('2026-09', 'Makan', 4000000);
+    await put('2026-09', 'Transport', 3000000);
+    final r = await repo.copyAllocations(
+      policy: admin,
+      fromMonthKey: '2026-09',
+      toMonthKey: '2026-12',
+    );
+    expect((r.copied, r.total, r.planned), (2, 7000000.0, true));
+    final s = await repo.setAllocation(
+      policy: admin,
+      monthKey: '2026-12',
+      categoryId: ids['Sekolah']!,
+      amount: 9000000,
+    );
+    expect(s.planned, isTrue);
   });
 
   test('anggota ditolak; bulan sama ditolak; bulan asal kosong = 0', () async {

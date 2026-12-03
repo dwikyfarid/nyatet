@@ -228,10 +228,11 @@ class ReportService {
     return rows.fold<double>(0, (sum, b) => sum + b.allocatedAmount);
   }
 
-  /// "Belum dialokasikan" = pemasukan bulan − total alokasi (D-15).
+  /// "Belum dialokasikan" = masuk − total alokasi − disisihkan (D-15/D-19;
+  /// SPEC: alokasi + tujuan + belum = masuk).
   Future<double> unallocated(AccessPolicy policy, DateTime month) async {
     final s = await summary(policy, month);
     final alloc = await totalAllocation(monthKey(month));
-    return s.masuk - alloc;
+    return s.masuk - alloc - s.disisihkan;
   }
 }
