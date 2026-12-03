@@ -8,6 +8,7 @@ import 'package:nyatet/domain/access_policy.dart';
 import 'package:nyatet/domain/transaction_service.dart';
 import 'package:nyatet/ocr/fallback_ocr_engine.dart';
 import 'package:nyatet/ocr/ocr_models.dart';
+import 'package:nyatet/ocr/receipt_parser.dart';
 import 'package:nyatet/ocr/receipt_scan_service.dart';
 
 class _FakeEngine implements OcrEngine {
@@ -144,5 +145,48 @@ void main() {
       expect(
           await service.guessCategoryForMerchant('Indomaret'), 'cat-belanja');
     });
+  });
+
+  test('U4: nominal dari TOTAL, bukan TUNAI/KEMBALI (API OcrLine)', () {
+    List<OcrLine> lines(List<String> texts, {double? confidence}) => [
+          for (var i = 0; i < texts.length; i++)
+            OcrLine(
+              text: texts[i],
+              box: Rect.fromLTWH(0, i * 24, 300, 20),
+              confidence: confidence,
+            ),
+        ];
+
+    final parsed = const ReceiptParser().parse(lines([
+      'INDOMARET',
+      'TUNAI 100.000',
+      'KEMBALI 13.000',
+      'TOTAL 87.000',
+    ]));
+    expect(parsed.amount, 87000);
+    expect(parsed.amountRow?.text, contains('TOTAL'));
+
+    final tanpaTotal = const ReceiptParser().parse(lines([
+      'TUNAI 100.000',
+      'KEMBALI 13.000',
+    ]));
+    expect(tanpaTotal.amount, isNot(100000));
+  });
+
+  test('D-79: OcrLine.confidence sampai ke ReceiptRow', () {
+    final parsed = const ReceiptParser().parse([
+      OcrLine(
+        text: 'TOTAL 87.000',
+        box: const Rect.fromLTWH(0, 0, 300, 20),
+        confidence: 0.6,
+      ),
+      OcrLine(
+        text: 'INDOMARET',
+        box: const Rect.fromLTWH(0, 24, 300, 20),
+        confidence: 0.95,
+      ),
+    ]);
+    expect(parsed.amountRow?.confidence, 0.6);
+    expect(parsed.merchantRow?.confidence, 0.95);
   });
 }

@@ -15,7 +15,7 @@ import '../providers.dart';
 import '../widgets/category_selector.dart';
 
 /// Hasil dari [ReceiptScanScreen] untuk layar pemanggil.
-enum ReceiptScanOutcome { saved, retake }
+enum ReceiptScanOutcome { saved, retake, manual }
 
 /// Field yang sedang aktif: ketuk kotak teks di foto = isi field ini.
 enum _Field { amount, date, merchant }
@@ -101,6 +101,15 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
     }
     if (!mounted) return;
     Navigator.of(context).pop(ReceiptScanOutcome.retake);
+  }
+
+  Future<void> _manual() async {
+    final scan = _scan;
+    if (scan != null) {
+      await ref.read(receiptScanServiceProvider).discard(scan.imagePath);
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop(ReceiptScanOutcome.manual);
   }
 
   /// Ketuk kotak teks di foto → isi field aktif dengan nilai baris itu.
@@ -321,6 +330,13 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
               const SizedBox(height: 12),
               FilledButton.tonal(
                   onPressed: _retake, child: const Text('Foto ulang')),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                // D-43: dua aksi — foto ulang atau isi manual. Layar ini
+                // dibuka dari Catat, jadi "isi manual" = kembali ke Catat.
+                onPressed: _manual,
+                child: const Text('Isi manual'),
+              ),
             ],
           ),
         ),
