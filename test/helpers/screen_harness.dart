@@ -111,6 +111,7 @@ Future<HarnessHandle> pumpScreen(
   List<Override> overrides = const [],
   bool seed = true,
   Session? session,
+  Map<String, Object> prefs = const {},
   bool wrapInScaffold = false,
   Future<void> Function(AppDatabase db)? seedExtra,
 }) async {
@@ -118,7 +119,7 @@ Future<HarnessHandle> pumpScreen(
   t.view.devicePixelRatio = 3;
   addTearDown(t.view.reset);
 
-  SharedPreferences.setMockInitialValues({});
+  SharedPreferences.setMockInitialValues(Map.of(prefs));
   final errors = <FlutterErrorDetails>[];
 
   final db = AppDatabase.memory();

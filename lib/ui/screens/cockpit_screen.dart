@@ -28,6 +28,7 @@ class CockpitScreen extends ConsumerWidget {
     final goals = ref.watch(goalsProvider);
     final allocations = ref.watch(allocationRowsProvider);
     final pending = ref.watch(pendingDraftsProvider);
+    final showAlloc = ref.watch(allocationVisibleProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -97,12 +98,14 @@ class CockpitScreen extends ConsumerWidget {
               data: (s) => _BalanceTap(summary: s, month: month),
             ),
             const SizedBox(height: 12),
-            allocations.when(
-              loading: () => const SizedBox.shrink(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (rows) => _AllocationTopCard(rows: rows),
-            ),
-            const SizedBox(height: 12),
+            if (showAlloc) ...[
+              allocations.when(
+                loading: () => const SizedBox.shrink(),
+                error: (e, _) => _ErrorBanner(message: '$e'),
+                data: (rows) => _AllocationTopCard(rows: rows),
+              ),
+              const SizedBox(height: 12),
+            ],
             goals.when(
               loading: () => const SizedBox.shrink(),
               error: (e, _) => _ErrorBanner(message: '$e'),
@@ -559,7 +562,9 @@ class _BalanceTap extends ConsumerWidget {
           ),
         );
       },
-      onLongPress: () => ref.read(homeTabProvider.notifier).state = 2,
+      onLongPress: ref.watch(allocationVisibleProvider)
+          ? () => ref.read(homeTabProvider.notifier).state = 2
+          : null,
       child: _BalanceCard(summary: summary, month: month),
     );
   }

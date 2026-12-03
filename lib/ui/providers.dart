@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
@@ -218,8 +219,51 @@ extension MoneyRefreshContainer on ProviderContainer {
   }
 }
 
-/// Tab aktif beranda: 0 transaksi, 1 antrean, 2 antrean (badge), 3 alokasi.
+/// Tab aktif beranda (indeks logis tetap): 0 beranda, 1 transaksi,
+/// 2 alokasi, 3 tujuan. Saat Alokasi disembunyikan (lihat
+/// [allocationVisibleProvider]) indeks 2 tidak dipakai, indeks lain tetap.
 final homeTabProvider = StateProvider<int>((ref) => 0);
+
+/// Saklar admin: anak boleh melihat Alokasi (default nonaktif). Disimpan
+/// lokal di SharedPreferences.
+// TODO(sync): pindahkan ke pengaturan keluarga yang disinkronkan setelah
+// backend D-39 terbit; saat ini hanya per perangkat.
+class ShowAllocationToChildNotifier extends StateNotifier<bool> {
+  ShowAllocationToChildNotifier({bool? initial}) : super(initial ?? false) {
+    if (initial == null) _load();
+  }
+
+  static const prefsKey = 'show_allocation_to_child';
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final v = prefs.getBool(prefsKey);
+      if (v != null && mounted) state = v;
+    } catch (_) {
+      // Prefs tak terbaca: tetap pada default nonaktif.
+    }
+  }
+
+  Future<void> set(bool value) async {
+    state = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(prefsKey, value);
+  }
+}
+
+final showAllocationToChildProvider =
+    StateNotifierProvider<ShowAllocationToChildNotifier, bool>(
+  (ref) => ShowAllocationToChildNotifier(),
+);
+
+/// Apakah Alokasi tampil untuk role saat ini: admin selalu, anak hanya bila
+/// saklar aktif.
+final allocationVisibleProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(sessionProvider).isAdmin ||
+      ref.watch(showAllocationToChildProvider),
+);
 
 final cashSummaryProvider = FutureProvider<CashSummary>((ref) {
   final service = ref.watch(reportServiceProvider);
