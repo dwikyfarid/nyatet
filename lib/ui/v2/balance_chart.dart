@@ -4,8 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../domain/period_report.dart';
-import '../format.dart';
+import 'chart_labels.dart';
 import 'tokens.dart';
+
+export 'balance_chart_widget.dart';
+export 'chart_labels.dart';
 
 /// Satu kolom chart Dashboard (SPEC v2 §9): bayangan masuk ke atas,
 /// bayangan keluar (terpakai + disisihkan, D-67 butir 4) ke bawah, dan bar
@@ -56,81 +59,6 @@ class ChartBar {
 
   @override
   int get hashCode => Object.hash(label, masuk, keluar, isFuture);
-}
-
-/// Baris angka di bawah chart: `22–28 Nov  ▲ 5.900.000 · ▼ 2.550.000 ·
-/// +3.350.000`; balance negatif `▼ −900.000` (merah di layar).
-({String period, String values, String balance, bool negative, String text})
-    chartLabelRow(PeriodView view, PeriodBucket b) {
-  final period = bucketPeriodLabel(view, b);
-  final keluar = b.terpakai + b.disisihkan;
-  final bal = b.balance;
-  final negative = bal < 0;
-  final balance = negative
-      ? '▼ −${plainNumber(bal.abs())}'
-      : bal == 0
-          ? '0'
-          : '+${plainNumber(bal)}';
-  final head = '▲ ${plainNumber(b.masuk)} · ▼ ${plainNumber(keluar)} · ';
-  return (
-    period: period,
-    values: '$head$balance',
-    balance: balance,
-    negative: negative,
-    text: '$period  $head$balance',
-  );
-}
-
-/// `5.900.000` — rupiah lengkap tanpa `Rp` (baris angka chart).
-String plainNumber(double v) => formatRupiah(v.abs()).replaceFirst('Rp ', '');
-
-const _bulan = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
-];
-const _hari = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-
-/// Nama periode satu bucket: Tahun `Nov 2026`, Bulan `22–28 Nov`,
-/// Minggu `Sab, 28 Nov`.
-String bucketPeriodLabel(PeriodView view, PeriodBucket b) {
-  final s = b.start;
-  final last = DateTime(b.end.year, b.end.month, b.end.day - 1);
-  switch (view) {
-    case PeriodView.year:
-      return '${_bulan[s.month - 1]} ${s.year}';
-    case PeriodView.month:
-      if (last.day == s.day) return '${s.day} ${_bulan[s.month - 1]}';
-      return '${s.day}–${last.day} ${_bulan[s.month - 1]}';
-    case PeriodView.week:
-    case PeriodView.day:
-      return '${_hari[s.weekday - 1]}, ${s.day} ${_bulan[s.month - 1]}';
-  }
-}
-
-/// Nominal ringkas chart: `5,9 jt`, `3,35 jt`, `900 rb`, `0`, dengan `−`
-/// untuk negatif dan `+` bila [signed].
-String chartCompact(double v, {bool signed = false}) {
-  final abs = v.abs();
-  final sign = v < 0 ? '−' : (signed && v > 0 ? '+' : '');
-  String trim(double x) {
-    var t = x.toStringAsFixed(2);
-    t = t.replaceFirst(RegExp(r'\.?0+$'), '');
-    return t.replaceAll('.', ',');
-  }
-
-  if (abs >= 1000000) return '$sign${trim(abs / 1000000)} jt';
-  if (abs >= 1000) return '$sign${(abs / 1000).round()} rb';
-  return '$sign${abs.round()}';
 }
 
 /// Nilai yang digambar satu frame: kolom, pilihan, dan progres animasi.
@@ -250,7 +178,7 @@ class BalanceChartPainter extends CustomPainter {
   final BalanceChartScene scene;
   final Animation<double> progress;
 
-  static const _smallStyle = TextStyle(fontSize: 10);
+  static const smallStyle = TextStyle(fontSize: 10);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -413,7 +341,7 @@ class BalanceChartPainter extends CustomPainter {
     return TextPainter(
       text: TextSpan(
         text: text,
-        style: _smallStyle.copyWith(
+        style: smallStyle.copyWith(
           fontFamily: scene.fontFamily,
           fontSize: fontSize,
           color: color ?? scene.labelColor,
@@ -451,151 +379,4 @@ class BalanceChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(BalanceChartPainter old) =>
       old.scene != scene || old.progress != progress;
-}
-
-/// Lebar label grid kiri terlebar (`−16,1 jt`) pada skala teks berjalan.
-double measureChartGutter(
-  List<ChartBar> bars,
-  TextScaler scaler, {
-  String? fontFamily,
-}) {
-  var max = 0.0;
-  for (final b in bars) {
-    max = math.max(max, math.max(b.masuk, b.keluar));
-  }
-  final tp = TextPainter(
-    text: TextSpan(
-      text: max == 0 ? '0' : chartCompact(-max),
-      style: BalanceChartPainter._smallStyle.copyWith(fontFamily: fontFamily),
-    ),
-    textDirection: TextDirection.ltr,
-    textScaler: scaler,
-    maxLines: 1,
-  )..layout();
-  return tp.width + 8;
-}
-
-/// Chart balance Dashboard. Ketuk kolom (seluruh lebar × tinggi) memanggil
-/// [onColumnTap]; layar yang memutuskan pilih vs turun level. Tiap kolom
-/// punya `Semantics` agar bisa dipilih TalkBack.
-class BalanceChart extends StatefulWidget {
-  const BalanceChart({
-    super.key,
-    required this.bars,
-    required this.selected,
-    required this.onColumnTap,
-    required this.periodKey,
-    this.height = 200,
-  });
-
-  final List<ChartBar> bars;
-  final int? selected;
-  final ValueChanged<int> onColumnTap;
-
-  /// Berubah saat periode berganti → bar tumbuh ulang dari garis nol.
-  final Object periodKey;
-  final double height;
-
-  @override
-  State<BalanceChart> createState() => _BalanceChartState();
-}
-
-class _BalanceChartState extends State<BalanceChart>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 250),
-  );
-  late final Animation<double> _curve =
-      CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_controller.isAnimating && _controller.value == 0) _grow();
-  }
-
-  @override
-  void didUpdateWidget(BalanceChart old) {
-    super.didUpdateWidget(old);
-    if (old.periodKey != widget.periodKey) _grow();
-  }
-
-  void _grow() {
-    if (MediaQuery.of(context).disableAnimations) {
-      _controller.value = 1;
-    } else {
-      _controller.forward(from: 0);
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    final scaler = MediaQuery.textScalerOf(context);
-    final family = DefaultTextStyle.of(context).style.fontFamily;
-    final gutter = measureChartGutter(widget.bars, scaler, fontFamily: family);
-    final scene = BalanceChartScene(
-      bars: widget.bars,
-      selected: widget.selected,
-      leftGutter: gutter,
-      textScaler: scaler,
-      negativeColor: t.redText,
-      primary: t.primary,
-      labelColor: t.label,
-      fontFamily: family,
-    );
-    return SizedBox(
-      height: widget.height,
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final layout = BalanceChartLayout(
-            size: Size(box.maxWidth, widget.height),
-            count: widget.bars.length,
-            leftGutter: gutter,
-          );
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) {
-              final i = layout.columnAt(d.localPosition);
-              if (i != null && !widget.bars[i].isFuture) widget.onColumnTap(i);
-            },
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: ExcludeSemantics(
-                    child: CustomPaint(
-                      painter: BalanceChartPainter(scene, _curve),
-                    ),
-                  ),
-                ),
-                for (var i = 0; i < widget.bars.length; i++)
-                  Positioned.fromRect(
-                    rect: layout.column(i),
-                    child: Semantics(
-                      key: Key('chart-col-$i'),
-                      container: true,
-                      button: !widget.bars[i].isFuture,
-                      selected: widget.selected == i,
-                      label: widget.bars[i].semanticLabel,
-                      value: widget.bars[i].semanticValue,
-                      onTap: widget.bars[i].isFuture
-                          ? null
-                          : () => widget.onColumnTap(i),
-                      child: const SizedBox.expand(),
-                    ),
-                  ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
 }
