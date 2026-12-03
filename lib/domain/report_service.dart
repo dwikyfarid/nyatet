@@ -24,6 +24,15 @@ extension BasketLabel on Basket {
       };
 }
 
+/// Satu-satunya definisi klasifikasi D-17 (tipe transaksi -> keranjang).
+/// `null` = tidak masuk keranjang angka mana pun (transfer antarakun dst.).
+Basket? basketOf(String type) => switch (type) {
+      TransactionType.inFlow || TransactionType.goalWithdrawal => Basket.masuk,
+      TransactionType.outFlow => Basket.terpakai,
+      TransactionType.goalDeposit => Basket.disisihkan,
+      _ => null,
+    };
+
 /// Neraca kas satu bulan. `sisaKas` dihitung dari tiga keranjang terpisah,
 /// bukan dari jumlah `out + goal_deposit` (D-17).
 class CashSummary {
@@ -113,20 +122,24 @@ class ReportService {
 
   Future<CashSummary> summary(AccessPolicy policy, DateTime month) async {
     final rows = await _base(policy, month, null).get();
+    return summarize(rows);
+  }
+
+  /// Menjumlah baris ke empat keranjang D-17 (dipakai bersama agregasi periode).
+  static CashSummary summarize(Iterable<Transaction> rows) {
     var masuk = 0.0;
     var terpakai = 0.0;
     var disisihkan = 0.0;
     for (final t in rows) {
-      switch (t.type) {
-        case TransactionType.inFlow:
-        case TransactionType.goalWithdrawal:
+      switch (basketOf(t.type)) {
+        case Basket.masuk:
           masuk += t.amount;
-        case TransactionType.outFlow:
+        case Basket.terpakai:
           terpakai += t.amount;
-        case TransactionType.goalDeposit:
+        case Basket.disisihkan:
           disisihkan += t.amount;
-        default:
-          // transfer tidak masuk keranjang mana pun
+        case Basket.transfer:
+        case null:
           break;
       }
     }
@@ -135,6 +148,29 @@ class ReportService {
       terpakai: terpakai,
       disisihkan: disisihkan,
     );
+  }
+
+  /// Transaksi aktif (bukan soft-delete) pada `[start, end)` waktu lokal,
+  /// dengan aturan AccessPolicy yang sama seperti [summary].
+  Future<List<Transaction>> rangeRows(
+    AccessPolicy policy,
+    DateTime start,
+    DateTime end,
+  ) {
+    final s = start.toUtc();
+    final e = end.toUtc();
+    final q = _db.select(_db.transactions)
+      ..where(
+        (t) =>
+            t.isDeleted.equals(false) &
+            t.date.isBiggerOrEqualValue(s) &
+            t.date.isSmallerThanValue(e),
+      );
+    if (!policy.isAdmin) {
+      q.where((t) => t.memberEmail.equals(policy.email));
+    }
+    q.orderBy([(t) => OrderingTerm.asc(t.date)]);
+    return q.get();
   }
 
   /// Daftar transaksi penyusun satu angka (level 3.2 drill-down).
@@ -161,8 +197,19 @@ class ReportService {
     AccessPolicy policy,
     DateTime month,
     Basket basket,
-  ) async {
-    final rows = await listBasket(policy, month, basket);
+  ) async =>
+      groupByCategory(await listBasket(policy, month, basket));
+
+  /// Rincian per anggota pada satu keranjang.
+  Future<List<GroupTotal>> byMember(
+    AccessPolicy policy,
+    DateTime month,
+    Basket basket,
+  ) async =>
+      groupByMember(await listBasket(policy, month, basket));
+
+  /// Mengelompokkan baris per kategori, urut total terbesar.
+  Future<List<GroupTotal>> groupByCategory(Iterable<Transaction> rows) async {
     final categories = await _db.select(_db.categories).get();
     final names = {for (final c in categories) c.id: c.name};
     final sums = <String, ({double total, int count})>{};
@@ -187,13 +234,8 @@ class ReportService {
     return out;
   }
 
-  /// Rincian per anggota pada satu keranjang.
-  Future<List<GroupTotal>> byMember(
-    AccessPolicy policy,
-    DateTime month,
-    Basket basket,
-  ) async {
-    final rows = await listBasket(policy, month, basket);
+  /// Mengelompokkan baris per anggota, urut total terbesar.
+  List<GroupTotal> groupByMember(Iterable<Transaction> rows) {
     final sums = <String, ({double total, int count})>{};
     for (final t in rows) {
       final prev = sums[t.memberEmail] ?? (total: 0.0, count: 0);

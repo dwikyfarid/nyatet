@@ -10,6 +10,7 @@ import '../data/repository/transaction_repository.dart';
 import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
 import '../domain/budget_repository.dart';
+import '../domain/period_report.dart';
 import '../domain/report_service.dart';
 import '../domain/search_service.dart';
 import '../domain/transaction_filters.dart';
@@ -349,3 +350,11 @@ final goalHistoryProvider =
   final repo = ref.watch(allocationRepositoryProvider);
   return repo.goalTransactions(ref.watch(accessPolicyProvider), goalId);
 });
+
+/// Agregasi periode Dashboard (U8a), memakai [nowProvider] agar bisa dibekukan.
+final periodReportProvider = Provider<PeriodReport>(
+  (ref) => PeriodReport(
+    ref.watch(reportServiceProvider),
+    now: ref.watch(nowProvider),
+  ),
+);
