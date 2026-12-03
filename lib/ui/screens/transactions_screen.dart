@@ -29,8 +29,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       initialScrollOffset: ref.read(txScrollOffsetProvider),
     )..addListener(() {
         if (_controller.hasClients) {
-          ref.read(txScrollOffsetProvider.notifier).state =
-              _controller.offset;
+          ref.read(txScrollOffsetProvider.notifier).state = _controller.offset;
         }
       });
   }
@@ -74,13 +73,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       memberEmail: memberFilter,
     );
 
-    String typeLabel(String? v) => switch (v) {
-          null => 'Semua',
-          TransactionType.outFlow => 'Keluar',
-          TransactionType.inFlow => 'Masuk',
-          TransactionType.transfer => 'Transfer',
-          _ => v,
-        };
+    String typeLabel(String? v) => v == null ? 'Semua' : labelTipe(v);
+    String categoryLabel(String id) => ref.watch(categoriesProvider).maybeWhen(
+          data: (list) =>
+              list.where((c) => c.id == id).map((c) => c.name).firstOrNull ??
+              'Kategori',
+          orElse: () => 'Kategori',
+        );
     String sourceLabel(String? v) => switch (v) {
           null => 'Semua',
           TransactionSource.notif => 'Notifikasi',
@@ -183,9 +182,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   ),
                 if (categoryFilter != null)
                   _ActiveFilterChip(
-                    label: 'Kategori: $categoryFilter',
-                    onDeleted: () =>
-                        ref.read(txCategoryFilterProvider.notifier).state = null,
+                    label: 'Kategori: ${categoryLabel(categoryFilter)}',
+                    onDeleted: () => ref
+                        .read(txCategoryFilterProvider.notifier)
+                        .state = null,
                   ),
                 if (memberFilter != null)
                   _ActiveFilterChip(
@@ -315,7 +315,7 @@ class _FilterPanel extends ConsumerWidget {
     }
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -354,9 +354,9 @@ class _FilterPanel extends ConsumerWidget {
                   FilterChip(
                     label: Text(entry.label),
                     selected: type == entry.value,
-                    onSelected: (_) =>
-                        ref.read(txTypeFilterProvider.notifier).state =
-                            entry.value,
+                    onSelected: (_) => ref
+                        .read(txTypeFilterProvider.notifier)
+                        .state = entry.value,
                   ),
               ],
             ),
@@ -374,9 +374,9 @@ class _FilterPanel extends ConsumerWidget {
                   FilterChip(
                     label: Text(entry.label),
                     selected: source == entry.value,
-                    onSelected: (_) =>
-                        ref.read(txSourceFilterProvider.notifier).state =
-                            entry.value,
+                    onSelected: (_) => ref
+                        .read(txSourceFilterProvider.notifier)
+                        .state = entry.value,
                   ),
               ],
             ),
@@ -391,10 +391,11 @@ class _FilterPanel extends ConsumerWidget {
                   ChoiceChip(
                     label: const Text('Semua'),
                     selected: category == null,
-                    onSelected: (_) =>
-                        ref.read(txCategoryFilterProvider.notifier).state = null,
+                    onSelected: (_) => ref
+                        .read(txCategoryFilterProvider.notifier)
+                        .state = null,
                   ),
-                  for (final c in list.take(7))
+                  for (final c in list)
                     ChoiceChip(
                       label: Text(c.name),
                       selected: category == c.id,

@@ -308,8 +308,15 @@ final txMemberChoicesProvider = FutureProvider<List<String>>((ref) async {
 final filteredTransactionsProvider = FutureProvider<List<Transaction>>(
   (ref) async {
     final rows = await ref.watch(visibleTransactionsProvider.future);
+    // Chip bulan global (SPEC v2 §7.1): daftar ikut bulan terpilih.
+    final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
+    final next = DateTime(month.year, month.month + 1);
+    final inMonth = rows.where((t) {
+      final d = t.date.toLocal();
+      return !d.isBefore(month) && d.isBefore(next);
+    }).toList();
     return applyTransactionFilters(
-      rows,
+      inMonth,
       type: ref.watch(txTypeFilterProvider),
       source: ref.watch(txSourceFilterProvider),
       categoryId: ref.watch(txCategoryFilterProvider),

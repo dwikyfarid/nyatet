@@ -105,10 +105,10 @@ class GoalsScreen extends ConsumerWidget {
               ),
               Expanded(
                 child: ListView.separated(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            itemCount: filtered.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, i) => _GoalCard(progress: filtered[i]),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, i) => _GoalCard(progress: filtered[i]),
                 ),
               ),
             ],
@@ -201,7 +201,9 @@ class GoalsScreen extends ConsumerWidget {
                           return;
                         }
                         try {
-                          await ref.read(allocationRepositoryProvider).createGoal(
+                          await ref
+                              .read(allocationRepositoryProvider)
+                              .createGoal(
                                 policy: ref.read(accessPolicyProvider),
                                 name: name.text.trim(),
                                 targetAmount: parseRupiah(target.text),
@@ -210,8 +212,8 @@ class GoalsScreen extends ConsumerWidget {
                           if (ctx.mounted) Navigator.of(ctx).pop(true);
                         } on AllocationRuleViolation catch (e) {
                           if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx)
-                                .showSnackBar(SnackBar(content: Text(e.message)));
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                                SnackBar(content: Text(e.message)));
                           }
                         }
                       },
@@ -273,15 +275,18 @@ class _GoalCard extends ConsumerWidget {
               style: theme.textTheme.bodySmall,
               key: Key('goal-status-${g.id}'),
             ),
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                onPressed: () => _deposit(context, ref, progress),
-                icon: const Icon(Icons.savings_outlined),
-                label: const Text('Setor ke tujuan'),
+            // Tujuan tercapai tidak menerima setoran lagi (SPEC v2 §3.5).
+            if (!progress.achieved) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonalIcon(
+                  onPressed: () => _deposit(context, ref, progress),
+                  icon: const Icon(Icons.savings_outlined),
+                  label: const Text('Setor ke tujuan'),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -333,7 +338,8 @@ class _GoalCard extends ConsumerWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Setoran tersimpan — tercatat sebagai Disisihkan, bukan pengeluaran'),
+            content: Text(
+                'Setoran tersimpan — tercatat sebagai Disisihkan, bukan pengeluaran'),
           ),
         );
       }
