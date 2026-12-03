@@ -1,12 +1,14 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../data/database/app_database.dart';
 import '../../domain/transaction_service.dart';
 import '../format.dart';
 import '../providers.dart';
 import '../widgets/category_selector.dart';
+import 'receipt_scan_screen.dart';
 
 /// L6a — Quick-add transaksi (D-18): satu layar, maks 5 field, default
 /// keluar / hari ini / diri sendiri. Dipakai untuk F6.
@@ -76,21 +78,86 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     }
   }
 
+  /// F5: foto nota → OCR on-device → layar "Hasil baca nota".
+  Future<void> _scanReceipt() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Kamera'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Galeri'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    while (mounted) {
+      // Spec §6.2: foto dikompres ≤1600px sebelum disimpan.
+      final photo = await ImagePicker().pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (photo == null || !mounted) return;
+      final outcome = await Navigator.of(context).push<ReceiptScanOutcome>(
+        MaterialPageRoute(
+            builder: (_) => ReceiptScanScreen(sourcePath: photo.path)),
+      );
+      if (!mounted) return;
+      if (outcome == ReceiptScanOutcome.saved) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      if (outcome != ReceiptScanOutcome.retake) return;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(categoriesProvider);
     final session = ref.watch(sessionProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Catat Transaksi')),
+      appBar: AppBar(
+        title: const Text('Catat Transaksi'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Tooltip(
+              message:
+                  'Foto nota / kwitansi, OCR mengisi nominal, tanggal, merchant',
+              child: ActionChip(
+                avatar: const Icon(Icons.photo_camera_outlined, size: 18),
+                label: const Text('Foto nota'),
+                onPressed: _saving ? null : _scanReceipt,
+              ),
+            ),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
         children: [
           SegmentedButton<String>(
             segments: const [
-              ButtonSegment(value: TransactionType.outFlow, label: Text('Keluar')),
-              ButtonSegment(value: TransactionType.inFlow, label: Text('Masuk')),
-              ButtonSegment(value: TransactionType.transfer, label: Text('Transfer')),
+              ButtonSegment(
+                  value: TransactionType.outFlow, label: Text('Keluar')),
+              ButtonSegment(
+                  value: TransactionType.inFlow, label: Text('Masuk')),
+              ButtonSegment(
+                  value: TransactionType.transfer, label: Text('Transfer')),
             ],
             selected: {_type},
             onSelectionChanged: (s) => setState(() => _type = s.first),
@@ -146,7 +213,9 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                 border: OutlineInputBorder(),
               ),
               items: [
-                DropdownMenuItem(value: session.email, child: Text('${session.name} (saya)')),
+                DropdownMenuItem(
+                    value: session.email,
+                    child: Text('${session.name} (saya)')),
               ],
               onChanged: (v) => setState(() => _memberEmail = v),
             )

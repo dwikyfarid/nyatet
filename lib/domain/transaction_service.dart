@@ -84,6 +84,53 @@ class TransactionService {
     );
   }
 
+  /// F5: transaksi dari foto nota (`source = ocr`). [receiptPath] = foto
+  /// lokal; diunggah ke Drive saat sync dan diganti URL-nya (`receipt_url`).
+  Future<String> createFromReceipt({
+    required AccessPolicy policy,
+    required DateTime date,
+    required double amount,
+    required String receiptPath,
+    String? categoryId,
+    String? merchant,
+    String? note,
+    String? rawText,
+  }) async {
+    final decision = policy.canCreate();
+    if (!decision.allowed) throw AccessDenied(decision.reason!);
+    if (amount <= 0) {
+      throw AccessDenied('Nominal harus lebih dari nol');
+    }
+    return _repo.create(
+      date: date,
+      type: TransactionType.outFlow,
+      amount: amount,
+      memberEmail: policy.email,
+      source: TransactionSource.ocr,
+      categoryId: categoryId,
+      merchant: merchant,
+      note: note,
+      receiptUrl: receiptPath,
+      rawText: rawText,
+    );
+  }
+
+  /// Tebakan kategori dari transaksi terakhir dengan merchant yang sama
+  /// (spec UI v2 §6.2). Null bila merchant belum pernah dicatat.
+  Future<String?> guessCategoryForMerchant(String merchant) async {
+    final name = merchant.trim().toLowerCase();
+    if (name.isEmpty) return null;
+    final q = _db.select(_db.transactions)
+      ..where((t) =>
+          t.isDeleted.equals(false) &
+          t.categoryId.isNotNull() &
+          t.merchant.lower().equals(name))
+      ..orderBy([(t) => OrderingTerm.desc(t.date)])
+      ..limit(1);
+    final last = await q.getSingleOrNull();
+    return last?.categoryId;
+  }
+
   Future<void> updateManual({
     required AccessPolicy policy,
     required Transaction txn,
@@ -117,7 +164,8 @@ class TransactionService {
   }
 
   /// Soft delete hanya untuk admin (D-03, D-04).
-  Future<void> delete({required AccessPolicy policy, required Transaction txn}) async {
+  Future<void> delete(
+      {required AccessPolicy policy, required Transaction txn}) async {
     final decision = policy.canDelete(txn);
     if (!decision.allowed) throw AccessDenied(decision.reason!);
     await _repo.softDelete(txn.id, policy.email);

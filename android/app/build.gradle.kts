@@ -31,7 +31,8 @@ android {
         applicationId = "com.nyatet.nyatet"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // F5: paddle_ocr_native (ONNX Runtime + OpenCV) butuh API 26.
+        minSdk = maxOf(26, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -63,6 +64,22 @@ android {
         create("play") {
             dimension = "dist"
             applicationId = "com.nyatet.nyatet"
+        }
+    }
+
+    // F5: PP-OCR (ONNX Runtime + OpenCV) hanya dipakai di arm64-v8a. Salinan
+    // ABI lain dari AAR transitif dibuang supaya APK tidak membengkak; di
+    // perangkat 32-bit/x86 OCR otomatis memakai ML Kit (lib/ocr/).
+    packaging {
+        jniLibs {
+            excludes += setOf(
+                "lib/armeabi-v7a/libonnxruntime*.so",
+                "lib/x86/libonnxruntime*.so",
+                "lib/x86_64/libonnxruntime*.so",
+                "lib/armeabi-v7a/libopencv_java4.so",
+                "lib/x86/libopencv_java4.so",
+                "lib/x86_64/libopencv_java4.so",
+            )
         }
     }
 

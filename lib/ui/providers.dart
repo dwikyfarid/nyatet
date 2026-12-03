@@ -14,6 +14,11 @@ import '../domain/report_service.dart';
 import '../domain/search_service.dart';
 import '../domain/transaction_filters.dart';
 import '../domain/transaction_service.dart';
+import '../ocr/fallback_ocr_engine.dart';
+import '../ocr/mlkit_ocr_engine.dart';
+import '../ocr/ocr_models.dart';
+import '../ocr/paddle_ocr_engine.dart';
+import '../ocr/receipt_scan_service.dart';
 import '../update/apk_bridge.dart';
 import '../update/github_api.dart';
 import '../update/update_models.dart';
@@ -38,6 +43,20 @@ final draftRepositoryProvider = Provider<DraftRepository>(
     ref.watch(databaseProvider),
     ref.watch(transactionRepositoryProvider),
   ),
+);
+
+/// F5: PP-OCR (arm64) dulu, ML Kit sebagai cadangan. Keduanya offline.
+final ocrEngineProvider = Provider<OcrEngine>((ref) {
+  final engine = FallbackOcrEngine(
+    primary: PaddleOcrEngine.isSupported ? PaddleOcrEngine() : null,
+    fallback: MlKitOcrEngine(),
+  );
+  ref.onDispose(engine.dispose);
+  return engine;
+});
+
+final receiptScanServiceProvider = Provider<ReceiptScanService>(
+  (ref) => ReceiptScanService(ref.watch(ocrEngineProvider)),
 );
 
 final transactionServiceProvider = Provider<TransactionService>(
@@ -212,7 +231,6 @@ final goalsProvider = FutureProvider<List<GoalProgress>>((ref) {
   return repo.goalsWithProgress(ref.watch(accessPolicyProvider));
 });
 
-
 // ---------------------------------------------------------------------------
 // REL-03/REL-04 — cek update hanya untuk build sideload. Build `play`
 // meng-override [updateEnabledProvider] menjadi false dan tidak pernah
@@ -242,7 +260,6 @@ final updateServiceProvider = Provider<UpdateService>(
     network: const ConnectivityProbe(),
   ),
 );
-
 
 // ---------------------------------------------------------------------------
 // F15/D-50 — cari global + filter per layar (semua dari data lokal)
@@ -301,7 +318,6 @@ final filteredTransactionsProvider = FutureProvider<List<Transaction>>(
     );
   },
 );
-
 
 /// F15: filter + urutan tujuan (L5).
 enum GoalFilter { all, achieved, active }
