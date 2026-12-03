@@ -68,7 +68,7 @@ void main() {
     expect(find.text('Belum ada filter dipilih'), findsNothing);
   });
 
-  testWidgets('L15(b): chip aktif dilepas satu per satu, Reset semua kosongkan',
+  testWidgets('L15(b)/D-70: ringkasan filter satu baris, Reset semua kosongkan',
       (tester) async {
     final (container, _) = await pumpTransactions(
       tester,
@@ -77,29 +77,27 @@ void main() {
     );
 
     expect(find.text('Filter · 2'), findsOneWidget);
-    expect(find.text('Jenis: Keluar'), findsOneWidget);
+    // D-70 #9: tidak ada chip yang dilepas satu per satu.
+    expect(find.byType(InputChip), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('tx-filter-summary'))).data,
+      'Keluar · Notifikasi',
+    );
 
-    await tester.tap(find.byTooltip('Lepas filter').first);
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 120));
-    }
-    while (tester.takeException() != null) {}
-
-    expect(container.read(txTypeFilterProvider), isNull);
-    expect(container.read(txSourceFilterProvider), TransactionSource.notif);
-
-    // Reset semua lewat panel (chip baris horizontal bisa di luar viewport).
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Filter · 1'));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Filter · 2'));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 150));
     }
     while (tester.takeException() != null) {}
 
+    await tester
+        .ensureVisible(find.widgetWithText(OutlinedButton, 'Reset semua'));
     await tester.tap(find.widgetWithText(OutlinedButton, 'Reset semua'));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
     while (tester.takeException() != null) {}
+    await tester.ensureVisible(find.text('Terapkan filter'));
     await tester.tap(find.text('Terapkan filter'));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 120));
@@ -108,6 +106,7 @@ void main() {
 
     expect(container.read(txSourceFilterProvider), isNull);
     expect(container.read(txTypeFilterProvider), isNull);
+    expect(find.byKey(const Key('tx-filter-summary')), findsNothing);
   });
 
   testWidgets('L15(c): posisi gulir dipulihkan saat L3 dibuka dari hasil cari',
@@ -115,7 +114,7 @@ void main() {
     await pumpTransactions(tester, seed: true, offset: 420);
 
     final scrollable = find.descendant(
-      of: find.byType(ListView),
+      of: find.byType(CustomScrollView),
       matching: find.byType(Scrollable),
     );
     expect(scrollable, findsWidgets);
@@ -123,16 +122,15 @@ void main() {
     expect(position.pixels, closeTo(420, 1));
   });
 
-  testWidgets('L15(d): kolom cari dan chip aktif punya label Semantics',
+  testWidgets('L15(d): ikon cari dan tombol filter punya label Semantics',
       (tester) async {
     final handle = tester.ensureSemantics();
     await pumpTransactions(tester, type: TransactionType.outFlow);
 
+    expect(find.byTooltip('Cari transaksi'), findsOneWidget);
+    await tester.tap(find.byTooltip('Cari transaksi'));
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.bySemanticsLabel('Cari transaksi'), findsAtLeastNWidgets(1));
-    expect(
-      find.bySemanticsLabel(RegExp('Filter aktif Jenis: Keluar')),
-      findsAtLeastNWidgets(1),
-    );
     expect(
       find.bySemanticsLabel(RegExp('Filter transaksi, 1 aktif')),
       findsAtLeastNWidgets(1),

@@ -109,6 +109,17 @@ final visibleTransactionsProvider = FutureProvider<List<Transaction>>((ref) {
   return service.listVisible(policy, query: query);
 });
 
+/// Nama tampilan per email anggota (baris transaksi menampilkan nama,
+/// bukan email). Email tanpa baris anggota memakai bagian sebelum `@`.
+final memberNamesProvider = FutureProvider<Map<String, String>>((ref) async {
+  final db = ref.watch(databaseProvider);
+  final rows = await db.select(db.members).get();
+  return {for (final m in rows) m.email: m.name};
+});
+
+String memberLabel(Map<String, String> names, String email) =>
+    names[email] ?? email.split('@').first;
+
 /// Antrean draf notifikasi (F4).
 final draftQueueProvider = FutureProvider<List<TransactionDraft>>(
   (ref) => ref.watch(draftRepositoryProvider).listQueue(),

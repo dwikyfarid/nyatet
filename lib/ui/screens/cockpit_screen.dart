@@ -8,7 +8,7 @@ import '../../domain/report_service.dart';
 import '../format.dart';
 import '../../home_shell.dart';
 import '../providers.dart';
-import '../widgets/global_search_results.dart';
+import 'global_search_screen.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
 import 'draft_queue_screen.dart';
@@ -40,6 +40,16 @@ class CockpitScreen extends ConsumerWidget {
                 .read(selectedMonthProvider.notifier)
                 .state = ReportService.monthKey(picked),
           ),
+          // F17/U2: cari lewat ikon ⌕, membuka layar cari global (L20).
+          IconButton(
+            tooltip: 'Cari',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const GlobalSearchScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.search),
+          ),
           IconButton(
             tooltip: 'Pengaturan',
             onPressed: () => Navigator.of(context).push(
@@ -53,93 +63,56 @@ class CockpitScreen extends ConsumerWidget {
           if (ref.watch(devToolsEnabledProvider)) const DevMenu(),
         ],
       ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: TextField(
-              onChanged: (v) =>
-                  ref.read(globalQueryProvider.notifier).state = v,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Cari transaksi, kategori, tujuan, anggota…',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(cashSummaryProvider);
+          ref.invalidate(goalsProvider);
+          ref.invalidate(allocationRowsProvider);
+        },
+        child: ListView(
+          // 72 = tinggi FAB (56) + margin (16): cukup agar kartu terakhir tidak
+          // tertutup FAB; 88 dulu membuat isi beranda melewati satu layar
+          // setelah pemilih bulan memakai target ketuk 48dp (F8/D-18).
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 72),
+          children: [
+            summary.when(
+              loading: () => const _SkeletonCard(),
+              error: (e, _) => _ErrorBanner(message: '$e'),
+              data: (s) => _BalanceTap(summary: s, month: month),
             ),
-          ),
-          Expanded(
-            child: ref.watch(globalQueryProvider).trim().isEmpty
-                ? RefreshIndicator(
-                    onRefresh: () async {
-                      ref.invalidate(cashSummaryProvider);
-                      ref.invalidate(goalsProvider);
-                      ref.invalidate(allocationRowsProvider);
-                    },
-                    child: ListView(
-                      // 72 = tinggi FAB (56) + margin (16): cukup agar kartu terakhir tidak
-                      // tertutup FAB; 88 dulu membuat isi beranda melewati satu layar
-                      // setelah pemilih bulan memakai target ketuk 48dp (F8/D-18).
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 72),
-                      children: [
-                        summary.when(
-                          loading: () => const _SkeletonCard(),
-                          error: (e, _) => _ErrorBanner(message: '$e'),
-                          data: (s) => _BalanceTap(summary: s, month: month),
-                        ),
-                        const SizedBox(height: 12),
-                        allocations.when(
-                          loading: () => const SizedBox.shrink(),
-                          error: (e, _) => _ErrorBanner(message: '$e'),
-                          data: (rows) => _AllocationTopCard(rows: rows),
-                        ),
-                        const SizedBox(height: 12),
-                        goals.when(
-                          loading: () => const SizedBox.shrink(),
-                          error: (e, _) => _ErrorBanner(message: '$e'),
-                          data: (list) => _GoalsCard(goals: list),
-                        ),
-                        const SizedBox(height: 12),
-                        pending.when(
-                          loading: () => const SizedBox.shrink(),
-                          error: (e, _) => _ErrorBanner(message: '$e'),
-                          data: (list) => list.isEmpty
-                              ? const SizedBox.shrink()
-                              : Card(
-                                  child: ListTile(
-                                    leading: const Icon(Icons.inbox_outlined),
-                                    title: Text(
-                                        '${list.length} draf menunggu konfirmasi'),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    onTap: () => Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            const DraftQueueScreen(),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                        ),
-                      ],
-                    ),
-                  )
-                : ref.watch(globalSearchProvider).when(
-                      loading: () => const Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircularProgressIndicator(),
-                            SizedBox(height: 12),
-                            Text('Mencari di data lokal…'),
-                          ],
+            const SizedBox(height: 12),
+            allocations.when(
+              loading: () => const SizedBox.shrink(),
+              error: (e, _) => _ErrorBanner(message: '$e'),
+              data: (rows) => _AllocationTopCard(rows: rows),
+            ),
+            const SizedBox(height: 12),
+            goals.when(
+              loading: () => const SizedBox.shrink(),
+              error: (e, _) => _ErrorBanner(message: '$e'),
+              data: (list) => _GoalsCard(goals: list),
+            ),
+            const SizedBox(height: 12),
+            pending.when(
+              loading: () => const SizedBox.shrink(),
+              error: (e, _) => _ErrorBanner(message: '$e'),
+              data: (list) => list.isEmpty
+                  ? const SizedBox.shrink()
+                  : Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.inbox_outlined),
+                        title: Text('${list.length} draf menunggu konfirmasi'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const DraftQueueScreen(),
+                          ),
                         ),
                       ),
-                      error: (e, _) =>
-                          Center(child: Text('Pencarian gagal: $e')),
-                      data: (result) => GlobalSearchResults(result: result),
                     ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

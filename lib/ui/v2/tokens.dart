@@ -125,7 +125,8 @@ class NyatetTheme {
       extensions: [t],
       appBarTheme: AppBarTheme(
         backgroundColor: t.surface,
-        centerTitle: true,
+        // Mockup v2: judul rata kiri, aksi di kanan.
+        centerTitle: false,
         elevation: 0,
       ),
       cardTheme: CardThemeData(
