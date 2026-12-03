@@ -6,15 +6,16 @@ import '../../data/database/app_database.dart';
 import '../../domain/transaction_filters.dart';
 import '../format.dart';
 import '../providers.dart';
-import '../widgets/transaction_detail.dart';
 import 'quick_add_screen.dart';
 import '../../domain/report_service.dart';
 import '../../domain/transaction_service.dart';
-import '../v2/category_icon.dart';
+import '../v2/day_grouped_list.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
 import 'global_search_screen.dart';
+
+export '../v2/day_grouped_list.dart' show dayHeaderLabel, dayNet;
 
 /// L3/U5 — Daftar transaksi v2: chip bulan, ringkasan filter satu baris +
 /// `Filter · N`, ringkasan ▲/▼, daftar per hari dengan header lengket.
@@ -111,7 +112,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       if (categoryFilter != null)
         categories[categoryFilter]?.name ?? 'Kategori',
       if (memberFilter != null) memberLabel(names, memberFilter),
-      if (sourceFilter != null) _sourceLabel(sourceFilter),
+      if (sourceFilter != null) sourceLabel(sourceFilter),
     ];
     final filterSummary =
         summaryParts.isEmpty ? 'Semua transaksi' : summaryParts.join(' · ');
@@ -233,7 +234,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   children: [
                     _ResultSummary(rows: list, month: month),
                     Expanded(
-                      child: _GroupedList(
+                      child: DayGroupedList(
                         controller: _controller,
                         rows: list,
                         grouped: ref.watch(txSortProvider) == TxSort.dateDesc,
@@ -251,13 +252,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 }
-
-String _sourceLabel(String v) => switch (v) {
-      TransactionSource.notif => 'Notifikasi',
-      TransactionSource.ocr => 'OCR',
-      TransactionSource.manual => 'Manual',
-      _ => v,
-    };
 
 /// F17: ringkasan kata cari dalam satu baris (bukan chip per kata).
 class _SearchSummary extends StatelessWidget {
@@ -413,149 +407,6 @@ class _EmptyList extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Daftar per hari dengan header lengket + total harian (SPEC v2 §3.2).
-class _GroupedList extends ConsumerWidget {
-  const _GroupedList({
-    required this.controller,
-    required this.rows,
-    required this.grouped,
-    required this.categories,
-    required this.names,
-  });
-
-  final ScrollController controller;
-  final List<Transaction> rows;
-  final bool grouped;
-  final Map<String, Category> categories;
-  final Map<String, String> names;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    Widget tile(Transaction t) => _TransactionTile(
-          txn: t,
-          category: categories[t.categoryId],
-          memberName: memberLabel(names, t.memberEmail),
-        );
-
-    if (!grouped) {
-      return CustomScrollView(
-        controller: controller,
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.only(bottom: 24),
-            sliver: SliverList.builder(
-              itemCount: rows.length,
-              itemBuilder: (_, i) => tile(rows[i]),
-            ),
-          ),
-        ],
-      );
-    }
-
-    final groups = <DateTime, List<Transaction>>{};
-    for (final t in rows) {
-      final d = t.date.toLocal();
-      groups.putIfAbsent(DateTime(d.year, d.month, d.day), () => []).add(t);
-    }
-    return CustomScrollView(
-      controller: controller,
-      slivers: [
-        for (final entry in groups.entries)
-          SliverMainAxisGroup(
-            slivers: [
-              SliverPersistentHeader(
-                pinned: true,
-                delegate: _DayHeader(day: entry.key, rows: entry.value),
-              ),
-              SliverList.builder(
-                itemCount: entry.value.length,
-                itemBuilder: (_, i) => tile(entry.value[i]),
-              ),
-            ],
-          ),
-        const SliverToBoxAdapter(child: SizedBox(height: 24)),
-      ],
-    );
-  }
-}
-
-/// `Hari ini, 28 Nov` / `Kemarin, 27 Nov` / `26 Nov`.
-String dayHeaderLabel(DateTime day, {DateTime? now}) {
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-  final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final base = '${day.day} ${months[day.month - 1]}'
-      '${day.year == today.year ? '' : ' ${day.year}'}';
-  final diff = today.difference(day).inDays;
-  if (diff == 0) return 'Hari ini, $base';
-  if (diff == 1) return 'Kemarin, $base';
-  return base;
-}
-
-/// Total harian = masuk − keluar − disisihkan (transfer netral).
-double dayNet(List<Transaction> rows) => rows.fold(0.0, (sum, t) {
-      return switch (t.type) {
-        TransactionType.inFlow ||
-        TransactionType.goalWithdrawal =>
-          sum + t.amount,
-        TransactionType.outFlow ||
-        TransactionType.goalDeposit =>
-          sum - t.amount,
-        _ => sum,
-      };
-    });
-
-class _DayHeader extends SliverPersistentHeaderDelegate {
-  _DayHeader({required this.day, required this.rows});
-
-  final DateTime day;
-  final List<Transaction> rows;
-
-  @override
-  double get minExtent => 36;
-  @override
-  double get maxExtent => 36;
-
-  @override
-  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
-    final net = dayNet(rows);
-    final style = Theme.of(context)
-        .textTheme
-        .labelLarge
-        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
-    return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      alignment: Alignment.centerLeft,
-      child: Row(
-        children: [
-          Expanded(child: Text(dayHeaderLabel(day), style: style)),
-          Text(
-            '${net >= 0 ? '+' : '−'}${formatRupiah(net.abs())}',
-            style: style,
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  bool shouldRebuild(_DayHeader old) => old.day != day || old.rows != rows;
 }
 
 /// Panel filter L15: keadaan tanpa filter, semua pilihan, dan reset.
@@ -736,73 +587,6 @@ class _FilterPanel extends ConsumerWidget {
                   ),
                 ),
               ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _TransactionTile extends ConsumerWidget {
-  const _TransactionTile({
-    required this.txn,
-    required this.category,
-    required this.memberName,
-  });
-
-  final Transaction txn;
-  final Category? category;
-  final String memberName;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final local = txn.date.toLocal();
-    final time = '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
-    final sub = [
-      category?.name ?? labelTipe(txn.type),
-      memberName,
-      time,
-      if (txn.source != TransactionSource.manual) _sourceLabel(txn.source),
-    ].join(' · ');
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: () => showTransactionDetail(context, ref, txn),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          children: [
-            CategoryAvatar(name: category?.name, type: txn.type),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    txn.merchant ?? txn.note ?? labelTipe(txn.type),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(sub, style: theme.textTheme.bodySmall),
-                  if (txn.txnNo != null)
-                    Text(
-                      txn.txnNo!,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              '${typeMarker(txn.type)} '
-              '${formatRupiah(txn.amount).replaceFirst('Rp ', '')}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
             ),
           ],
         ),
