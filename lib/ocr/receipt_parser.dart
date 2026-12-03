@@ -5,9 +5,14 @@ import 'ocr_models.dart';
 
 /// Satu baris nota setelah potongan OCR yang sejajar digabung kiri→kanan.
 class ReceiptRow {
-  const ReceiptRow(this.text, this.box);
+  const ReceiptRow(this.text, this.box, {this.confidence});
+
   final String text;
   final Rect box;
+
+  /// D-79: keyakinan OCR baris ini (0..1, dari engine). `null` = engine
+  /// tidak memberi keyakinan (mis. fallback) — tidak dikunci, tapi dicatat.
+  final double? confidence;
 
   @override
   String toString() => 'ReceiptRow($text)';
@@ -110,7 +115,16 @@ class ReceiptParser {
           final text = g.map((l) => l.text.trim()).join(' ');
           final box =
               g.map((l) => l.box).reduce((a, b) => a.expandToInclude(b));
-          return ReceiptRow(text, box);
+          // Keyakinan baris = yang terendah di grup (konservatif, D-79).
+          final confidences =
+              g.map((l) => l.confidence).whereType<double>().toList();
+          return ReceiptRow(
+            text,
+            box,
+            confidence: confidences.isEmpty
+                ? null
+                : confidences.reduce((a, b) => a < b ? a : b),
+          );
         }(),
     ];
   }

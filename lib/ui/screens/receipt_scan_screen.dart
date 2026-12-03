@@ -13,6 +13,7 @@ import '../../ocr/receipt_scan_service.dart';
 import '../format.dart';
 import '../providers.dart';
 import '../widgets/category_selector.dart';
+import 'transactions_screen.dart' show openQuickAdd;
 
 /// Hasil dari [ReceiptScanScreen] untuk layar pemanggil.
 enum ReceiptScanOutcome { saved, retake }
@@ -321,6 +322,15 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
               const SizedBox(height: 12),
               FilledButton.tonal(
                   onPressed: _retake, child: const Text('Foto ulang')),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  openQuickAdd(context);
+                },
+                // D-43: dua aksi — foto ulang atau isi manual.
+                child: const Text('Isi manual'),
+              ),
             ],
           ),
         ),

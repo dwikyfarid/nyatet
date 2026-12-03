@@ -43,6 +43,21 @@ Future<void> showTransactionDetail(
             Text(formatTanggalWaktu(txn.date)),
             const SizedBox(height: 4),
             Text('${txn.memberEmail} • sumber ${txn.source}'),
+            if (txn.receiptUrl != null && txn.receiptUrl!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Icon(Icons.receipt_long, size: 18),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Nota terlampir',
+                      style: Theme.of(ctx).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ],
             if (txn.refNo != null && txn.refNo!.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text('No. referensi: ${txn.refNo}'),
