@@ -2,9 +2,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/database/app_database.dart';
 import '../../domain/allocation_repository.dart';
+import '../../domain/goal_math.dart';
 import '../format.dart';
 import '../providers.dart';
+import '../v2/category_icon.dart';
+import '../v2/date_field.dart';
+import '../v2/tokens.dart';
+import '../widgets/transaction_detail.dart';
 
 /// L5 — Tujuan dana (F10). Progres selalu persen + nominal + status eksplisit.
 /// Setoran boleh dilakukan anggota (D-20); pembuatan tujuan hanya admin.
@@ -49,68 +55,15 @@ class GoalsScreen extends ConsumerWidget {
               ),
             );
           }
-          final filter = ref.watch(goalFilterProvider);
-          final sort = ref.watch(goalSortProvider);
-          final filtered = list.where((g) {
-            return switch (filter) {
-              GoalFilter.all => true,
-              GoalFilter.achieved => g.achieved,
-              GoalFilter.active => !g.achieved,
-            };
-          }).toList();
-          if (sort == GoalSort.name) {
-            filtered.sort((a, b) => a.goal.name.compareTo(b.goal.name));
-          }
-          return Column(
+          final sorted = GoalMath.sortForDisplay(list);
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  children: [
-                    for (final f in GoalFilter.values)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: Text(switch (f) {
-                            GoalFilter.all => 'Semua tujuan',
-                            GoalFilter.achieved => 'Tercapai',
-                            GoalFilter.active => 'Aktif',
-                          }),
-                          selected: filter == f,
-                          onSelected: (_) =>
-                              ref.read(goalFilterProvider.notifier).state = f,
-                        ),
-                      ),
-                    DropdownButton<GoalSort>(
-                      value: sort,
-                      items: const [
-                        DropdownMenuItem(
-                          value: GoalSort.dueDate,
-                          child: Text('Tenggat terdekat'),
-                        ),
-                        DropdownMenuItem(
-                          value: GoalSort.name,
-                          child: Text('Nama A–Z'),
-                        ),
-                      ],
-                      onChanged: (v) {
-                        if (v != null) {
-                          ref.read(goalSortProvider.notifier).state = v;
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (context, i) => _GoalCard(progress: filtered[i]),
-                ),
-              ),
+              _SummaryCard(goals: list),
+              for (final p in sorted) ...[
+                const SizedBox(height: 8),
+                _GoalCard(progress: p),
+              ],
             ],
           );
         },
@@ -123,6 +76,7 @@ class GoalsScreen extends ConsumerWidget {
     final target = TextEditingController();
     final monthly = TextEditingController();
     var step = 0;
+    DateTime? due;
 
     final created = await showModalBottomSheet<bool>(
       context: context,
@@ -136,93 +90,117 @@ class GoalsScreen extends ConsumerWidget {
             top: 8,
             bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Langkah ${step + 1} dari 3',
-                style: Theme.of(ctx).textTheme.labelLarge,
-              ),
-              LinearProgressIndicator(value: (step + 1) / 3),
-              const SizedBox(height: 16),
-              if (step == 0) ...[
-                TextField(
-                  controller: name,
-                  decoration: const InputDecoration(labelText: 'Nama tujuan'),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Langkah ${step + 1} dari 3',
+                  style: Theme.of(ctx).textTheme.labelLarge,
                 ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: target,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [RupiahInputFormatter()],
-                  decoration: const InputDecoration(
-                    labelText: 'Target dana',
-                    prefixText: 'Rp ',
+                LinearProgressIndicator(value: (step + 1) / 3),
+                const SizedBox(height: 16),
+                if (step == 0) ...[
+                  TextField(
+                    controller: name,
+                    decoration: const InputDecoration(labelText: 'Nama tujuan'),
                   ),
-                ),
-              ] else if (step == 1)
-                TextField(
-                  controller: monthly,
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [RupiahInputFormatter()],
-                  decoration: const InputDecoration(
-                    labelText: 'Alokasi per bulan',
-                    prefixText: 'Rp ',
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: target,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [RupiahInputFormatter()],
+                    decoration: const InputDecoration(
+                      labelText: 'Target dana',
+                      prefixText: 'Rp ',
+                    ),
                   ),
-                )
-              else
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Pakai tenggat'),
+                    value: due != null,
+                    onChanged: (v) => setState(() {
+                      final now = ref.read(nowProvider)();
+                      due = v ? DateTime(now.year, now.month + 6) : null;
+                    }),
+                  ),
+                  if (due != null)
+                    NyatetDateField(
+                      label: 'Tenggat (bulan)',
+                      value: due!,
+                      monthOnly: true,
+                      onPicked: (d) =>
+                          setState(() => due = DateTime(d.year, d.month)),
+                    ),
+                ] else if (step == 1)
+                  TextField(
+                    controller: monthly,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [RupiahInputFormatter()],
+                    decoration: const InputDecoration(
+                      labelText: 'Alokasi per bulan',
+                      prefixText: 'Rp ',
+                    ),
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Nama: ${name.text}'),
+                      Text('Target: ${formatRupiah(parseRupiah(target.text))}'),
+                      Text(due == null
+                          ? 'Tenggat: tanpa tenggat'
+                          : 'Tenggat: ${NyatetDateField.monthLabel(due!)}'),
+                      Text(
+                        'Alokasi/bulan: ${formatRupiah(parseRupiah(monthly.text))}',
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 16),
+                Row(
                   children: [
-                    Text('Nama: ${name.text}'),
-                    Text('Target: ${formatRupiah(parseRupiah(target.text))}'),
-                    Text(
-                      'Alokasi/bulan: ${formatRupiah(parseRupiah(monthly.text))}',
+                    if (step > 0)
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => setState(() => step--),
+                          child: const Text('Kembali'),
+                        ),
+                      ),
+                    if (step > 0) const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () async {
+                          if (step < 2) {
+                            setState(() => step++);
+                            return;
+                          }
+                          try {
+                            await ref
+                                .read(allocationRepositoryProvider)
+                                .createGoal(
+                                  policy: ref.read(accessPolicyProvider),
+                                  name: name.text.trim(),
+                                  targetAmount: parseRupiah(target.text),
+                                  monthlyAllocation: parseRupiah(monthly.text),
+                                  dueDate: due,
+                                );
+                            if (ctx.mounted) Navigator.of(ctx).pop(true);
+                          } on AllocationRuleViolation catch (e) {
+                            if (ctx.mounted) {
+                              ScaffoldMessenger.of(ctx).showSnackBar(
+                                  SnackBar(content: Text(e.message)));
+                            }
+                          }
+                        },
+                        child: Text(step < 2 ? 'Lanjut' : 'Buat tujuan'),
+                      ),
                     ),
                   ],
                 ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  if (step > 0)
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => setState(() => step--),
-                        child: const Text('Kembali'),
-                      ),
-                    ),
-                  if (step > 0) const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () async {
-                        if (step < 2) {
-                          setState(() => step++);
-                          return;
-                        }
-                        try {
-                          await ref
-                              .read(allocationRepositoryProvider)
-                              .createGoal(
-                                policy: ref.read(accessPolicyProvider),
-                                name: name.text.trim(),
-                                targetAmount: parseRupiah(target.text),
-                                monthlyAllocation: parseRupiah(monthly.text),
-                              );
-                          if (ctx.mounted) Navigator.of(ctx).pop(true);
-                        } on AllocationRuleViolation catch (e) {
-                          if (ctx.mounted) {
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(content: Text(e.message)));
-                          }
-                        }
-                      },
-                      child: Text(step < 2 ? 'Lanjut' : 'Buat tujuan'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -238,6 +216,51 @@ class GoalsScreen extends ConsumerWidget {
   }
 }
 
+/// Kartu ringkas: total terkumpul, total target, jumlah tujuan.
+class _SummaryCard extends StatelessWidget {
+  const _SummaryCard({required this.goals});
+
+  final List<GoalProgress> goals;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final t = NyatetTokens.of(context);
+    final collected = goals.fold<double>(0, (a, g) => a + g.collected);
+    final target = goals.fold<double>(0, (a, g) => a + g.goal.targetAmount);
+    return Card(
+      key: const Key('goals-summary'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                    child:
+                        Text('Terkumpul', style: theme.textTheme.bodyMedium)),
+                Text('${goals.length} tujuan',
+                    style: theme.textTheme.bodyMedium),
+              ],
+            ),
+            Text(
+              formatRupiah(collected),
+              style: TextStyle(
+                fontSize: t.heroSize,
+                fontWeight: FontWeight.bold,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text('dari target ${formatRupiah(target)}',
+                style: theme.textTheme.bodyMedium),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _GoalCard extends ConsumerWidget {
   const _GoalCard({required this.progress});
 
@@ -247,47 +270,38 @@ class _GoalCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final g = progress.goal;
+    final policy = ref.watch(accessPolicyProvider);
+    final canDeposit = policy.canDepositToGoal().allowed;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(g.name, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              '${(progress.ratio * 100).round()}% — '
-              '${formatRupiah(progress.collected)} dari '
-              '${formatRupiah(g.targetAmount)}',
-              key: Key('goal-progress-${g.id}'),
-            ),
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
-                value: progress.ratio,
-                minHeight: 8,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              progress.statusLabel,
-              style: theme.textTheme.bodySmall,
-              key: Key('goal-status-${g.id}'),
-            ),
-            // Tujuan tercapai tidak menerima setoran lagi (SPEC v2 §3.5).
-            if (!progress.achieved) ...[
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.tonalIcon(
-                  onPressed: () => _deposit(context, ref, progress),
-                  icon: const Icon(Icons.savings_outlined),
-                  label: const Text('Setor ke tujuan'),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => GoalDetailScreen(goalId: g.id),
+        )),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GoalHeader(progress: progress),
+              // Tujuan tercapai tidak menerima setoran lagi (SPEC v2 §3.5).
+              if (!progress.achieved && canDeposit) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.tonal(
+                    key: Key('goal-deposit-${g.id}'),
+                    style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48)),
+                    onPressed: () => _deposit(context, ref, progress),
+                    child: Text(
+                        '${typeMarker(TransactionType.goalDeposit)} Setor',
+                        style: theme.textTheme.labelLarge),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -332,9 +346,7 @@ class _GoalCard extends ConsumerWidget {
             goalId: progress.goal.id,
             amount: parseRupiah(controller.text),
           );
-      ref.invalidate(goalsProvider);
-      ref.invalidate(cashSummaryProvider);
-      ref.invalidate(visibleTransactionsProvider);
+      ref.refreshMoneyProviders();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -349,5 +361,164 @@ class _GoalCard extends ConsumerWidget {
             .showSnackBar(SnackBar(content: Text(e.message)));
       }
     }
+  }
+}
+
+/// Isi kartu tujuan (nama, tenggat, terkumpul/target, %, bar, kurang/perlu).
+/// Dipakai di daftar dan di atas detail tujuan.
+class GoalHeader extends ConsumerWidget {
+  const GoalHeader({super.key, required this.progress});
+
+  final GoalProgress progress;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final t = NyatetTokens.of(context);
+    final g = progress.goal;
+    final now = ref.watch(nowProvider)();
+    final due = g.dueDate;
+    final perMonth = GoalMath.neededPerMonth(
+        remaining: progress.remaining, due: due, now: now);
+    final percent = (progress.ratio * 100).round();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: Text(g.name, style: theme.textTheme.titleMedium)),
+            const SizedBox(width: 8),
+            Text(
+              progress.achieved
+                  ? '✓ tercapai'
+                  : (due == null
+                      ? 'tanpa tenggat'
+                      : NyatetDateField.monthLabel(due)),
+              key: Key('goal-due-${g.id}'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: t.label),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${formatRupiah(progress.collected)} / '
+                '${formatRupiah(g.targetAmount)}',
+                key: Key('goal-progress-${g.id}'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text('$percent%', key: Key('goal-percent-${g.id}')),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(
+            value: progress.ratio,
+            minHeight: 8,
+            color: t.primary,
+            backgroundColor: t.divider,
+          ),
+        ),
+        if (!progress.achieved) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Kurang ${formatRupiah(progress.remaining)}'
+            '${perMonth == null ? '' : ' · perlu ${formatRupiah(perMonth)}/bln'}',
+            key: Key('goal-need-${g.id}'),
+            style: theme.textTheme.bodySmall,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Detail tujuan: kartu ringkas + riwayat setoran/penarikan. Ketuk baris →
+/// Detail transaksi.
+class GoalDetailScreen extends ConsumerWidget {
+  const GoalDetailScreen({super.key, required this.goalId});
+
+  final String goalId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final goals = ref.watch(goalsProvider);
+    final history = ref.watch(goalHistoryProvider(goalId));
+    final progress = goals.value?.where((p) => p.goal.id == goalId).firstOrNull;
+    return Scaffold(
+      appBar: AppBar(title: Text(progress?.goal.name ?? 'Tujuan')),
+      body: progress == null
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: GoalHeader(progress: progress),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text('Riwayat', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                history.when(
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
+                  error: (e, _) => Text('Gagal memuat riwayat: $e'),
+                  data: (rows) => rows.isEmpty
+                      ? const Text('Belum ada setoran')
+                      : Column(
+                          children: [
+                            for (final txn in rows) _HistoryRow(txn: txn),
+                          ],
+                        ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _HistoryRow extends ConsumerWidget {
+  const _HistoryRow({required this.txn});
+
+  final Transaction txn;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return InkWell(
+      key: Key('goal-history-${txn.id}'),
+      onTap: () => showTransactionDetail(context, ref, txn),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(labelTipe(txn.type)),
+                    Text(
+                      '${formatTanggalWaktu(txn.date)} · ${txn.memberEmail}',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text('${typeMarker(txn.type)} ${formatRupiah(txn.amount)}'),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

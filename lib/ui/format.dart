@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
-const _months = [
+/// Nama bulan pendek (`Nov`) — satu sumber untuk label periode.
+const kBulanPendek = [
   'Jan',
   'Feb',
   'Mar',
@@ -14,6 +15,11 @@ const _months = [
   'Nov',
   'Des',
 ];
+
+/// Nama hari pendek Senin-pertama (`DateTime.weekday - 1`).
+const kHariPendek = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
+const _months = kBulanPendek;
 
 /// `Rp 1.250.000` — pemisah ribuan titik, tanpa desimal bila bulat.
 String formatRupiah(num value) {

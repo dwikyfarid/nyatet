@@ -205,6 +205,19 @@ void main() {
     expect(await reports.unallocated(admin, month), 1000000);
   });
 
+  test('belum dialokasikan = masuk - alokasi - disisihkan', () async {
+    await add(type: TransactionType.inFlow, amount: 2000000);
+    await add(type: TransactionType.goalDeposit, amount: 300000, goalId: 'g1');
+    final cats = await db.select(db.categories).get();
+    await allocations.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: cats[0].id,
+      amount: 700000,
+    );
+    expect(await reports.unallocated(admin, month), 1000000);
+  });
+
   test('F10: anggota tidak bisa menetapkan alokasi', () async {
     final cats = await db.select(db.categories).get();
     await expectLater(

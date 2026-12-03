@@ -136,7 +136,7 @@ void main() {
     expect(goals.any((g) => g.achieved), isTrue);
     c.read(homeTabProvider.notifier).state = 3;
     await _settle(t);
-    expect(find.text('Setor ke tujuan'), findsNWidgets(open));
+    expect(find.text('◆ Setor'), findsNWidgets(open));
   });
 
   testWidgets('Alokasi hanya kategori pengeluaran', (t) async {

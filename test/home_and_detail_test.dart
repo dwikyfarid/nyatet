@@ -9,6 +9,7 @@ import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/widgets/transaction_detail.dart';
+import 'helpers/screen_harness.dart';
 
 Transaction _goalDeposit({String member = 'anak@example.com'}) {
   final at = DateTime.utc(2026, 11, 20);
@@ -72,7 +73,7 @@ void main() {
     // flutter_test memakai font Ahem (tiap huruf selebar kotak), jadi beberapa
     // baris melaporkan overflow yang tidak terjadi dengan font asli di
     // perangkat. Tidak memengaruhi pengukuran tinggi isi.
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     // FAB aksi utama terlihat dari beranda (bukan hanya tab Transaksi).
     expect(find.text('Catat'), findsOneWidget);

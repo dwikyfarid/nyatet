@@ -8,9 +8,13 @@ import '../database/app_database.dart';
 /// tujuan, dan satu bulan tanpa pemasukan untuk menguji label "rencana"
 /// (D-19). Deterministik (seed tetap) agar hasil uji bisa diulang.
 class DevSeeder {
-  DevSeeder(this._db);
+  /// [clock] opsional supaya uji bisa membekukan "sekarang" dan menegaskan
+  /// angka pasti; produksi memakai jam sistem.
+  DevSeeder(this._db, {DateTime Function()? clock})
+      : _clock = clock ?? DateTime.now;
 
   final AppDatabase _db;
+  final DateTime Function() _clock;
 
   static const int defaultCount = 200;
 
@@ -38,7 +42,7 @@ class DevSeeder {
       orElse: () => categories.first,
     );
 
-    final now = DateTime.now();
+    final now = _clock();
     final thisMonth = DateTime(now.year, now.month);
     final lastMonth = DateTime(now.year, now.month - 1);
     final lastDayThisMonth =
@@ -165,7 +169,7 @@ class DevSeeder {
   Future<void> _seedMembers() async {
     final existing = await _db.select(_db.members).get();
     final have = existing.map((m) => m.email).toSet();
-    final now = DateTime.now().toUtc();
+    final now = _clock().toUtc();
     for (final m in members) {
       if (have.contains(m.email)) continue;
       await _db.into(_db.members).insert(
@@ -185,7 +189,7 @@ class DevSeeder {
   /// Tiga tujuan: satu on-track, satu kurang (tanpa alokasi bulanan), satu
   /// tercapai — masing-masing dengan setoran nyata.
   Future<({String school, String emergency, String holiday})> _seedGoals() async {
-    final now = DateTime.now().toUtc();
+    final now = _clock().toUtc();
     final school = const Uuid().v4();
     final emergency = const Uuid().v4();
     final holiday = const Uuid().v4();
@@ -228,7 +232,7 @@ class DevSeeder {
   }) async {
     String key(DateTime d) =>
         '${d.year}-${d.month.toString().padLeft(2, '0')}';
-    final now = DateTime.now().toUtc();
+    final now = _clock().toUtc();
     final rows = <BudgetsCompanion>[];
     // Lima kategori teratas dapat alokasi rencana.
     for (var i = 0; i < 5 && i < categories.length; i++) {

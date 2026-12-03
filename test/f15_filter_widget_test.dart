@@ -6,6 +6,7 @@ import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/seed/dev_seeder.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/transactions_screen.dart';
+import 'helpers/screen_harness.dart';
 
 /// F15 L3: panel filter, chip aktif, posisi gulir, dan label Semantics.
 Future<(ProviderContainer, AppDatabase)> pumpTransactions(
@@ -39,12 +40,12 @@ Future<(ProviderContainer, AppDatabase)> pumpTransactions(
   for (var i = 0; i < 14; i++) {
     await tester.pump(const Duration(milliseconds: 150));
   }
-  while (tester.takeException() != null) {}
+  expectNoFlutterErrors(tester);
   return (container, db);
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpScreenHarness();
 
   testWidgets('L15(a): panel filter terbuka, keadaan kosong, lalu tertutup',
       (tester) async {
@@ -54,7 +55,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 150));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     expect(find.text('Belum ada filter dipilih'), findsOneWidget);
     expect(find.text('Terapkan filter'), findsOneWidget);
@@ -63,7 +64,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 150));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     expect(find.text('Belum ada filter dipilih'), findsNothing);
   });
@@ -88,7 +89,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 150));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     await tester
         .ensureVisible(find.widgetWithText(OutlinedButton, 'Reset semua'));
@@ -96,13 +97,13 @@ void main() {
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
     await tester.ensureVisible(find.text('Terapkan filter'));
     await tester.tap(find.text('Terapkan filter'));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     expect(container.read(txSourceFilterProvider), isNull);
     expect(container.read(txTypeFilterProvider), isNull);

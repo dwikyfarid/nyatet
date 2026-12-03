@@ -12,7 +12,11 @@ class NyatetDateField extends StatelessWidget {
     required this.value,
     required this.onPicked,
     this.monthOnly = false,
+    this.dense = false,
   });
+
+  /// Padding samping lebih kecil untuk AppBar yang padat (Beranda + 📊).
+  final bool dense;
 
   final String label;
   final DateTime value;
@@ -78,7 +82,8 @@ class NyatetDateField extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding:
+              EdgeInsets.symmetric(horizontal: dense ? 6 : 12, vertical: 8),
           // Chip bulan bergaris seperti mockup (`Nov 2026 ▾`).
           decoration: monthOnly
               ? BoxDecoration(

@@ -8,6 +8,7 @@ import '../../domain/report_service.dart';
 import '../format.dart';
 import '../../home_shell.dart';
 import '../providers.dart';
+import 'dashboard_screen.dart';
 import 'global_search_screen.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
@@ -27,18 +28,24 @@ class CockpitScreen extends ConsumerWidget {
     final goals = ref.watch(goalsProvider);
     final allocations = ref.watch(allocationRowsProvider);
     final pending = ref.watch(pendingDraftsProvider);
+    final showAlloc = ref.watch(allocationVisibleProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Nyatet'),
         actions: [
-          NyatetDateField(
-            label: 'Bulan',
-            value: month,
-            monthOnly: true,
-            onPicked: (picked) => ref
-                .read(selectedMonthProvider.notifier)
-                .state = ReportService.monthKey(picked),
+          // Flexible: label bulan boleh menyempit (ellipsis) bila AppBar
+          // penuh (skala teks 1.3 + Menu pengujian), bukan overflow.
+          Flexible(
+            child: NyatetDateField(
+              label: 'Bulan',
+              value: month,
+              monthOnly: true,
+              dense: true,
+              onPicked: (picked) => ref
+                  .read(selectedMonthProvider.notifier)
+                  .state = ReportService.monthKey(picked),
+            ),
           ),
           // F17/U2: cari lewat ikon ⌕, membuka layar cari global (L20).
           IconButton(
@@ -49,6 +56,16 @@ class CockpitScreen extends ConsumerWidget {
               ),
             ),
             icon: const Icon(Icons.search),
+          ),
+          // U8: Dashboard lewat ikon 📊 tonal; tombol bulan hanya memilih bulan.
+          IconButton.filledTonal(
+            tooltip: 'Dashboard: tren & rincian per periode',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const DashboardScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.bar_chart),
           ),
           IconButton(
             tooltip: 'Pengaturan',
@@ -81,12 +98,14 @@ class CockpitScreen extends ConsumerWidget {
               data: (s) => _BalanceTap(summary: s, month: month),
             ),
             const SizedBox(height: 12),
-            allocations.when(
-              loading: () => const SizedBox.shrink(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (rows) => _AllocationTopCard(rows: rows),
-            ),
-            const SizedBox(height: 12),
+            if (showAlloc) ...[
+              allocations.when(
+                loading: () => const SizedBox.shrink(),
+                error: (e, _) => _ErrorBanner(message: '$e'),
+                data: (rows) => _AllocationTopCard(rows: rows),
+              ),
+              const SizedBox(height: 12),
+            ],
             goals.when(
               loading: () => const SizedBox.shrink(),
               error: (e, _) => _ErrorBanner(message: '$e'),
@@ -244,7 +263,7 @@ class _BasketTile extends ConsumerWidget {
                 (t.merchant ?? t.note ?? 'Transaksi', t.amount),
             ],
             onOpenTransactions: () =>
-                _openTransactions(ref, type: basket.types.first),
+                openTransactionsWithFilter(ref, type: basket.types.first),
           ),
         );
       },
@@ -368,7 +387,7 @@ class _AllocationTopCard extends ConsumerWidget {
                           count: 0,
                           rangeLabel: 'alokasi − terpakai',
                           topRows: const [],
-                          onOpenTransactions: () => _openTransactions(
+                          onOpenTransactions: () => openTransactionsWithFilter(
                             ref,
                             type: TransactionType.outFlow,
                             categoryId: b.categoryId,
@@ -539,11 +558,13 @@ class _BalanceTap extends ConsumerWidget {
               for (final (t, sign) in rows.take(5))
                 (t.merchant ?? t.note ?? labelTipe(t.type), sign * t.amount),
             ],
-            onOpenTransactions: () => _openTransactions(ref),
+            onOpenTransactions: () => openTransactionsWithFilter(ref),
           ),
         );
       },
-      onLongPress: () => ref.read(homeTabProvider.notifier).state = 2,
+      onLongPress: ref.watch(allocationVisibleProvider)
+          ? () => ref.read(homeTabProvider.notifier).state = 2
+          : null,
       child: _BalanceCard(summary: summary, month: month),
     );
   }
@@ -575,7 +596,11 @@ String _range(DateTime d) {
 
 /// "Buka di Transaksi" membawa filter yang sama dengan angka yang diketuk
 /// (SPEC v2 §3.6); filter lain dilepas supaya jumlahnya cocok.
-void _openTransactions(WidgetRef ref, {String? type, String? categoryId}) {
+void openTransactionsWithFilter(
+  WidgetRef ref, {
+  String? type,
+  String? categoryId,
+}) {
   ref.read(txTypeFilterProvider.notifier).state = type;
   ref.read(txSourceFilterProvider.notifier).state = null;
   ref.read(txCategoryFilterProvider.notifier).state = categoryId;

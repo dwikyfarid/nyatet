@@ -9,6 +9,7 @@ import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/quick_add_screen.dart';
 import 'package:nyatet/ui/v2/tokens.dart';
+import 'helpers/screen_harness.dart';
 
 Future<void> _font() async {
   final f = File('test/fonts/Roboto-Regular.ttf');
@@ -40,7 +41,7 @@ Future<AppDatabase> _pump(WidgetTester tester, {double scale = 1.0}) async {
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 120));
   }
-  while (tester.takeException() != null) {}
+  expectNoFlutterErrors(tester);
   return db;
 }
 
@@ -81,7 +82,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     final rows = await db.select(db.transactions).get();
     expect(rows, hasLength(1));

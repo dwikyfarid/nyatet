@@ -18,7 +18,13 @@ class HomeShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final index = ref.watch(homeTabProvider).clamp(0, 3);
+    final showAlloc = ref.watch(allocationVisibleProvider);
+    var index = ref.watch(homeTabProvider).clamp(0, 3);
+    // Alokasi disembunyikan (anak + saklar nonaktif): lompatan ke tab itu
+    // jatuh ke Beranda.
+    if (!showAlloc && index == 2) index = 0;
+    // Indeks logis -> posisi di bottom nav (tanpa Alokasi tujuan bergeser).
+    final tabs = [0, 1, if (showAlloc) 2, 3];
     final pending = ref.watch(pendingDraftsProvider);
     final pendingCount = pending.maybeWhen(
       data: (list) => list.length,
@@ -28,11 +34,11 @@ class HomeShell extends ConsumerWidget {
     return Scaffold(
       body: IndexedStack(
         index: index,
-        children: const [
-          CockpitScreen(),
-          TransactionsScreen(),
-          AllocationScreen(),
-          GoalsScreen(),
+        children: [
+          const CockpitScreen(),
+          const TransactionsScreen(),
+          if (showAlloc) const AllocationScreen() else const SizedBox.shrink(),
+          const GoalsScreen(),
         ],
       ),
       // D-18/F8: aksi utama "Catat" harus terlihat dari beranda, bukan hanya
@@ -46,9 +52,9 @@ class HomeShell extends ConsumerWidget {
             )
           : null,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
+        selectedIndex: tabs.indexOf(index),
         onDestinationSelected: (i) =>
-            ref.read(homeTabProvider.notifier).state = i,
+            ref.read(homeTabProvider.notifier).state = tabs[i],
         destinations: [
           NavigationDestination(
             icon: Badge(
@@ -68,11 +74,12 @@ class HomeShell extends ConsumerWidget {
             selectedIcon: Icon(Icons.receipt_long),
             label: 'Transaksi',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.donut_small_outlined),
-            selectedIcon: Icon(Icons.donut_small),
-            label: 'Alokasi',
-          ),
+          if (showAlloc)
+            const NavigationDestination(
+              icon: Icon(Icons.donut_small_outlined),
+              selectedIcon: Icon(Icons.donut_small),
+              label: 'Alokasi',
+            ),
           const NavigationDestination(
             icon: Icon(Icons.savings_outlined),
             selectedIcon: Icon(Icons.savings),

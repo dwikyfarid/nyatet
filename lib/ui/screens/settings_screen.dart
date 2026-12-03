@@ -145,6 +145,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const Divider(),
+          // Hanya admin yang boleh mengubah; anak melihatnya nonaktif.
+          SwitchListTile(
+            secondary: const Icon(Icons.donut_small_outlined),
+            title: const Text('Tampilkan Alokasi untuk anak'),
+            value: ref.watch(showAllocationToChildProvider),
+            onChanged: ref.watch(sessionProvider).isAdmin
+                ? (v) => ref
+                    .read(showAllocationToChildProvider.notifier)
+                    .set(v)
+                : null,
+          ),
+          const Divider(),
           // F9/F12: tautan kebijakan privasi & hapus data. URL dari satu
           // konstanta; dibuka lewat intent ACTION_VIEW ke browser. Kalau URL
           // belum diisi, baris nonaktif dan alasannya ditulis (bukan halaman

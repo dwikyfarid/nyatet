@@ -79,7 +79,9 @@ Tanpa `android/key.properties`, build rilis sengaja **gagal** — kunci debug ti
 | `lib/` | aplikasi Flutter (data, domain, UI) |
 | `test/` | uji unit & widget |
 | `tooling/` | skrip build |
-| `docs/` | catatan rilis |
+| `docs/` | catatan rilis ([`RILIS.md`](docs/RILIS.md)), produk, rencana |
+| [`docs/STATUS-FUNGSIONAL.md`](docs/STATUS-FUNGSIONAL.md) | peta fitur ↔ kode ↔ tes, status, resep uji manual |
+| [`docs/UJI.md`](docs/UJI.md) | cara menjalankan analyze/test/golden/integration, harness layar |
 | `.github/workflows/` | CI, PR rilis otomatis, rilis bertanda tangan |
 
 Versi aplikasi ditentukan satu baris di `pubspec.yaml` (`version: x.y.z+build`); menaikkannya memicu PR rilis otomatis, dan merge ke `main` menghasilkan tag serta GitHub Release berisi APK bertanda tangan.

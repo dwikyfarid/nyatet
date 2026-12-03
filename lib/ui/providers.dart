@@ -1,7 +1,9 @@
 import 'package:drift/drift.dart' show OrderingTerm;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_riverpod/legacy.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
 import '../config/dev_tools.dart';
 import '../data/database/app_database.dart';
@@ -10,6 +12,7 @@ import '../data/repository/transaction_repository.dart';
 import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
 import '../domain/budget_repository.dart';
+import '../domain/period_report.dart';
 import '../domain/report_service.dart';
 import '../domain/search_service.dart';
 import '../domain/transaction_filters.dart';
@@ -177,37 +180,90 @@ final selectedMonthProvider = StateProvider<String>(
 
 /// Satu tempat untuk menyegarkan semua angka uang setelah mutasi.
 /// Kalau hanya daftar transaksi yang di-invalidate, cockpit tetap menampilkan
-/// angka lama sampai aplikasi dibuka ulang (D-16/D-17).
+/// angka lama sampai aplikasi dibuka ulang (D-16/D-17). Daftar ini satu-satunya
+/// sumber untuk kedua varian (WidgetRef & ProviderContainer); provider yang
+/// diturunkan dari provider di bawah (mis. `filteredTransactionsProvider`)
+/// ikut segar lewat `watch`.
+List<ProviderOrFamily> get moneyProviders => [
+      visibleTransactionsProvider,
+      cashSummaryProvider,
+      unallocatedProvider,
+      allocationRowsProvider,
+      categorySpendProvider,
+      goalsProvider,
+      goalHistoryProvider,
+      budgetStatusProvider,
+      draftQueueProvider,
+      pendingDraftsProvider,
+      globalSearchProvider,
+      dashboardDataProvider,
+      dashboardGroupsProvider,
+      periodRowsProvider,
+    ];
+
 extension MoneyRefresh on WidgetRef {
   /// Dipakai layar setelah simpan/ubah/hapus transaksi.
   void refreshMoneyProviders() {
-    invalidate(visibleTransactionsProvider);
-    invalidate(cashSummaryProvider);
-    invalidate(unallocatedProvider);
-    invalidate(allocationRowsProvider);
-    invalidate(goalsProvider);
-    invalidate(budgetStatusProvider);
-    invalidate(draftQueueProvider);
-    invalidate(pendingDraftsProvider);
+    for (final p in moneyProviders) {
+      invalidate(p);
+    }
   }
 }
 
 extension MoneyRefreshContainer on ProviderContainer {
   /// Varian untuk uji provider tanpa widget.
   void refreshMoneyProviders() {
-    invalidate(visibleTransactionsProvider);
-    invalidate(cashSummaryProvider);
-    invalidate(unallocatedProvider);
-    invalidate(allocationRowsProvider);
-    invalidate(goalsProvider);
-    invalidate(budgetStatusProvider);
-    invalidate(draftQueueProvider);
-    invalidate(pendingDraftsProvider);
+    for (final p in moneyProviders) {
+      invalidate(p);
+    }
   }
 }
 
-/// Tab aktif beranda: 0 transaksi, 1 antrean, 2 antrean (badge), 3 alokasi.
+/// Tab aktif beranda (indeks logis tetap): 0 beranda, 1 transaksi,
+/// 2 alokasi, 3 tujuan. Saat Alokasi disembunyikan (lihat
+/// [allocationVisibleProvider]) indeks 2 tidak dipakai, indeks lain tetap.
 final homeTabProvider = StateProvider<int>((ref) => 0);
+
+/// Saklar admin: anak boleh melihat Alokasi (default nonaktif). Disimpan
+/// lokal di SharedPreferences.
+// TODO(sync): pindahkan ke pengaturan keluarga yang disinkronkan setelah
+// backend D-39 terbit; saat ini hanya per perangkat.
+class ShowAllocationToChildNotifier extends StateNotifier<bool> {
+  ShowAllocationToChildNotifier({bool? initial}) : super(initial ?? false) {
+    if (initial == null) _load();
+  }
+
+  static const prefsKey = 'show_allocation_to_child';
+
+  Future<void> _load() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final v = prefs.getBool(prefsKey);
+      if (v != null && mounted) state = v;
+    } catch (_) {
+      // Prefs tak terbaca: tetap pada default nonaktif.
+    }
+  }
+
+  Future<void> set(bool value) async {
+    state = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(prefsKey, value);
+  }
+}
+
+final showAllocationToChildProvider =
+    StateNotifierProvider<ShowAllocationToChildNotifier, bool>(
+  (ref) => ShowAllocationToChildNotifier(),
+);
+
+/// Apakah Alokasi tampil untuk role saat ini: admin selalu, anak hanya bila
+/// saklar aktif.
+final allocationVisibleProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(sessionProvider).isAdmin ||
+      ref.watch(showAllocationToChildProvider),
+);
 
 final cashSummaryProvider = FutureProvider<CashSummary>((ref) {
   final service = ref.watch(reportServiceProvider);
@@ -337,10 +393,99 @@ final filteredTransactionsProvider = FutureProvider<List<Transaction>>(
   },
 );
 
-/// F15: filter + urutan tujuan (L5).
-enum GoalFilter { all, achieved, active }
+/// Sumber "sekarang" tunggal untuk perhitungan berbasis waktu (mis. sisa bulan
+/// tenggat tujuan). Tes menimpanya dengan jam beku.
+final nowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
-enum GoalSort { dueDate, name }
+/// Riwayat setoran/penarikan satu tujuan (hanya yang boleh dilihat role).
+final goalHistoryProvider =
+    FutureProvider.autoDispose.family<List<Transaction>, String>((ref, goalId) {
+  final repo = ref.watch(allocationRepositoryProvider);
+  return repo.goalTransactions(ref.watch(accessPolicyProvider), goalId);
+});
 
-final goalFilterProvider = StateProvider<GoalFilter>((ref) => GoalFilter.all);
-final goalSortProvider = StateProvider<GoalSort>((ref) => GoalSort.dueDate);
+/// Agregasi periode Dashboard (U8a), memakai [nowProvider] agar bisa dibekukan.
+final periodReportProvider = Provider<PeriodReport>(
+  (ref) => PeriodReport(
+    ref.watch(reportServiceProvider),
+    now: ref.watch(nowProvider),
+  ),
+);
+
+// ---------------------------------------------------------------------------
+// U8 — Dashboard + Level drill
+// ---------------------------------------------------------------------------
+
+/// Segmented `Tahun | Bulan | Minggu | Hari` (diingat selama app hidup).
+final dashboardViewProvider =
+    StateProvider<PeriodView>((ref) => PeriodView.month);
+
+/// Pilihan `Lihat per` (D-61), terpisah dari periode dan ikut diingat.
+final lihatPerProvider = StateProvider<LihatPer>((ref) => LihatPer.anggota);
+
+/// Kunci periode Dashboard: skala + tanggal jangkar (00:00 lokal).
+typedef PeriodKey = ({PeriodView view, DateTime anchor});
+
+/// Isi Dashboard satu periode: bucket chart, 4 keranjang + pembanding, dan
+/// transaksi hari (hanya tampilan Hari).
+class DashboardData {
+  const DashboardData({
+    required this.buckets,
+    required this.totals,
+    required this.dayRows,
+  });
+
+  final List<PeriodBucket> buckets;
+  final PeriodTotals totals;
+
+  /// Transaksi hari berkeranjang (tanpa transfer), urut jam naik.
+  final List<Transaction> dayRows;
+
+  /// Jumlah transaksi berkeranjang (transfer tidak dihitung, sama dengan
+  /// `PeriodBucket.txCount`).
+  int get txCount => buckets.isEmpty
+      ? dayRows.length
+      : buckets.fold(0, (n, b) => n + b.txCount);
+}
+
+final dashboardDataProvider =
+    FutureProvider.autoDispose.family<DashboardData, PeriodKey>(
+  (ref, key) async {
+    final report = ref.watch(periodReportProvider);
+    final policy = ref.watch(accessPolicyProvider);
+    final buckets = await report.buckets(policy, key.view, key.anchor);
+    final totals = await report.totals(policy, key.view, key.anchor);
+    // Satu definisi hitungan: hanya transaksi berkeranjang (transfer tidak
+    // ikut), sama dengan `PeriodBucket.txCount` dan Level drill.
+    final day = key.view == PeriodView.day
+        ? (await report.dayTransactions(policy, key.anchor))
+            .where((t) => basketOf(t.type) != null)
+            .toList()
+        : const <Transaction>[];
+    return DashboardData(buckets: buckets, totals: totals, dayRows: day);
+  },
+);
+
+/// Baris grup `Lihat per` untuk satu periode.
+final dashboardGroupsProvider = FutureProvider.autoDispose.family<
+    List<GroupTotal>, ({PeriodView view, DateTime anchor, LihatPer per})>(
+  (ref, key) => ref.watch(periodReportProvider).groupBy(
+        ref.watch(accessPolicyProvider),
+        key.view,
+        key.anchor,
+        key.per,
+      ),
+);
+
+/// Transaksi satu periode `[start, end)` untuk Level drill (filter di layar).
+final periodRowsProvider = FutureProvider.autoDispose
+    .family<List<Transaction>, ({DateTime start, DateTime end})>(
+  (ref, r) => ref
+      .watch(reportServiceProvider)
+      .rangeRows(ref.watch(accessPolicyProvider), r.start, r.end),
+);
+
+/// Posisi gulir Level drill per level+filter (`LevelDrillArgs`); breadcrumb
+/// naik level memulihkannya. Peta biasa: menulis offset tiap gulir tidak
+/// perlu memberi tahu siapa pun.
+final levelDrillScrollProvider = Provider<Map<Object, double>>((ref) => {});

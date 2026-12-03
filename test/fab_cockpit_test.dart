@@ -5,11 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/providers.dart';
+import 'helpers/screen_harness.dart';
 
 /// P1: transaksi yang disimpan lewat jalur FAB (sama seperti user) harus
 /// langsung mengubah angka cockpit — tanpa membuka ulang aplikasi.
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpScreenHarness();
 
   testWidgets('P1: simpan dari FAB beranda → angka cockpit berubah', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
@@ -32,7 +33,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     expect(find.textContaining('Rp 0'), findsWidgets);
 
@@ -40,7 +41,7 @@ void main() {
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     // U3: layar Catat memakai keypad sendiri, bukan TextField nominal.
     for (final k in ['3', '0', '000']) {
@@ -51,7 +52,7 @@ void main() {
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     // Angka cockpit langsung memakai data baru (hero sisa kas, nominal penuh).
     final sisa = tester.widget<Text>(find.byKey(const Key('sisa-kas'))).data;
