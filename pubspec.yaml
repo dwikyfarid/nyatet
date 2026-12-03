@@ -22,6 +22,9 @@ dependencies:
   package_info_plus: ^10.2.2
   shared_preferences: ^2.5.6
   url_launcher: ^6.3.3
+  paddle_ocr_native: ^0.1.1
+  google_mlkit_text_recognition: ^1.0.3
+  image_picker: ^1.2.4
 dev_dependencies:
   flutter_test:
     sdk: flutter
