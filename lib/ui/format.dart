@@ -101,3 +101,18 @@ String allocationSpendLabel(double spent, double allocation) {
   final pct = (spent / allocation * 100).round();
   return 'Terpakai $spentText dari ${formatRupiah(allocation)} ($pct%)';
 }
+
+/// U2: nominal ringkas untuk tile — `12,5 jt`, `860 rb`, `Rp 0`.
+String formatShortRupiah(double value) {
+  final abs = value.abs();
+  final sign = value < 0 ? '−' : '';
+  if (abs >= 1000000) {
+    final jt = abs / 1000000;
+    final text = jt >= 10 ? jt.round().toString() : jt.toStringAsFixed(1).replaceAll('.', ',');
+    return '${sign}Rp $text jt';
+  }
+  if (abs >= 1000) {
+    return '${sign}Rp ${(abs / 1000).round()} rb';
+  }
+  return '${sign}Rp ${abs.round()}';
+}

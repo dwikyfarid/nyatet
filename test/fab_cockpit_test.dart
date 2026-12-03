@@ -50,8 +50,9 @@ void main() {
     }
     while (tester.takeException() != null) {}
 
-    // Angka cockpit langsung memakai data baru.
-    expect(find.text('Rp 30.000'), findsWidgets);
+    // Angka cockpit langsung memakai data baru (hero sisa kas, nominal penuh).
+    final sisa = tester.widget<Text>(find.byKey(const Key('sisa-kas'))).data;
+    expect(sisa, contains('30.000'));
 
     final rows = await db.select(db.transactions).get();
     expect(rows.single.amount, 30000);

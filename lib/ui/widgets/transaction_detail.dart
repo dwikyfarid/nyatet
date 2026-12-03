@@ -75,7 +75,12 @@ Future<void> showTransactionDetail(
                   ),
                 ),
             if (editDecision.allowed || deleteDecision.allowed)
-              Row(
+              Container(
+                padding: const EdgeInsets.only(top: 12),
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: Color(0xFFECECF4))),
+                ),
+                child: Row(
                 children: [
                   if (editDecision.allowed)
                     Expanded(
@@ -102,6 +107,7 @@ Future<void> showTransactionDetail(
                       ),
                     ),
                 ],
+                ),
               ),
           ],
         ),

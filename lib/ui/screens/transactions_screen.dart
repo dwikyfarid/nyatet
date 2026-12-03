@@ -93,6 +93,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       appBar: AppBar(
         title: const Text('Transaksi'),
         actions: [
+          IconButton(
+            tooltip: 'Catat transaksi',
+            onPressed: () => openQuickAdd(context),
+            icon: const Icon(Icons.add),
+          ),
           if (query.isNotEmpty)
             IconButton(
               tooltip: 'Hapus pencarian',

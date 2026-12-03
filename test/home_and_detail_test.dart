@@ -82,9 +82,10 @@ void main() {
     expect(find.textContaining('Terpakai'), findsWidgets);
     expect(find.textContaining('Disisihkan'), findsWidgets);
     expect(find.text('Sisa kas'), findsOneWidget);
-    expect(find.text('Progres alokasi'), findsOneWidget);
+    expect(find.text('Alokasi perlu perhatian'), findsOneWidget);
     expect(find.text('Aset keluarga'), findsOneWidget);
-    expect(find.textContaining('draf menunggu konfirmasi'), findsOneWidget);
+    // U2: banner draf hanya muncul bila ada draf.
+    expect(find.textContaining('draf menunggu konfirmasi'), findsNothing);
 
     final listView = find.byType(ListView).first;
     final bodyHeight = tester.getSize(listView).height;
