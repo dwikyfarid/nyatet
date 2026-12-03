@@ -136,6 +136,26 @@ void main() {
     expect(find.textContaining('No. transaksi'), findsOneWidget);
   });
 
+  testWidgetsScaled('Riwayat detail segar setelah setor', (t, scale) async {
+    final h = await pumpScreen(t, const GoalsScreen(),
+        textScale: scale, seed: false, seedExtra: _seed);
+    await t.tap(find.text('Dana darurat'));
+    await settleScreen(t, h);
+    expect(find.textContaining('◆ Rp 123.000'), findsNothing);
+    await t.pageBack();
+    await settleScreen(t, h);
+
+    await t.tap(find.byKey(const Key('goal-deposit-g1')));
+    await settleScreen(t, h);
+    await t.enterText(find.byType(TextField), '123000');
+    await t.tap(find.text('Simpan setoran'));
+    await settleScreen(t, h);
+
+    await t.tap(find.text('Dana darurat'));
+    await settleScreen(t, h);
+    expect(find.textContaining('◆ Rp 123.000'), findsOneWidget);
+  });
+
   testWidgetsScaled('Wizard buat tujuan punya tenggat bulan', (t, scale) async {
     final h = await pumpScreen(t, const GoalsScreen(),
         textScale: scale, seed: false, seedExtra: _seed);

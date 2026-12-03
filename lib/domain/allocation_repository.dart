@@ -6,6 +6,7 @@ import '../data/database/mappers.dart';
 import '../data/repository/transaction_repository.dart';
 import '../data/sync/sync_transport.dart';
 import 'access_policy.dart';
+import 'goal_math.dart';
 import 'report_service.dart';
 
 /// Pelanggaran aturan alokasi/tujuan. Pesannya siap ditampilkan ke user.
@@ -56,19 +57,12 @@ class GoalProgress {
     if (due == null) {
       return 'on-track — $months x setoran lagi';
     }
-    final monthsLeft = _monthsUntil(due);
+    final monthsLeft = GoalMath.monthsLeft(due, DateTime.now());
     if (months > monthsLeft) {
       return 'kurang Rp ${_rp(remaining)} — ${months - monthsLeft} bulan '
           'di luar tenggat';
     }
     return 'on-track — $months x setoran lagi';
-  }
-
-  /// Jumlah bulan kalender sampai [due] (dibulatkan ke atas, minimal 0).
-  static int _monthsUntil(DateTime due) {
-    final now = DateTime.now();
-    final months = (due.year - now.year) * 12 + (due.month - now.month);
-    return months < 0 ? 0 : months;
   }
 
   static String _rp(double v) {

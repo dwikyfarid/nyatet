@@ -186,6 +186,7 @@ extension MoneyRefresh on WidgetRef {
     invalidate(unallocatedProvider);
     invalidate(allocationRowsProvider);
     invalidate(goalsProvider);
+    invalidate(goalHistoryProvider);
     invalidate(budgetStatusProvider);
     invalidate(draftQueueProvider);
     invalidate(pendingDraftsProvider);
@@ -200,6 +201,7 @@ extension MoneyRefreshContainer on ProviderContainer {
     invalidate(unallocatedProvider);
     invalidate(allocationRowsProvider);
     invalidate(goalsProvider);
+    invalidate(goalHistoryProvider);
     invalidate(budgetStatusProvider);
     invalidate(draftQueueProvider);
     invalidate(pendingDraftsProvider);
@@ -343,7 +345,7 @@ final nowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
 /// Riwayat setoran/penarikan satu tujuan (hanya yang boleh dilihat role).
 final goalHistoryProvider =
-    FutureProvider.family<List<Transaction>, String>((ref, goalId) {
+    FutureProvider.autoDispose.family<List<Transaction>, String>((ref, goalId) {
   final repo = ref.watch(allocationRepositoryProvider);
   return repo.goalTransactions(ref.watch(accessPolicyProvider), goalId);
 });

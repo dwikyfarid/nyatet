@@ -121,10 +121,10 @@ class GoalsScreen extends ConsumerWidget {
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Pakai tenggat'),
                     value: due != null,
-                    onChanged: (v) => setState(() => due = v
-                        ? DateTime(
-                            DateTime.now().year, DateTime.now().month + 6)
-                        : null),
+                    onChanged: (v) => setState(() {
+                      final now = ref.read(nowProvider)();
+                      due = v ? DateTime(now.year, now.month + 6) : null;
+                    }),
                   ),
                   if (due != null)
                     NyatetDateField(
@@ -346,9 +346,7 @@ class _GoalCard extends ConsumerWidget {
             goalId: progress.goal.id,
             amount: parseRupiah(controller.text),
           );
-      ref.invalidate(goalsProvider);
-      ref.invalidate(cashSummaryProvider);
-      ref.invalidate(visibleTransactionsProvider);
+      ref.refreshMoneyProviders();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
