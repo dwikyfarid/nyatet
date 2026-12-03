@@ -4,6 +4,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## v0.2.0+4 — 2026-12-03
+
+### Ditambahkan
+- **F5 — foto nota + OCR on-device.** PP-OCR dengan cadangan ML Kit, offline. Nominal diambil dari baris TOTAL (bukan TUNAI/KEMBALI), tanggal dan merchant terbaca otomatis, kategori ditebak dari riwayat merchant.
+- **U4 — alur foto nota (UI v2).** Chip "Foto nota" di Catat (Kamera/Galeri), layar "Hasil baca nota" dengan field amber bila tidak terbaca, tombol "Isi manual", thumbnail nota di detail transaksi (ketuk = layar penuh).
+- **U1–U3 — tampilan baru (UI v2).** Fondasi token dan state, cockpit Beranda dengan daftar dan detail transaksi, layar Catat baru dengan keypad dan FAB.
+- **F18 — nomor transaksi** `NYT-YYMMDD-NNN`.
+- **F15 — cari global** + filter per layar + urutan.
+- **F14 — nomor referensi** transaksi (`ref_no`).
+
+### Catatan teknis
+- versionName `0.2.0`, versionCode `4`.
+
 ## v0.1.0+3 — 2026-11-28
 
 ### Diperbaiki
