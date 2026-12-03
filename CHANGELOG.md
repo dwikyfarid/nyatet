@@ -4,6 +4,22 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## v0.3.0+5 — 2026-12-03
+
+### Ditambahkan
+- **U5 — Transaksi v2.** Satu baris ringkasan filter + `Filter · N`, ringkasan ▲/▼, grup per hari dengan header lengket dan total harian, cari ⌕ (koma = AND).
+- **U6 — Alokasi v2.** Pilih bulan, bar bertumpuk Alokasi/Tujuan/Belum, `Salin dari bulan lalu`, urut rasio terpakai, tag ≥80%, Sisa/Lewat. Alokasi tidak boleh melebihi pemasukan (kecuali pemasukan belum tercatat → "Rencana"); menurunkan alokasi selalu boleh.
+- **U7 — Tujuan v2.** Kartu Terkumpul, tenggat, `Kurang · perlu Rp/bln`, `◆ Setor`, `✓ tercapai`, detail tujuan dengan riwayat setoran.
+- **U8 — Dashboard + Level drill.** Ikon 📊 di Beranda, tampilan Tahun/Bulan/Minggu/Hari, grafik balance (masuk ↑, keluar ↓, saldo), Lihat per, telusur sampai transaksi.
+- **Pengaturan:** saklar "Tampilkan Alokasi untuk anak" (admin saja, bawaan nonaktif).
+
+### Diperbaiki
+- 12 bug hasil audit UI per tombol (daftar ikut bulan, nama kategori di filter, sheet Sisa kas, pembulatan tile, kategori per jenis di Catat, Setor di tujuan tercapai, tombol uji di rilis, overflow).
+- "Belum dialokasikan" = masuk − alokasi − disisihkan.
+
+### Catatan teknis
+- versionName `0.3.0`, versionCode `5`. Harness uji layar 360×760 (skala teks 1.0/1.3, overflow = gagal); 299 tes.
+
 ## v0.2.0+4 — 2026-12-03
 
 ### Ditambahkan
