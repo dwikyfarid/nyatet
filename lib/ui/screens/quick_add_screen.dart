@@ -1,18 +1,18 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import 'package:image_picker/image_picker.dart';
 
 import '../../data/database/app_database.dart';
 import '../../domain/transaction_service.dart';
-import '../format.dart';
 import '../providers.dart';
 import '../v2/date_field.dart';
-import '../widgets/category_selector.dart';
+import '../v2/state_views.dart';
 import 'receipt_scan_screen.dart';
 
-/// L6a — Quick-add transaksi (D-18): satu layar, maks 5 field, default
-/// keluar / hari ini / diri sendiri. Dipakai untuk F6.
+/// U3 — Catat (D-18/D-66): keypad sendiri, grid kategori 4×2, area field
+/// bisa digulir, keypad + Simpan freeze. Target ketuk ≥48dp.
 class QuickAddScreen extends ConsumerStatefulWidget {
   const QuickAddScreen({super.key});
 
@@ -21,29 +21,63 @@ class QuickAddScreen extends ConsumerStatefulWidget {
 }
 
 class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
-  final _amountController = TextEditingController();
-  final _noteController = TextEditingController();
-  final _refController = TextEditingController();
+  String _amount = '';
   String _type = TransactionType.outFlow;
-  DateTime _date = DateTime.now();
   String? _categoryId;
-  String? _memberEmail;
-  bool _showNote = false;
+  DateTime _date = DateTime.now();
+  String _memberEmail = '';
+  final _noteController = TextEditingController();
   bool _saving = false;
   String? _error;
 
   @override
   void dispose() {
-    _amountController.dispose();
     _noteController.dispose();
-    _refController.dispose();
     super.dispose();
   }
 
+  double get _value {
+    if (_amount.isEmpty) return 0;
+    final normalized = _amount.replaceAll('.', '').replaceAll(',', '.');
+    return double.tryParse(normalized) ?? 0;
+  }
+
+  String get _display {
+    if (_amount.isEmpty) return 'Rp 0';
+    final parts = _amount.split(',');
+    final intPart = parts.first;
+    final buffer = StringBuffer();
+    for (var i = 0; i < intPart.length; i++) {
+      if (i > 0 && (intPart.length - i) % 3 == 0) buffer.write('.');
+      buffer.write(intPart[i]);
+    }
+    return 'Rp ${buffer.toString()}${parts.length > 1 ? ',${parts[1]}' : ''}';
+  }
+
+  void _tapKey(String key) {
+    setState(() {
+      _error = null;
+      if (key == '⌫') {
+        if (_amount.isNotEmpty) {
+          _amount = _amount.substring(0, _amount.length - 1);
+        }
+      } else if (key == ',') {
+        if (!_amount.contains(',')) _amount = _amount.isEmpty ? '0,' : '$_amount,';
+      } else {
+        final decimal = _amount.contains(',');
+        if (decimal) {
+          final decimals = _amount.split(',').last;
+          if (decimals.length >= 2) return;
+        }
+        if (_amount.replaceAll('.', '').replaceAll(',', '').length >= 11) return;
+        _amount += key;
+      }
+    });
+  }
+
   Future<void> _save() async {
-    final amount = parseRupiah(_amountController.text);
-    if (amount <= 0) {
-      setState(() => _error = 'Nominal wajib diisi dan lebih dari nol');
+    if (_value <= 0) {
+      setState(() => _error = 'Nominal wajib diisi');
       return;
     }
     setState(() {
@@ -51,23 +85,18 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       _error = null;
     });
     try {
-      final service = ref.read(transactionServiceProvider);
       final policy = ref.read(accessPolicyProvider);
-      await service.createManual(
-        policy: policy,
-        date: _date,
-        type: _type,
-        amount: amount,
-        categoryId: _categoryId,
-        memberEmail: _memberEmail,
-        note: _noteController.text.trim().isEmpty
-            ? null
-            : _noteController.text.trim(),
-        refNo: _refController.text.trim().isEmpty
-            ? null
-            : _refController.text.trim(),
-      );
-      // F8: beranda harus langsung ikut berubah, bukan setelah restart.
+      await ref.read(transactionServiceProvider).createManual(
+            policy: policy,
+            date: _date,
+            type: _type,
+            amount: _value,
+            categoryId: _categoryId,
+            memberEmail: _memberEmail.isEmpty ? policy.email : _memberEmail,
+            note: _noteController.text.trim().isEmpty
+                ? null
+                : _noteController.text.trim(),
+          );
       ref.refreshMoneyProviders();
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -76,178 +105,276 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         _error = e.reason;
         _saving = false;
       });
-    }
-  }
-
-  /// F5: foto nota → OCR on-device → layar "Hasil baca nota".
-  Future<void> _scanReceipt() async {
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Kamera'),
-              onTap: () => Navigator.pop(ctx, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Galeri'),
-              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (source == null || !mounted) return;
-    while (mounted) {
-      // Spec §6.2: foto dikompres ≤1600px sebelum disimpan.
-      final photo = await ImagePicker().pickImage(
-        source: source,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
-      );
-      if (photo == null || !mounted) return;
-      final outcome = await Navigator.of(context).push<ReceiptScanOutcome>(
-        MaterialPageRoute(
-            builder: (_) => ReceiptScanScreen(sourcePath: photo.path)),
-      );
-      if (!mounted) return;
-      if (outcome == ReceiptScanOutcome.saved) {
-        Navigator.of(context).pop(true);
-        return;
-      }
-      if (outcome != ReceiptScanOutcome.retake) return;
+    } catch (e) {
+      setState(() {
+        _error = 'Gagal menyimpan: $e';
+        _saving = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final categories = ref.watch(categoriesProvider);
     final session = ref.watch(sessionProvider);
+    if (_memberEmail.isEmpty) _memberEmail = session.email;
+    final categories = ref.watch(categoriesProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Catat Transaksi'),
+        title: const Text('Catat'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Tooltip(
-              message:
-                  'Foto nota / kwitansi, OCR mengisi nominal, tanggal, merchant',
-              child: ActionChip(
-                avatar: const Icon(Icons.photo_camera_outlined, size: 18),
-                label: const Text('Foto nota'),
-                onPressed: _saving ? null : _scanReceipt,
-              ),
-            ),
+          IconButton(
+            tooltip: 'Foto nota',
+            icon: const Icon(Icons.photo_camera_outlined),
+            onPressed: () async {
+              final picked = await ImagePicker().pickImage(
+                source: ImageSource.camera,
+                imageQuality: 90,
+                maxWidth: 1600,
+              );
+              if (picked == null || !context.mounted) return;
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ReceiptScanScreen(sourcePath: picked.path),
+                ),
+              );
+            },
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+      body: Column(
         children: [
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(
-                  value: TransactionType.outFlow, label: Text('Keluar')),
-              ButtonSegment(
-                  value: TransactionType.inFlow, label: Text('Masuk')),
-              ButtonSegment(
-                  value: TransactionType.transfer, label: Text('Transfer')),
-            ],
-            selected: {_type},
-            onSelectionChanged: (s) => setState(() => _type = s.first),
-          ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _amountController,
-            autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [RupiahInputFormatter()],
-            style: Theme.of(context).textTheme.headlineMedium,
-            decoration: InputDecoration(
-              labelText: 'Jumlah',
-              prefixText: 'Rp ',
-              errorText: _error,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text('Kategori', style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          categories.when(
-            data: (list) => CategorySelector(
-              categories: list,
-              selectedId: _categoryId,
-              onSelected: (id) => setState(() => _categoryId = id),
-            ),
-            loading: () => const LinearProgressIndicator(),
-            error: (e, _) => Text('Kategori gagal dimuat: $e'),
-          ),
-          const SizedBox(height: 16),
-          NyatetDateField(
-            label: 'Tanggal transaksi',
-            value: _date,
-            onPicked: (picked) => setState(() => _date = picked),
-          ),
-          if (session.isAdmin)
-            DropdownButtonFormField<String>(
-              initialValue: _memberEmail ?? session.email,
-              decoration: const InputDecoration(
-                labelText: 'Anggota',
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                DropdownMenuItem(
-                    value: session.email,
-                    child: Text('${session.name} (saya)')),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              children: [
+                Text(
+                  _display,
+                  key: const Key('quick-add-amount'),
+                  style: const TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 48,
+                  child: SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: TransactionType.outFlow, label: Text('▼ Keluar')),
+                      ButtonSegment(value: TransactionType.inFlow, label: Text('▲ Masuk')),
+                      ButtonSegment(value: TransactionType.transfer, label: Text('⇄ Transfer')),
+                    ],
+                    selected: {_type},
+                    onSelectionChanged: (v) => setState(() => _type = v.first),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text('Kategori', style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 8),
+                categories.when(
+                  loading: () => const NyatetSkeletonCard(height: 120),
+                  error: (e, _) => NyatetErrorSection(
+                    message: 'Kategori gagal dimuat',
+                    onRetry: () => ref.invalidate(categoriesProvider),
+                  ),
+                  data: (list) => _CategoryGrid(
+                    categories: list,
+                    selected: _categoryId,
+                    onSelected: (id) => setState(() => _categoryId = id),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                NyatetDateField(
+                  label: 'Tanggal transaksi',
+                  value: _date,
+                  onPicked: (picked) => setState(() => _date = picked),
+                ),
+                TextField(
+                  controller: _noteController,
+                  decoration: const InputDecoration(
+                    labelText: 'Catatan (opsional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                  ),
               ],
-              onChanged: (v) => setState(() => _memberEmail = v),
-            )
-          else
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.person_outline),
-              title: const Text('Anggota'),
-              subtitle: Text(session.email),
             ),
-          const SizedBox(height: 8),
-          if (!_showNote)
-            TextButton.icon(
-              onPressed: () => setState(() => _showNote = true),
-              icon: const Icon(Icons.notes),
-              label: const Text('Tambah catatan'),
-            )
-          else
-            TextField(
-              controller: _noteController,
-              decoration: const InputDecoration(
-                labelText: 'Catatan (opsional)',
-                border: OutlineInputBorder(),
-              ),
-            ),
+          ),
+          _Keypad(onKey: _tapKey, onSave: _saving ? null : _save),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(16),
-        child: SizedBox(
-          height: 52,
-          child: FilledButton.icon(
-            onPressed: _saving ? null : _save,
-            icon: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.save_outlined),
-            label: const Text('Simpan transaksi'),
+    );
+  }
+}
+
+class _CategoryGrid extends StatelessWidget {
+  const _CategoryGrid({
+    required this.categories,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<Category> categories;
+  final String? selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = categories.take(7).toList();
+    return Column(
+      children: [
+        GridView.count(
+          crossAxisCount: 4,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 1.25,
+          children: [
+            for (final c in visible)
+              _CategoryCell(
+                label: c.name,
+                selected: selected == c.id,
+                onTap: () => onSelected(c.id),
+              ),
+            _CategoryCell(
+              label: 'Lainnya',
+              selected: false,
+              onTap: () async {
+                final picked = await showModalBottomSheet<Category>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (_) => ListView(
+                    children: [
+                      for (final c in categories)
+                        ListTile(
+                          minVerticalPadding: 16,
+                          title: Text(c.name),
+                          onTap: () => Navigator.of(ctxOrNull(context)).pop(c),
+                        ),
+                    ],
+                  ),
+                );
+                if (picked != null) onSelected(picked.id);
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Helper kecil agar tidak bergantung pada context di dalam builder sheet.
+BuildContext ctxOrNull(BuildContext context) => context;
+
+class _CategoryCell extends StatelessWidget {
+  const _CategoryCell({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Kategori $label${selected ? ', terpilih' : ''}',
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context).dividerColor,
+            ),
           ),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.all(4),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Keypad extends StatelessWidget {
+  const _Keypad({required this.onKey, required this.onSave});
+
+  final ValueChanged<String> onKey;
+  final VoidCallback? onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget key(String k) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: Semantics(
+              button: true,
+              label: 'Tombol $k',
+              child: SizedBox(
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: () => onKey(k),
+                  child: Text(k),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Column(
+          children: [
+            for (final row in const [
+              ['1', '2', '3', '⌫'],
+              ['4', '5', '6', '000'],
+              ['7', '8', '9', '00'],
+              [',', '0'],
+            ])
+              Row(
+                children: [
+                  for (final k in row) key(k),
+                  // baris pendek diisi ruang kosong; jangan menduplikasi tombol
+                  for (var i = row.length; i < 4; i++)
+                    const Expanded(child: SizedBox()),
+                ],
+              ),
+            const SizedBox(height: 4),
+            SizedBox(
+              width: double.infinity,
+              height: 56,
+              child: FilledButton(
+                onPressed: onSave,
+                child: const Text('Simpan transaksi'),
+              ),
+            ),
+          ],
         ),
       ),
     );

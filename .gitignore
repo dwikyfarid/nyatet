@@ -69,3 +69,6 @@ android/app/google-services.json
 # Artefak build lokal (APK/AAB hasil build manual) — tidak untuk repo
 /dist/
 /artifacts/
+
+# Keluaran kegagalan golden (flutter test), bukan artefak desain
+/test/failures/

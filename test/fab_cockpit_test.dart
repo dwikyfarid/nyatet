@@ -42,8 +42,11 @@ void main() {
     }
     while (tester.takeException() != null) {}
 
-    await tester.enterText(find.byType(TextField).first, '30000');
-    await tester.pump(const Duration(milliseconds: 100));
+    // U3: layar Catat memakai keypad sendiri, bukan TextField nominal.
+    for (final k in ['3', '0', '000']) {
+      await tester.tap(find.widgetWithText(OutlinedButton, k));
+      await tester.pump(const Duration(milliseconds: 80));
+    }
     await tester.tap(find.text('Simpan transaksi'));
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 100));
