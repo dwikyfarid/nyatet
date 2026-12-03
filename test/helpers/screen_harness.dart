@@ -17,6 +17,7 @@
 /// - Data: 200 transaksi `DevSeeder` dengan jam beku [kHarnessNow]
 ///   (28 Nov 2026 12:00) sehingga bulan terpilih "2026-11" dan angka
 ///   deterministik. `seed: false` = hanya kategori bawaan (state kosong).
+/// - `seedExtra: (db) async {...}` menambah data khusus tes setelah seed.
 /// - Setiap `FlutterError` selama pump (termasuk RenderFlex overflow)
 ///   menggagalkan tes lewat [HarnessHandle.expectNoErrors] yang dipanggil
 ///   otomatis oleh [pumpScreen] dan [settleScreen]; panggil [settleScreen]
@@ -54,11 +55,25 @@ void setUpScreenHarness() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     final f = File('test/fonts/Roboto-Regular.ttf');
-    if (!f.existsSync()) return;
+    if (!f.existsSync()) {
+      throw StateError('Font uji hilang: test/fonts/Roboto-Regular.ttf '
+          '(tanpanya Ahem membuat hasil overflow tidak realistis).');
+    }
     final loader = FontLoader('Roboto')
       ..addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
     await loader.load();
   });
+}
+
+/// Gagal bila ada exception/overflow tertunda (pengganti loop
+/// `while (takeException() != null)` yang menelan error).
+void expectNoFlutterErrors(WidgetTester t) {
+  final errors = <Object>[];
+  Object? e;
+  while ((e = t.takeException()) != null) {
+    errors.add(e!);
+  }
+  expect(errors, isEmpty, reason: 'FlutterError saat render');
 }
 
 /// Pegangan hasil [pumpScreen].
@@ -96,6 +111,7 @@ Future<HarnessHandle> pumpScreen(
   bool seed = true,
   Session? session,
   bool wrapInScaffold = false,
+  Future<void> Function(AppDatabase db)? seedExtra,
 }) async {
   t.view.physicalSize = size * 3;
   t.view.devicePixelRatio = 3;
@@ -112,6 +128,8 @@ Future<HarnessHandle> pumpScreen(
     } else {
       await db.seedDefaultCategories();
     }
+    // Data tambahan khusus tes (mis. draf notifikasi).
+    if (seedExtra != null) await seedExtra(db);
   });
 
   final key = UniqueKey();
@@ -179,6 +197,9 @@ void testWidgetsScaled(
   String? skip,
 }) {
   for (final s in scales) {
-    testWidgets('$name @ skala $s', (t) => body(t, s), skip: skip != null);
+    testWidgets('$name @ skala $s', (t) => body(t, s),
+        skip: skip != null ? true : null);
+    // Alasan skip dicetak supaya tak hilang diam-diam.
+    if (skip != null) debugPrint('SKIP $name @ skala $s: $skip');
   }
 }

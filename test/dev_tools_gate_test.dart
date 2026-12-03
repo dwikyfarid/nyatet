@@ -6,10 +6,11 @@ import 'package:nyatet/config/dev_tools.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/cockpit_screen.dart';
+import 'helpers/screen_harness.dart';
 
 /// D-47: Menu pengujian hanya untuk build debug/uji, tidak untuk rilis.
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpScreenHarness();
 
   test('D-47: release + DEV_TOOLS=true tetap menonaktifkan alat uji', () {
     // Inti gate: kReleaseMode menang atas flag apa pun.
@@ -44,7 +45,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     expect(find.text('Menu pengujian'), findsNothing);
     expect(find.byTooltip('Menu pengujian'), findsNothing);
@@ -68,7 +69,7 @@ void main() {
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
-    while (tester.takeException() != null) {}
+    expectNoFlutterErrors(tester);
 
     expect(find.byTooltip('Menu pengujian'), findsOneWidget);
   });
