@@ -87,6 +87,10 @@ android {
         release {
             // Rilis WAJIB ditandatangani keystore rilis, tidak pernah debug key.
             signingConfig = if (hasReleaseKeystore) signingConfigs.getByName("release") else null
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }
