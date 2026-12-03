@@ -231,6 +231,9 @@ void main() {
       policy: anak,
       goalId: goalId,
       amount: 2500000,
+      // Tanggal tetap: tanpa ini setoran jatuh di bulan berjalan dan tes
+      // gagal begitu kalender lewat November 2026.
+      date: month,
     );
     final txn = await db.transactionById(txnId);
     expect(txn!.type, TransactionType.goalDeposit);
