@@ -8,6 +8,7 @@ import '../../domain/report_service.dart';
 import '../format.dart';
 import '../../home_shell.dart';
 import '../providers.dart';
+import 'dashboard_screen.dart';
 import 'global_search_screen.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
@@ -32,13 +33,18 @@ class CockpitScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Nyatet'),
         actions: [
-          NyatetDateField(
-            label: 'Bulan',
-            value: month,
-            monthOnly: true,
-            onPicked: (picked) => ref
-                .read(selectedMonthProvider.notifier)
-                .state = ReportService.monthKey(picked),
+          // Flexible: label bulan boleh menyempit (ellipsis) bila AppBar
+          // penuh (skala teks 1.3 + Menu pengujian), bukan overflow.
+          Flexible(
+            child: NyatetDateField(
+              label: 'Bulan',
+              value: month,
+              monthOnly: true,
+              dense: true,
+              onPicked: (picked) => ref
+                  .read(selectedMonthProvider.notifier)
+                  .state = ReportService.monthKey(picked),
+            ),
           ),
           // F17/U2: cari lewat ikon ⌕, membuka layar cari global (L20).
           IconButton(
@@ -49,6 +55,16 @@ class CockpitScreen extends ConsumerWidget {
               ),
             ),
             icon: const Icon(Icons.search),
+          ),
+          // U8: Dashboard lewat ikon 📊 tonal; tombol bulan hanya memilih bulan.
+          IconButton.filledTonal(
+            tooltip: 'Dashboard: tren & rincian per periode',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const DashboardScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.bar_chart),
           ),
           IconButton(
             tooltip: 'Pengaturan',

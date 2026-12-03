@@ -191,6 +191,9 @@ extension MoneyRefresh on WidgetRef {
     invalidate(budgetStatusProvider);
     invalidate(draftQueueProvider);
     invalidate(pendingDraftsProvider);
+    invalidate(dashboardDataProvider);
+    invalidate(dashboardGroupsProvider);
+    invalidate(periodRowsProvider);
   }
 }
 
@@ -206,6 +209,9 @@ extension MoneyRefreshContainer on ProviderContainer {
     invalidate(budgetStatusProvider);
     invalidate(draftQueueProvider);
     invalidate(pendingDraftsProvider);
+    invalidate(dashboardDataProvider);
+    invalidate(dashboardGroupsProvider);
+    invalidate(periodRowsProvider);
   }
 }
 
@@ -357,4 +363,76 @@ final periodReportProvider = Provider<PeriodReport>(
     ref.watch(reportServiceProvider),
     now: ref.watch(nowProvider),
   ),
+);
+
+// ---------------------------------------------------------------------------
+// U8 — Dashboard + Level drill
+// ---------------------------------------------------------------------------
+
+/// Segmented `Tahun | Bulan | Minggu | Hari` (diingat selama app hidup).
+final dashboardViewProvider =
+    StateProvider<PeriodView>((ref) => PeriodView.month);
+
+/// Pilihan `Lihat per` (D-61), terpisah dari periode dan ikut diingat.
+final lihatPerProvider = StateProvider<LihatPer>((ref) => LihatPer.anggota);
+
+/// Kunci periode Dashboard: skala + tanggal jangkar (00:00 lokal).
+typedef PeriodKey = ({PeriodView view, DateTime anchor});
+
+/// Isi Dashboard satu periode: bucket chart, 4 keranjang + pembanding, dan
+/// transaksi hari (hanya tampilan Hari).
+class DashboardData {
+  const DashboardData({
+    required this.buckets,
+    required this.totals,
+    required this.dayRows,
+  });
+
+  final List<PeriodBucket> buckets;
+  final PeriodTotals totals;
+  final List<Transaction> dayRows;
+
+  /// Jumlah transaksi berkeranjang (transfer tidak dihitung, sama dengan
+  /// `PeriodBucket.txCount`).
+  int get txCount => buckets.isEmpty
+      ? dayRows.where((t) => basketOf(t.type) != null).length
+      : buckets.fold(0, (n, b) => n + b.txCount);
+}
+
+final dashboardDataProvider =
+    FutureProvider.autoDispose.family<DashboardData, PeriodKey>(
+  (ref, key) async {
+    final report = ref.watch(periodReportProvider);
+    final policy = ref.watch(accessPolicyProvider);
+    final buckets = await report.buckets(policy, key.view, key.anchor);
+    final totals = await report.totals(policy, key.view, key.anchor);
+    final day = key.view == PeriodView.day
+        ? await report.dayTransactions(policy, key.anchor)
+        : const <Transaction>[];
+    return DashboardData(buckets: buckets, totals: totals, dayRows: day);
+  },
+);
+
+/// Baris grup `Lihat per` untuk satu periode.
+final dashboardGroupsProvider = FutureProvider.autoDispose.family<
+    List<GroupTotal>, ({PeriodView view, DateTime anchor, LihatPer per})>(
+  (ref, key) => ref.watch(periodReportProvider).groupBy(
+        ref.watch(accessPolicyProvider),
+        key.view,
+        key.anchor,
+        key.per,
+      ),
+);
+
+/// Transaksi satu periode `[start, end)` untuk Level drill (filter di layar).
+final periodRowsProvider = FutureProvider.autoDispose
+    .family<List<Transaction>, ({DateTime start, DateTime end})>(
+  (ref, r) => ref
+      .watch(reportServiceProvider)
+      .rangeRows(ref.watch(accessPolicyProvider), r.start, r.end),
+);
+
+/// Posisi gulir Level drill per level+filter (breadcrumb memulihkannya).
+final levelDrillScrollProvider = StateProvider<Map<Object, double>>(
+  (ref) => const {},
 );

@@ -141,3 +141,24 @@ class NyatetTheme {
     );
   }
 }
+
+/// Warna chart Dashboard (SPEC v2 §9.1). Hanya dipakai `balance_chart.dart`;
+/// layar tetap memakai [NyatetTokens].
+class ChartTokens {
+  const ChartTokens._();
+
+  /// Bayangan masuk (gradasi 10% di garis nol → 42% di ujung).
+  static const Color inShadow = Color(0xFF6F8BD6);
+
+  /// Bayangan keluar = terpakai + disisihkan (10% → 40%).
+  static const Color outShadow = Color(0xFF8A8A99);
+
+  /// Bar balance ≥ 0; < 0 memakai [NyatetTokens.redText].
+  static const Color balance = Color(0xFF2E4C93);
+
+  /// Dua garis grid putus di ±maks.
+  static const Color grid = Color(0xFFC6C5D0);
+
+  /// Cincin bar balance supaya terbaca di atas bayangan.
+  static const Color ring = Color(0xFFFFFFFF);
+}

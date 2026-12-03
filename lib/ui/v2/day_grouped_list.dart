@@ -64,7 +64,8 @@ class DayGroupedList extends ConsumerWidget {
             slivers: [
               SliverPersistentHeader(
                 pinned: true,
-                delegate: _DayHeader(day: entry.key, rows: entry.value, now: now),
+                delegate:
+                    _DayHeader(day: entry.key, rows: entry.value, now: now),
               ),
               SliverList.builder(
                 itemCount: entry.value.length,
