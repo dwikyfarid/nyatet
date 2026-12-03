@@ -8,10 +8,17 @@ import '../format.dart';
 import '../providers.dart';
 import '../widgets/transaction_detail.dart';
 import 'quick_add_screen.dart';
+import '../../domain/report_service.dart';
+import '../../domain/transaction_service.dart';
+import '../v2/category_icon.dart';
+import '../v2/date_field.dart';
+import '../v2/number_source_sheet.dart';
+import '../v2/state_views.dart';
+import 'global_search_screen.dart';
 
-/// L3/F6 — Daftar transaksi: cari + panel filter + chip aktif + urutan.
-/// Filter dan posisi gulir dipertahankan saat hasil cari global membuka layar
-/// ini (F15/D-16).
+/// L3/U5 — Daftar transaksi v2: chip bulan, ringkasan filter satu baris +
+/// `Filter · N`, ringkasan ▲/▼, daftar per hari dengan header lengket.
+/// Filter dan posisi gulir dipertahankan (F15/D-16).
 class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
 
@@ -21,10 +28,14 @@ class TransactionsScreen extends ConsumerStatefulWidget {
 
 class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   late final ScrollController _controller;
+  late final TextEditingController _search;
+  bool _searching = false;
 
   @override
   void initState() {
     super.initState();
+    _search = TextEditingController(text: ref.read(searchQueryProvider));
+    _searching = _search.text.isNotEmpty;
     _controller = ScrollController(
       initialScrollOffset: ref.read(txScrollOffsetProvider),
     )..addListener(() {
@@ -37,6 +48,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -45,6 +57,12 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     ref.read(txSourceFilterProvider.notifier).state = null;
     ref.read(txCategoryFilterProvider.notifier).state = null;
     ref.read(txMemberFilterProvider.notifier).state = null;
+  }
+
+  void _clearSearch() {
+    _search.clear();
+    ref.read(searchQueryProvider.notifier).state = '';
+    setState(() => _searching = false);
   }
 
   Future<void> _openFilterPanel(BuildContext context) async {
@@ -56,6 +74,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     );
   }
 
+  void _searchEverywhere(BuildContext context, String query) {
+    ref.read(globalQueryProvider.notifier).state = query;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const GlobalSearchScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final txs = ref.watch(filteredTransactionsProvider);
@@ -63,9 +88,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     final sourceFilter = ref.watch(txSourceFilterProvider);
     final categoryFilter = ref.watch(txCategoryFilterProvider);
     final memberFilter = ref.watch(txMemberFilterProvider);
-    final sort = ref.watch(txSortProvider);
-    final session = ref.watch(sessionProvider);
     final query = ref.watch(searchQueryProvider);
+    final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
+    final categories = ref.watch(categoriesProvider).maybeWhen(
+          data: (list) => {for (final c in list) c.id: c},
+          orElse: () => const <String, Category>{},
+        );
+    final names = ref.watch(memberNamesProvider).maybeWhen(
+          data: (m) => m,
+          orElse: () => const <String, String>{},
+        );
     final activeCount = activeTransactionFilterCount(
       type: typeFilter,
       source: sourceFilter,
@@ -73,187 +105,140 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       memberEmail: memberFilter,
     );
 
-    String typeLabel(String? v) => v == null ? 'Semua' : labelTipe(v);
-    String categoryLabel(String id) => ref.watch(categoriesProvider).maybeWhen(
-          data: (list) =>
-              list.where((c) => c.id == id).map((c) => c.name).firstOrNull ??
-              'Kategori',
-          orElse: () => 'Kategori',
-        );
-    String sourceLabel(String? v) => switch (v) {
-          null => 'Semua',
-          TransactionSource.notif => 'Notifikasi',
-          TransactionSource.ocr => 'OCR',
-          TransactionSource.manual => 'Manual',
-          _ => v,
-        };
+    // D-64c/D-70 #9: satu baris ringkasan filter, bukan deretan chip.
+    final summaryParts = [
+      if (typeFilter != null) labelTipe(typeFilter),
+      if (categoryFilter != null)
+        categories[categoryFilter]?.name ?? 'Kategori',
+      if (memberFilter != null) memberLabel(names, memberFilter),
+      if (sourceFilter != null) _sourceLabel(sourceFilter),
+    ];
+    final filterSummary =
+        summaryParts.isEmpty ? 'Semua transaksi' : summaryParts.join(' · ');
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Transaksi'),
+        title: _searching
+            ? Semantics(
+                label: 'Cari transaksi',
+                textField: true,
+                child: TextField(
+                  key: const Key('tx-search'),
+                  controller: _search,
+                  autofocus: query.isEmpty,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(
+                    hintText: 'Cari… pisahkan kata dengan koma',
+                    border: InputBorder.none,
+                  ),
+                  onChanged: (v) =>
+                      ref.read(searchQueryProvider.notifier).state = v,
+                ),
+              )
+            : const Text('Transaksi'),
         actions: [
+          if (_searching)
+            IconButton(
+              tooltip: 'Tutup pencarian',
+              onPressed: _clearSearch,
+              icon: const Icon(Icons.close),
+            )
+          else
+            IconButton(
+              tooltip: 'Cari transaksi',
+              onPressed: () => setState(() => _searching = true),
+              icon: const Icon(Icons.search),
+            ),
           IconButton(
             tooltip: 'Catat transaksi',
             onPressed: () => openQuickAdd(context),
             icon: const Icon(Icons.add),
-          ),
-          if (query.isNotEmpty)
-            IconButton(
-              tooltip: 'Hapus pencarian',
-              onPressed: () =>
-                  ref.read(searchQueryProvider.notifier).state = '',
-              icon: const Icon(Icons.clear),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: Center(
-              child: Text(
-                session.isAdmin ? 'Admin' : 'Anggota',
-                style: Theme.of(context).textTheme.labelMedium,
-              ),
-            ),
           ),
         ],
       ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Semantics(
-              label: 'Cari transaksi',
-              textField: true,
-              child: TextField(
-                key: const Key('tx-search'),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Cari merchant, catatan, anggota',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-                onChanged: (v) =>
-                    ref.read(searchQueryProvider.notifier).state = v,
-              ),
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: Row(
               children: [
+                Flexible(
+                  child: NyatetDateField(
+                    label: 'Bulan',
+                    value: month,
+                    monthOnly: true,
+                    onPicked: (picked) => ref
+                        .read(selectedMonthProvider.notifier)
+                        .state = ReportService.monthKey(picked),
+                  ),
+                ),
+                const Spacer(),
                 Semantics(
                   label: 'Filter transaksi, $activeCount aktif',
                   button: true,
-                  child: OutlinedButton.icon(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      backgroundColor: activeCount == 0
+                          ? null
+                          : Theme.of(context).colorScheme.primaryContainer,
+                    ),
                     onPressed: () => _openFilterPanel(context),
-                    icon: const Icon(Icons.filter_list),
-                    label: Text(
+                    child: Text(
                       activeCount == 0 ? 'Filter' : 'Filter · $activeCount',
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Semantics(
-                  label: 'Urutan transaksi: ${sort.label}',
-                  child: DropdownButton<TxSort>(
-                    value: sort,
-                    items: [
-                      for (final s in TxSort.values)
-                        DropdownMenuItem(value: s, child: Text(s.label)),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) {
-                        ref.read(txSortProvider.notifier).state = v;
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (typeFilter != null)
-                  _ActiveFilterChip(
-                    label: 'Jenis: ${typeLabel(typeFilter)}',
-                    onDeleted: () =>
-                        ref.read(txTypeFilterProvider.notifier).state = null,
-                  ),
-                if (sourceFilter != null)
-                  _ActiveFilterChip(
-                    label: 'Sumber: ${sourceLabel(sourceFilter)}',
-                    onDeleted: () =>
-                        ref.read(txSourceFilterProvider.notifier).state = null,
-                  ),
-                if (categoryFilter != null)
-                  _ActiveFilterChip(
-                    label: 'Kategori: ${categoryLabel(categoryFilter)}',
-                    onDeleted: () => ref
-                        .read(txCategoryFilterProvider.notifier)
-                        .state = null,
-                  ),
-                if (memberFilter != null)
-                  _ActiveFilterChip(
-                    label: 'Anggota: $memberFilter',
-                    onDeleted: () =>
-                        ref.read(txMemberFilterProvider.notifier).state = null,
-                  ),
-                if (activeCount > 0)
-                  ActionChip(
-                    avatar: const Icon(Icons.clear, size: 16),
-                    label: const Text('Reset semua'),
-                    onPressed: _resetFilters,
-                  ),
               ],
             ),
           ),
+          if (activeCount > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  filterSummary,
+                  key: const Key('tx-filter-summary'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            ),
+          if (query.trim().isNotEmpty)
+            _SearchSummary(
+              query: query,
+              hits: txs.maybeWhen(data: (l) => l.length, orElse: () => null),
+              onClear: _clearSearch,
+            ),
           Expanded(
             child: txs.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Gagal memuat: $e')),
+              loading: () => const NyatetSkeletonCard(height: 240),
+              error: (e, _) => NyatetErrorSection(
+                message: 'Transaksi gagal dimuat',
+                onRetry: () => ref.invalidate(visibleTransactionsProvider),
+              ),
               data: (list) {
                 if (list.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          activeCount > 0
-                              ? 'Tidak ada transaksi dengan filter ini'
-                              : 'Belum ada transaksi',
-                        ),
-                        const SizedBox(height: 12),
-                        if (activeCount > 0)
-                          OutlinedButton.icon(
-                            onPressed: _resetFilters,
-                            icon: const Icon(Icons.clear),
-                            label: const Text('Hapus filter'),
-                          )
-                        else
-                          FilledButton.icon(
-                            onPressed: () => openQuickAdd(context),
-                            icon: const Icon(Icons.add),
-                            label: const Text('Catat transaksi'),
-                          ),
-                      ],
-                    ),
+                  return _EmptyList(
+                    month: month,
+                    hasFilter: activeCount > 0,
+                    query: query.trim(),
+                    onReset: _resetFilters,
+                    onSearchAll: () => _searchEverywhere(context, query),
                   );
                 }
                 return Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '${list.length} transaksi',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                    ),
+                    _ResultSummary(rows: list, month: month),
                     Expanded(
-                      child: ListView.separated(
+                      child: _GroupedList(
                         controller: _controller,
-                        padding: const EdgeInsets.only(bottom: 96),
-                        itemCount: list.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (context, i) =>
-                            _TransactionTile(txn: list[i]),
+                        rows: list,
+                        grouped: ref.watch(txSortProvider) == TxSort.dateDesc,
+                        categories: categories,
+                        names: names,
                       ),
                     ),
                   ],
@@ -267,26 +252,310 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 }
 
-class _ActiveFilterChip extends StatelessWidget {
-  const _ActiveFilterChip({required this.label, required this.onDeleted});
+String _sourceLabel(String v) => switch (v) {
+      TransactionSource.notif => 'Notifikasi',
+      TransactionSource.ocr => 'OCR',
+      TransactionSource.manual => 'Manual',
+      _ => v,
+    };
 
-  final String label;
-  final VoidCallback onDeleted;
+/// F17: ringkasan kata cari dalam satu baris (bukan chip per kata).
+class _SearchSummary extends StatelessWidget {
+  const _SearchSummary({
+    required this.query,
+    required this.hits,
+    required this.onClear,
+  });
+
+  final String query;
+  final int? hits;
+  final VoidCallback onClear;
 
   @override
   Widget build(BuildContext context) {
+    final terms = searchTerms(query);
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: Semantics(
-        label: 'Filter aktif $label, ketuk untuk melepas',
-        child: InputChip(
-          label: Text(label),
-          onDeleted: onDeleted,
-          deleteButtonTooltipMessage: 'Lepas filter',
+      padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${terms.join(', ')} · ${terms.length} kata'
+              '${hits == null ? '' : ' · $hits hasil'}',
+              key: const Key('tx-search-summary'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          TextButton(onPressed: onClear, child: const Text('Hapus semua')),
+        ],
+      ),
+    );
+  }
+}
+
+/// Baris `N transaksi` kiri, `▲ x · ▼ y` kanan; ketuk = sheet asal-usul.
+class _ResultSummary extends StatelessWidget {
+  const _ResultSummary({required this.rows, required this.month});
+
+  final List<Transaction> rows;
+  final DateTime month;
+
+  @override
+  Widget build(BuildContext context) {
+    double sum(bool Function(Transaction) test) =>
+        rows.where(test).fold(0.0, (a, t) => a + t.amount);
+    final masuk = sum((t) =>
+        t.type == TransactionType.inFlow ||
+        t.type == TransactionType.goalWithdrawal);
+    final keluar = sum((t) => t.type == TransactionType.outFlow);
+    final small = Theme.of(context).textTheme.bodySmall;
+    return InkWell(
+      key: const Key('tx-result-summary'),
+      onTap: () {
+        final top = [...rows]..sort((a, b) => b.amount.compareTo(a.amount));
+        showNumberSourceSheet(
+          context,
+          NumberSourceData(
+            title: 'Transaksi',
+            periodLabel: NyatetDateField.monthLabel(month),
+            value: masuk - keluar,
+            formulaLines: [('▲ Masuk', masuk), ('▼ Keluar', -keluar)],
+            count: rows.length,
+            rangeLabel: _monthRange(month),
+            topRows: [
+              for (final t in top.take(5))
+                (t.merchant ?? t.note ?? labelTipe(t.type), t.amount),
+            ],
+            onOpenTransactions: () {},
+          ),
+        );
+      },
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(child: Text('${rows.length} transaksi', style: small)),
+              Text(
+                '▲ ${formatShortRupiah(masuk).replaceFirst('Rp ', '')}'
+                ' · ▼ ${formatShortRupiah(keluar).replaceFirst('Rp ', '')}',
+                style: small,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
+
+String _monthRange(DateTime m) {
+  final end = DateTime(m.year, m.month + 1, 0);
+  return '1 – ${end.day} ${NyatetDateField.monthLabel(m)}';
+}
+
+class _EmptyList extends StatelessWidget {
+  const _EmptyList({
+    required this.month,
+    required this.hasFilter,
+    required this.query,
+    required this.onReset,
+    required this.onSearchAll,
+  });
+
+  final DateTime month;
+  final bool hasFilter;
+  final String query;
+  final VoidCallback onReset;
+  final VoidCallback onSearchAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final period = NyatetDateField.monthLabel(month);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              query.isNotEmpty
+                  ? 'Tidak ada "$query" di $period'
+                  : hasFilter
+                      ? 'Tidak ada transaksi dengan filter ini di $period'
+                      : 'Belum ada transaksi di $period',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            if (query.isNotEmpty)
+              FilledButton.icon(
+                onPressed: onSearchAll,
+                icon: const Icon(Icons.travel_explore),
+                label: const Text('Cari di semua'),
+              )
+            else if (hasFilter)
+              OutlinedButton.icon(
+                onPressed: onReset,
+                icon: const Icon(Icons.clear),
+                label: const Text('Hapus filter'),
+              )
+            else
+              FilledButton.icon(
+                onPressed: () => openQuickAdd(context),
+                icon: const Icon(Icons.add),
+                label: const Text('Catat transaksi'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Daftar per hari dengan header lengket + total harian (SPEC v2 §3.2).
+class _GroupedList extends ConsumerWidget {
+  const _GroupedList({
+    required this.controller,
+    required this.rows,
+    required this.grouped,
+    required this.categories,
+    required this.names,
+  });
+
+  final ScrollController controller;
+  final List<Transaction> rows;
+  final bool grouped;
+  final Map<String, Category> categories;
+  final Map<String, String> names;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget tile(Transaction t) => _TransactionTile(
+          txn: t,
+          category: categories[t.categoryId],
+          memberName: memberLabel(names, t.memberEmail),
+        );
+
+    if (!grouped) {
+      return CustomScrollView(
+        controller: controller,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 24),
+            sliver: SliverList.builder(
+              itemCount: rows.length,
+              itemBuilder: (_, i) => tile(rows[i]),
+            ),
+          ),
+        ],
+      );
+    }
+
+    final groups = <DateTime, List<Transaction>>{};
+    for (final t in rows) {
+      final d = t.date.toLocal();
+      groups.putIfAbsent(DateTime(d.year, d.month, d.day), () => []).add(t);
+    }
+    return CustomScrollView(
+      controller: controller,
+      slivers: [
+        for (final entry in groups.entries)
+          SliverMainAxisGroup(
+            slivers: [
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _DayHeader(day: entry.key, rows: entry.value),
+              ),
+              SliverList.builder(
+                itemCount: entry.value.length,
+                itemBuilder: (_, i) => tile(entry.value[i]),
+              ),
+            ],
+          ),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ],
+    );
+  }
+}
+
+/// `Hari ini, 28 Nov` / `Kemarin, 27 Nov` / `26 Nov`.
+String dayHeaderLabel(DateTime day, {DateTime? now}) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
+  ];
+  final n = now ?? DateTime.now();
+  final today = DateTime(n.year, n.month, n.day);
+  final base = '${day.day} ${months[day.month - 1]}'
+      '${day.year == today.year ? '' : ' ${day.year}'}';
+  final diff = today.difference(day).inDays;
+  if (diff == 0) return 'Hari ini, $base';
+  if (diff == 1) return 'Kemarin, $base';
+  return base;
+}
+
+/// Total harian = masuk − keluar − disisihkan (transfer netral).
+double dayNet(List<Transaction> rows) => rows.fold(0.0, (sum, t) {
+      return switch (t.type) {
+        TransactionType.inFlow ||
+        TransactionType.goalWithdrawal =>
+          sum + t.amount,
+        TransactionType.outFlow ||
+        TransactionType.goalDeposit =>
+          sum - t.amount,
+        _ => sum,
+      };
+    });
+
+class _DayHeader extends SliverPersistentHeaderDelegate {
+  _DayHeader({required this.day, required this.rows});
+
+  final DateTime day;
+  final List<Transaction> rows;
+
+  @override
+  double get minExtent => 36;
+  @override
+  double get maxExtent => 36;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
+    final net = dayNet(rows);
+    final style = Theme.of(context)
+        .textTheme
+        .labelLarge
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return Container(
+      color: Theme.of(context).scaffoldBackgroundColor,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      alignment: Alignment.centerLeft,
+      child: Row(
+        children: [
+          Expanded(child: Text(dayHeaderLabel(day), style: style)),
+          Text(
+            '${net >= 0 ? '+' : '−'}${formatRupiah(net.abs())}',
+            style: style,
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  bool shouldRebuild(_DayHeader old) => old.day != day || old.rows != rows;
 }
 
 /// Panel filter L15: keadaan tanpa filter, semua pilihan, dan reset.
@@ -423,10 +692,30 @@ class _FilterPanel extends ConsumerWidget {
                           orElse: () => const <String>[],
                         ))
                   ChoiceChip(
-                    label: Text(email),
+                    label: Text(memberLabel(
+                      ref.watch(memberNamesProvider).maybeWhen(
+                            data: (m) => m,
+                            orElse: () => const <String, String>{},
+                          ),
+                      email,
+                    )),
                     selected: member == email,
                     onSelected: (_) =>
                         ref.read(txMemberFilterProvider.notifier).state = email,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('Urutan', style: Theme.of(context).textTheme.titleSmall),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final s in TxSort.values)
+                  ChoiceChip(
+                    label: Text(s.label),
+                    selected: ref.watch(txSortProvider) == s,
+                    onSelected: (_) =>
+                        ref.read(txSortProvider.notifier).state = s,
                   ),
               ],
             ),
@@ -456,32 +745,68 @@ class _FilterPanel extends ConsumerWidget {
 }
 
 class _TransactionTile extends ConsumerWidget {
-  const _TransactionTile({required this.txn});
+  const _TransactionTile({
+    required this.txn,
+    required this.category,
+    required this.memberName,
+  });
 
   final Transaction txn;
+  final Category? category;
+  final String memberName;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isIn = txn.type == TransactionType.inFlow ||
-        txn.type == TransactionType.goalWithdrawal;
-    final isTransfer = txn.type == TransactionType.transfer;
-    final arrow = isTransfer ? '⇄' : (isIn ? '▲' : '▼');
-    final sign = isTransfer ? '' : (isIn ? '+' : '−');
-
-    return ListTile(
-      title: Text(txn.merchant ?? txn.note ?? labelTipe(txn.type)),
-      subtitle: Text(
-        '${txn.txnNo ?? ''}'
-        '${txn.txnNo == null ? '' : ' · '}'
-        '${formatTanggalWaktu(txn.date)} • ${labelTipe(txn.type)}'
-        ' • ${txn.memberEmail}',
-        style: const TextStyle(fontSize: 12),
-      ),
-      trailing: Text(
-        '$arrow $sign${formatRupiah(txn.amount)}',
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
+    final local = txn.date.toLocal();
+    final time = '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}';
+    final sub = [
+      category?.name ?? labelTipe(txn.type),
+      memberName,
+      time,
+      if (txn.source != TransactionSource.manual) _sourceLabel(txn.source),
+    ].join(' · ');
+    final theme = Theme.of(context);
+    return InkWell(
       onTap: () => showTransactionDetail(context, ref, txn),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            CategoryAvatar(name: category?.name, type: txn.type),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    txn.merchant ?? txn.note ?? labelTipe(txn.type),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(sub, style: theme.textTheme.bodySmall),
+                  if (txn.txnNo != null)
+                    Text(
+                      txn.txnNo!,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${typeMarker(txn.type)} '
+              '${formatRupiah(txn.amount).replaceFirst('Rp ', '')}',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -1,6 +1,8 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'tokens.dart';
+
 /// U1: satu komponen input tanggal bersama. Tidak ada `showDatePicker` mentah
 /// di layar; keyboard sistem tidak muncul. Label periode seragam `Nov 2026`.
 class NyatetDateField extends StatelessWidget {
@@ -19,8 +21,18 @@ class NyatetDateField extends StatelessWidget {
 
   static String monthLabel(DateTime date) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${months[date.toLocal().month - 1]} ${date.toLocal().year}';
   }
@@ -29,8 +41,18 @@ class NyatetDateField extends StatelessWidget {
     if (monthOnly) return '${monthLabel(date)} ▾';
     final local = date.toLocal();
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${local.day} ${months[local.month - 1]} ${local.year}';
   }
@@ -53,15 +75,33 @@ class NyatetDateField extends StatelessWidget {
           );
           if (picked != null) onPicked(picked);
         },
+        borderRadius: BorderRadius.circular(12),
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          // Chip bulan bergaris seperti mockup (`Nov 2026 ▾`).
+          decoration: monthOnly
+              ? BoxDecoration(
+                  border:
+                      Border.all(color: NyatetTokens.of(context).controlLine),
+                  borderRadius: BorderRadius.circular(12),
+                )
+              : null,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.calendar_month, size: 18),
-              const SizedBox(width: 8),
-              Text(display(value, monthOnly: monthOnly)),
+              // Chip bulan (SPEC v2: `Nov 2026 ▾`) tanpa ikon kalender.
+              if (!monthOnly) ...[
+                const Icon(Icons.calendar_month, size: 18),
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  display(value, monthOnly: monthOnly),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),

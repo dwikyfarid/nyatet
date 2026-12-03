@@ -80,7 +80,7 @@ void main() {
     expect(c.read(txTypeFilterProvider), TransactionType.inFlow);
   });
 
-  testWidgets('chip filter kategori menampilkan nama, panel memuat semua',
+  testWidgets('ringkasan filter kategori menampilkan nama, panel memuat semua',
       (t) async {
     final (c, db) = await _boot(t);
     final cats = await db.select(db.categories).get();
@@ -96,7 +96,8 @@ void main() {
     await _settle(t);
     Navigator.of(t.element(chip)).pop();
     await _settle(t);
-    expect(find.text('Kategori: ${last.name}'), findsOneWidget);
+    final summary = t.widget<Text>(find.byKey(const Key('tx-filter-summary')));
+    expect(summary.data, last.name);
   });
 
   testWidgets('Catat: kategori Masuk tidak muncul saat Keluar', (t) async {

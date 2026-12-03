@@ -114,8 +114,9 @@ class GlobalSearchResults extends ConsumerWidget {
               subtitle: Text('${m.email} · ${m.status}'),
               onTap: () {
                 ref.read(txMemberFilterProvider.notifier).state = m.email;
-                ref.read(globalQueryProvider.notifier).state = '';
                 ref.read(homeTabProvider.notifier).state = 1;
+                // Hasil cari dibuka sebagai layar push (L20): kembali ke shell.
+                Navigator.of(context).maybePop();
               },
             ),
         ]),
