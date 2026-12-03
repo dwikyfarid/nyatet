@@ -13,7 +13,6 @@ import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
 import 'draft_queue_screen.dart';
 import 'settings_screen.dart';
-import 'drilldown_screen.dart';
 
 /// L2 — Beranda cockpit (F8): 4 keranjang D-17, alokasi teratas, tujuan,
 /// draf menunggu. Setiap angka bisa diketuk (D-16).
@@ -104,7 +103,9 @@ class CockpitScreen extends ConsumerWidget {
             pending.when(
               loading: () => const SizedBox.shrink(),
               error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (list) => Card(
+              data: (list) => list.isEmpty
+                  ? const SizedBox.shrink()
+                  : Card(
                 child: ListTile(
                   leading: const Icon(Icons.inbox_outlined),
                   title: Text('${list.length} draf menunggu konfirmasi'),
@@ -160,54 +161,104 @@ class _BalanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hero = theme.textTheme.headlineSmall?.copyWith(
-      fontWeight: FontWeight.w700,
-    );
-
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _BasketRow(
-              label: 'Masuk',
-              arrow: '▲',
-              amount: summary.masuk,
-              basket: Basket.masuk,
-              month: month,
-              emphasis: true,
-            ),
-            const SizedBox(height: 8),
-            _BasketRow(
-              label: 'Terpakai',
-              arrow: '▼',
-              amount: summary.terpakai,
-              basket: Basket.terpakai,
-              month: month,
-            ),
-            const SizedBox(height: 8),
-            _BasketRow(
-              label: 'Disisihkan (tujuan)',
-              arrow: '◆',
-              amount: summary.disisihkan,
-              basket: Basket.disisihkan,
-              month: month,
-            ),
-            const Divider(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Sisa kas', style: theme.textTheme.titleMedium),
-                Text(
-                  formatRupiah(summary.sisaKas),
-                  style: hero,
-                  key: const Key('sisa-kas'),
-                ),
-              ],
+            Text('Sisa kas', style: theme.textTheme.bodySmall),
+            Text(
+              formatRupiah(summary.sisaKas),
+              key: const Key('sisa-kas'),
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
             const SizedBox(height: 4),
             const _UnallocatedLine(),
+            const Divider(height: 24),
+            Row(
+              children: [
+                for (final t in [
+                  (label: 'Masuk', arrow: '▲', amount: summary.masuk, basket: Basket.masuk),
+                  (label: 'Terpakai', arrow: '▼', amount: summary.terpakai, basket: Basket.terpakai),
+                  (label: 'Disisihkan', arrow: '◆', amount: summary.disisihkan, basket: Basket.disisihkan),
+                ])
+                  Expanded(
+                    child: _BasketTile(
+                      label: t.label,
+                      arrow: t.arrow,
+                      amount: t.amount,
+                      basket: t.basket,
+                      month: month,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tile keranjang (U2): nominal ringkas, tanpa warna makna masuk (D-67).
+class _BasketTile extends ConsumerWidget {
+  const _BasketTile({
+    required this.label,
+    required this.arrow,
+    required this.amount,
+    required this.basket,
+    required this.month,
+  });
+
+  final String label;
+  final String arrow;
+  final double amount;
+  final Basket basket;
+  final DateTime month;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: () async {
+        final service = ref.read(reportServiceProvider);
+        final policy = ref.read(accessPolicyProvider);
+        final rows = await service.listBasket(policy, month, basket);
+        if (!context.mounted) return;
+        await showNumberSourceSheet(
+          context,
+          NumberSourceData(
+            title: label,
+            periodLabel: _monthShort(month),
+            value: amount,
+            formulaLines: [(label, amount)],
+            count: rows.length,
+            rangeLabel: _range(month),
+            topRows: [
+              for (final t in rows.take(5))
+                (t.merchant ?? t.note ?? 'Transaksi', t.amount),
+            ],
+            onOpenTransactions: () =>
+                ref.read(homeTabProvider.notifier).state = 1,
+          ),
+        );
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('$arrow $label', style: theme.textTheme.bodySmall),
+            const SizedBox(height: 2),
+            Text(
+              formatShortRupiah(amount),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           ],
         ),
       ),
@@ -233,64 +284,6 @@ class _UnallocatedLine extends ConsumerWidget {
   }
 }
 
-class _BasketRow extends StatelessWidget {
-  const _BasketRow({
-    required this.label,
-    required this.arrow,
-    required this.amount,
-    required this.basket,
-    required this.month,
-    this.emphasis = false,
-  });
-
-  final String label;
-  final String arrow;
-  final double amount;
-  final Basket basket;
-  final DateTime month;
-  final bool emphasis;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      key: Key('basket-${basket.name}'),
-      borderRadius: BorderRadius.circular(8),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => DrillDownScreen(
-            title: label,
-            basket: basket,
-            month: month,
-          ),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              '$arrow $label',
-              style: emphasis
-                  ? theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    )
-                  : theme.textTheme.bodyLarge,
-            ),
-            Text(
-              formatRupiah(amount),
-              style: theme.textTheme.bodyLarge?.copyWith(
-                fontWeight: emphasis ? FontWeight.w600 : FontWeight.w400,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _AllocationTopCard extends ConsumerWidget {
   const _AllocationTopCard({required this.rows});
 
@@ -299,6 +292,34 @@ class _AllocationTopCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(categoriesProvider);
+    final spend = ref.watch(categorySpendProvider).maybeWhen(
+          data: (m) => m,
+          orElse: () => const <String, double>{},
+        );
+
+    String nameFor(String id) => categories.maybeWhen(
+          data: (list) => list
+              .where((c) => c.id == id)
+              .map((c) => c.name)
+              .firstOrNull ??
+              'Kategori',
+          orElse: () => 'Kategori',
+        );
+
+    // U2: hanya kategori ≥80% terpakai/alokasi yang masuk "perlu perhatian".
+    final attention = rows
+        .where((b) =>
+            b.allocatedAmount > 0 &&
+            (spend[b.categoryId] ?? 0) / b.allocatedAmount >= 0.8)
+        .toList()
+      ..sort((a, b) {
+        final ra = (spend[a.categoryId] ?? 0) / a.allocatedAmount;
+        final rb = (spend[b.categoryId] ?? 0) / b.allocatedAmount;
+        return rb.compareTo(ra);
+      });
+    final shown = attention.take(3).toList();
+    final others = rows.length - shown.length;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -309,57 +330,85 @@ class _AllocationTopCard extends ConsumerWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Progres alokasi',
+                  'Alokasi perlu perhatian',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 TextButton(
-                  onPressed: () => ref.read(homeTabProvider.notifier).state = 2,
-                  child: const Text('Kelola alokasi'),
+                  onPressed: () =>
+                      ref.read(homeTabProvider.notifier).state = 2,
+                  child: const Text('Semua ›'),
                 ),
               ],
             ),
             if (rows.isEmpty)
               const Text('Belum ada alokasi bulan ini')
+            else if (shown.isEmpty)
+              const Text('Semua kategori dalam alokasi')
             else
-              ...rows.take(3).map((b) {
-                final name = categories.maybeWhen(
-                  data: (list) => list
-                      .where((c) => c.id == b.categoryId)
-                      .map((c) => c.name)
-                      .firstOrNull,
-                  orElse: () => null,
-                );
-                final limit = b.limitAmount;
-                final ratio = limit <= 0
-                    ? 0.0
-                    : (b.allocatedAmount / limit).clamp(0, 1).toDouble();
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(name ?? 'Kategori'),
-                          Text(
-                            '${formatRupiah(b.allocatedAmount)} / '
-                            '${formatRupiah(limit)}',
+              for (final b in shown)
+                Builder(
+                  builder: (context) {
+                    final spent = spend[b.categoryId] ?? 0;
+                    final ratio =
+                        (spent / b.allocatedAmount).clamp(0, 1).toDouble();
+                    final pct = (spent / b.allocatedAmount * 100).round();
+                    return InkWell(
+                      onTap: () => showNumberSourceSheet(
+                        context,
+                        NumberSourceData(
+                          title: nameFor(b.categoryId),
+                          periodLabel: _monthShort(
+                            DateTime.parse('${ref.read(selectedMonthProvider)}-01'),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: ratio,
-                          minHeight: 6,
+                          value: b.allocatedAmount - spent,
+                          formulaLines: [
+                            ('Alokasi', b.allocatedAmount),
+                            ('Terpakai', -spent),
+                          ],
+                          count: 0,
+                          rangeLabel: 'alokasi − terpakai',
+                          topRows: const [],
+                          onOpenTransactions: () {
+                            ref.read(txCategoryFilterProvider.notifier).state =
+                                b.categoryId;
+                            ref.read(homeTabProvider.notifier).state = 1;
+                          },
                         ),
                       ),
-                    ],
-                  ),
-                );
-              }),
+                      onLongPress: () =>
+                          ref.read(homeTabProvider.notifier).state = 2,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment:
+                                  MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(nameFor(b.categoryId)),
+                                Text(pct >= 100 ? '$pct% ▲' : '$pct% ▼'),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(6),
+                              child: LinearProgressIndicator(
+                                value: ratio,
+                                minHeight: 6,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            if (others > 0)
+              Text(
+                '$others kategori lain normal',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
         ),
       ),
