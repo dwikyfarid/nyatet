@@ -27,14 +27,18 @@ class DraftQueueScreen extends ConsumerWidget {
         data: (list) {
           if (list.isEmpty) {
             return _EmptyState(
-              onSeed: () async {
-                await ref.read(draftRepositoryProvider).seedDummyDrafts();
-                ref.invalidate(draftQueueProvider);
-                ref.invalidate(pendingDraftsProvider);
-              },
+              // D-47: tombol data contoh hanya di build pengembangan.
+              onSeed: !ref.watch(devToolsEnabledProvider)
+                  ? null
+                  : () async {
+                      await ref.read(draftRepositoryProvider).seedDummyDrafts();
+                      ref.invalidate(draftQueueProvider);
+                      ref.invalidate(pendingDraftsProvider);
+                    },
             );
           }
-          final pending = list.where((d) => d.status == DraftStatus.pending).length;
+          final pending =
+              list.where((d) => d.status == DraftStatus.pending).length;
           final decided = list.length - pending;
           return ListView.separated(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -247,7 +251,7 @@ class _DraftCard extends ConsumerWidget {
 class _EmptyState extends StatelessWidget {
   const _EmptyState({required this.onSeed});
 
-  final Future<void> Function() onSeed;
+  final Future<void> Function()? onSeed;
 
   @override
   Widget build(BuildContext context) {
@@ -266,12 +270,14 @@ class _EmptyState extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: onSeed,
-              icon: const Icon(Icons.science_outlined),
-              label: const Text('Muat draf contoh (uji F4)'),
-            ),
+            if (onSeed != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: onSeed,
+                icon: const Icon(Icons.science_outlined),
+                label: const Text('Muat draf contoh (uji F4)'),
+              ),
+            ],
           ],
         ),
       ),

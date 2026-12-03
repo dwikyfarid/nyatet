@@ -106,7 +106,10 @@ class AllocationScreen extends ConsumerWidget {
               error: (e, _) => Text('Alokasi gagal: $e'),
               data: (rows) => Column(
                 children: [
-                  for (final c in cats)
+                  // Alokasi hanya untuk kategori pengeluaran.
+                  for (final c in cats.where(
+                    (c) => c.type == TransactionType.outFlow,
+                  ))
                     _AllocationRow(
                       category: c,
                       allocation: rows
@@ -164,9 +167,7 @@ class _AllocationRow extends ConsumerWidget {
         ],
       ),
       trailing: Text(
-        allocation == null
-            ? 'Belum dialokasikan'
-            : formatRupiah(allocation!),
+        allocation == null ? 'Belum dialokasikan' : formatRupiah(allocation!),
       ),
       onTap: editable ? () => _edit(context, ref) : null,
     );

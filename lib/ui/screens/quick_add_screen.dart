@@ -219,24 +219,36 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                           label: Text('⇄ Transfer')),
                     ],
                     selected: {_type},
-                    onSelectionChanged: (v) => setState(() => _type = v.first),
+                    onSelectionChanged: (v) => setState(() {
+                      _type = v.first;
+                      // Kategori jenis lain tidak berlaku lagi.
+                      _categoryId = null;
+                    }),
                   ),
                 ),
-                const SizedBox(height: 12),
-                Text('Kategori', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 8),
-                categories.when(
-                  loading: () => const NyatetSkeletonCard(height: 120),
-                  error: (e, _) => NyatetErrorSection(
-                    message: 'Kategori gagal dimuat',
-                    onRetry: () => ref.invalidate(categoriesProvider),
+                // Transfer antar-rekening sendiri tidak berkategori.
+                if (_type != TransactionType.transfer) ...[
+                  const SizedBox(height: 12),
+                  Text('Kategori',
+                      style: Theme.of(context).textTheme.titleSmall),
+                  const SizedBox(height: 8),
+                  categories.when(
+                    loading: () => const NyatetSkeletonCard(height: 120),
+                    error: (e, _) => NyatetErrorSection(
+                      message: 'Kategori gagal dimuat',
+                      onRetry: () => ref.invalidate(categoriesProvider),
+                    ),
+                    data: (list) => _CategoryGrid(
+                      // Hanya kategori sesuai jenis (Gaji tidak muncul di Keluar).
+                      categories: [
+                        for (final c in list)
+                          if (c.type == _type) c,
+                      ],
+                      selected: _categoryId,
+                      onSelected: (id) => setState(() => _categoryId = id),
+                    ),
                   ),
-                  data: (list) => _CategoryGrid(
-                    categories: list,
-                    selected: _categoryId,
-                    onSelected: (id) => setState(() => _categoryId = id),
-                  ),
-                ),
+                ],
                 const SizedBox(height: 8),
                 NyatetDateField(
                   label: 'Tanggal transaksi',
@@ -283,6 +295,10 @@ class _CategoryGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final visible = categories.take(7).toList();
+    // Pilihan dari "Lainnya" yang tidak ada di grid tetap terlihat terpilih.
+    final extra = categories
+        .where((c) => c.id == selected && !visible.contains(c))
+        .firstOrNull;
     return Column(
       children: [
         GridView.count(
@@ -300,8 +316,8 @@ class _CategoryGrid extends StatelessWidget {
                 onTap: () => onSelected(c.id),
               ),
             _CategoryCell(
-              label: 'Lainnya',
-              selected: false,
+              label: extra?.name ?? 'Lainnya',
+              selected: extra != null,
               onTap: () async {
                 final picked = await showModalBottomSheet<Category>(
                   context: context,

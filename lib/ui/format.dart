@@ -1,8 +1,18 @@
 import 'package:flutter/services.dart';
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 
 /// `Rp 1.250.000` — pemisah ribuan titik, tanpa desimal bila bulat.
@@ -108,7 +118,9 @@ String formatShortRupiah(double value) {
   final sign = value < 0 ? '−' : '';
   if (abs >= 1000000) {
     final jt = abs / 1000000;
-    final text = jt >= 10 ? jt.round().toString() : jt.toStringAsFixed(1).replaceAll('.', ',');
+    // 12.500.000 → "12,5 jt" (SPEC v2 §1.8), 13.000.000 → "13 jt".
+    final text =
+        jt.toStringAsFixed(1).replaceAll('.0', '').replaceAll('.', ',');
     return '${sign}Rp $text jt';
   }
   if (abs >= 1000) {

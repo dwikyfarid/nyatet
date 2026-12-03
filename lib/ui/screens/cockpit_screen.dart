@@ -36,9 +36,9 @@ class CockpitScreen extends ConsumerWidget {
             label: 'Bulan',
             value: month,
             monthOnly: true,
-            onPicked: (picked) =>
-                ref.read(selectedMonthProvider.notifier).state =
-                    ReportService.monthKey(picked),
+            onPicked: (picked) => ref
+                .read(selectedMonthProvider.notifier)
+                .state = ReportService.monthKey(picked),
           ),
           IconButton(
             tooltip: 'Pengaturan',
@@ -71,56 +71,58 @@ class CockpitScreen extends ConsumerWidget {
           Expanded(
             child: ref.watch(globalQueryProvider).trim().isEmpty
                 ? RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(cashSummaryProvider);
-          ref.invalidate(goalsProvider);
-          ref.invalidate(allocationRowsProvider);
-        },
-        child: ListView(
-          // 72 = tinggi FAB (56) + margin (16): cukup agar kartu terakhir tidak
-          // tertutup FAB; 88 dulu membuat isi beranda melewati satu layar
-          // setelah pemilih bulan memakai target ketuk 48dp (F8/D-18).
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 72),
-          children: [
-            summary.when(
-              loading: () => const _SkeletonCard(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (s) => _BalanceTap(summary: s, month: month),
-            ),
-            const SizedBox(height: 12),
-            allocations.when(
-              loading: () => const SizedBox.shrink(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (rows) => _AllocationTopCard(rows: rows),
-            ),
-            const SizedBox(height: 12),
-            goals.when(
-              loading: () => const SizedBox.shrink(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (list) => _GoalsCard(goals: list),
-            ),
-            const SizedBox(height: 12),
-            pending.when(
-              loading: () => const SizedBox.shrink(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (list) => list.isEmpty
-                  ? const SizedBox.shrink()
-                  : Card(
-                child: ListTile(
-                  leading: const Icon(Icons.inbox_outlined),
-                  title: Text('${list.length} draf menunggu konfirmasi'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const DraftQueueScreen(),
+                    onRefresh: () async {
+                      ref.invalidate(cashSummaryProvider);
+                      ref.invalidate(goalsProvider);
+                      ref.invalidate(allocationRowsProvider);
+                    },
+                    child: ListView(
+                      // 72 = tinggi FAB (56) + margin (16): cukup agar kartu terakhir tidak
+                      // tertutup FAB; 88 dulu membuat isi beranda melewati satu layar
+                      // setelah pemilih bulan memakai target ketuk 48dp (F8/D-18).
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 72),
+                      children: [
+                        summary.when(
+                          loading: () => const _SkeletonCard(),
+                          error: (e, _) => _ErrorBanner(message: '$e'),
+                          data: (s) => _BalanceTap(summary: s, month: month),
+                        ),
+                        const SizedBox(height: 12),
+                        allocations.when(
+                          loading: () => const SizedBox.shrink(),
+                          error: (e, _) => _ErrorBanner(message: '$e'),
+                          data: (rows) => _AllocationTopCard(rows: rows),
+                        ),
+                        const SizedBox(height: 12),
+                        goals.when(
+                          loading: () => const SizedBox.shrink(),
+                          error: (e, _) => _ErrorBanner(message: '$e'),
+                          data: (list) => _GoalsCard(goals: list),
+                        ),
+                        const SizedBox(height: 12),
+                        pending.when(
+                          loading: () => const SizedBox.shrink(),
+                          error: (e, _) => _ErrorBanner(message: '$e'),
+                          data: (list) => list.isEmpty
+                              ? const SizedBox.shrink()
+                              : Card(
+                                  child: ListTile(
+                                    leading: const Icon(Icons.inbox_outlined),
+                                    title: Text(
+                                        '${list.length} draf menunggu konfirmasi'),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            const DraftQueueScreen(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ],
                     ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      )
+                  )
                 : ref.watch(globalSearchProvider).when(
                       loading: () => const Center(
                         child: Column(
@@ -132,7 +134,8 @@ class CockpitScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      error: (e, _) => Center(child: Text('Pencarian gagal: $e')),
+                      error: (e, _) =>
+                          Center(child: Text('Pencarian gagal: $e')),
                       data: (result) => GlobalSearchResults(result: result),
                     ),
           ),
@@ -140,13 +143,22 @@ class CockpitScreen extends ConsumerWidget {
       ),
     );
   }
-
 }
 
 String monthLabel(DateTime month) {
   const names = [
-    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
   ];
   final local = month.toLocal();
   return '${names[local.month - 1]} ${local.year}';
@@ -183,9 +195,24 @@ class _BalanceCard extends StatelessWidget {
             Row(
               children: [
                 for (final t in [
-                  (label: 'Masuk', arrow: '▲', amount: summary.masuk, basket: Basket.masuk),
-                  (label: 'Terpakai', arrow: '▼', amount: summary.terpakai, basket: Basket.terpakai),
-                  (label: 'Disisihkan', arrow: '◆', amount: summary.disisihkan, basket: Basket.disisihkan),
+                  (
+                    label: 'Masuk',
+                    arrow: '▲',
+                    amount: summary.masuk,
+                    basket: Basket.masuk
+                  ),
+                  (
+                    label: 'Terpakai',
+                    arrow: '▼',
+                    amount: summary.terpakai,
+                    basket: Basket.terpakai
+                  ),
+                  (
+                    label: 'Disisihkan',
+                    arrow: '◆',
+                    amount: summary.disisihkan,
+                    basket: Basket.disisihkan
+                  ),
                 ])
                   Expanded(
                     child: _BasketTile(
@@ -244,7 +271,7 @@ class _BasketTile extends ConsumerWidget {
                 (t.merchant ?? t.note ?? 'Transaksi', t.amount),
             ],
             onOpenTransactions: () =>
-                ref.read(homeTabProvider.notifier).state = 1,
+                _openTransactions(ref, type: basket.types.first),
           ),
         );
       },
@@ -298,10 +325,8 @@ class _AllocationTopCard extends ConsumerWidget {
         );
 
     String nameFor(String id) => categories.maybeWhen(
-          data: (list) => list
-              .where((c) => c.id == id)
-              .map((c) => c.name)
-              .firstOrNull ??
+          data: (list) =>
+              list.where((c) => c.id == id).map((c) => c.name).firstOrNull ??
               'Kategori',
           orElse: () => 'Kategori',
         );
@@ -329,13 +354,14 @@ class _AllocationTopCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Alokasi perlu perhatian',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Expanded(
+                  child: Text(
+                    'Alokasi perlu perhatian',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
                 TextButton(
-                  onPressed: () =>
-                      ref.read(homeTabProvider.notifier).state = 2,
+                  onPressed: () => ref.read(homeTabProvider.notifier).state = 2,
                   child: const Text('Semua ›'),
                 ),
               ],
@@ -358,7 +384,8 @@ class _AllocationTopCard extends ConsumerWidget {
                         NumberSourceData(
                           title: nameFor(b.categoryId),
                           periodLabel: _monthShort(
-                            DateTime.parse('${ref.read(selectedMonthProvider)}-01'),
+                            DateTime.parse(
+                                '${ref.read(selectedMonthProvider)}-01'),
                           ),
                           value: b.allocatedAmount - spent,
                           formulaLines: [
@@ -368,11 +395,11 @@ class _AllocationTopCard extends ConsumerWidget {
                           count: 0,
                           rangeLabel: 'alokasi − terpakai',
                           topRows: const [],
-                          onOpenTransactions: () {
-                            ref.read(txCategoryFilterProvider.notifier).state =
-                                b.categoryId;
-                            ref.read(homeTabProvider.notifier).state = 1;
-                          },
+                          onOpenTransactions: () => _openTransactions(
+                            ref,
+                            type: TransactionType.outFlow,
+                            categoryId: b.categoryId,
+                          ),
                         ),
                       ),
                       onLongPress: () =>
@@ -383,8 +410,7 @@ class _AllocationTopCard extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              mainAxisAlignment:
-                                  MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Text(nameFor(b.categoryId)),
                                 Text(pct >= 100 ? '$pct% ▲' : '$pct% ▼'),
@@ -432,9 +458,11 @@ class _GoalsCard extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Aset keluarga',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Expanded(
+                  child: Text(
+                    'Aset keluarga',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
                 TextButton(
                   onPressed: () => ref.read(homeTabProvider.notifier).state = 3,
@@ -495,7 +523,6 @@ class _ErrorBanner extends StatelessWidget {
   }
 }
 
-
 /// U1: hero/tile angka membuka sheet asal-usul; tekan lama = lompat ke tempat
 /// angka itu diatur (di sini: tab Alokasi).
 class _BalanceTap extends ConsumerWidget {
@@ -510,7 +537,17 @@ class _BalanceTap extends ConsumerWidget {
       onTap: () async {
         final service = ref.read(reportServiceProvider);
         final policy = ref.read(accessPolicyProvider);
-        final rows = await service.listBasket(policy, month, Basket.terpakai);
+        // Sisa kas = masuk − terpakai − disisihkan: penyusunnya ketiga
+        // keranjang, keluar ditampilkan negatif.
+        final rows = [
+          for (final b in const [
+            Basket.masuk,
+            Basket.terpakai,
+            Basket.disisihkan,
+          ])
+            ...(await service.listBasket(policy, month, b))
+                .map((t) => (t, b == Basket.masuk ? 1 : -1)),
+        ]..sort((a, b) => b.$1.date.compareTo(a.$1.date));
         if (!context.mounted) return;
         await showNumberSourceSheet(
           context,
@@ -526,11 +563,10 @@ class _BalanceTap extends ConsumerWidget {
             count: rows.length,
             rangeLabel: _range(month),
             topRows: [
-              for (final t in rows.take(5))
-                (t.merchant ?? t.note ?? 'Transaksi', t.amount),
+              for (final (t, sign) in rows.take(5))
+                (t.merchant ?? t.note ?? labelTipe(t.type), sign * t.amount),
             ],
-            onOpenTransactions: () =>
-                ref.read(homeTabProvider.notifier).state = 1,
+            onOpenTransactions: () => _openTransactions(ref),
           ),
         );
       },
@@ -542,8 +578,18 @@ class _BalanceTap extends ConsumerWidget {
 
 String _monthShort(DateTime d) {
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-    'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'Mei',
+    'Jun',
+    'Jul',
+    'Agu',
+    'Sep',
+    'Okt',
+    'Nov',
+    'Des',
   ];
   return '${months[d.month - 1]} ${d.year}';
 }
@@ -552,4 +598,14 @@ String _range(DateTime d) {
   final start = DateTime(d.year, d.month);
   final end = DateTime(d.year, d.month + 1, 0);
   return '${start.day} ${_monthShort(start)} – ${end.day} ${_monthShort(end)}';
+}
+
+/// "Buka di Transaksi" membawa filter yang sama dengan angka yang diketuk
+/// (SPEC v2 §3.6); filter lain dilepas supaya jumlahnya cocok.
+void _openTransactions(WidgetRef ref, {String? type, String? categoryId}) {
+  ref.read(txTypeFilterProvider.notifier).state = type;
+  ref.read(txSourceFilterProvider.notifier).state = null;
+  ref.read(txCategoryFilterProvider.notifier).state = categoryId;
+  ref.read(txMemberFilterProvider.notifier).state = null;
+  ref.read(homeTabProvider.notifier).state = 1;
 }
