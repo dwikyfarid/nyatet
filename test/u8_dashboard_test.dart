@@ -4,12 +4,15 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/domain/period_report.dart';
 import 'package:nyatet/domain/report_service.dart';
 import 'package:nyatet/ui/format.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/cockpit_screen.dart';
+import 'package:nyatet/ui/screens/dashboard_sections.dart';
 import 'package:nyatet/ui/screens/dashboard_screen.dart';
 import 'package:nyatet/ui/screens/level_drill_screen.dart';
 import 'package:nyatet/ui/v2/balance_chart.dart';
@@ -47,8 +50,13 @@ Future<void> _tapColumn(WidgetTester t, HarnessHandle h, int i) async {
   await settleScreen(t, h);
 }
 
+/// Tangkapan PNG hanya bila diminta:
+/// `flutter test --dart-define=WRITE_SCREENSHOTS=true test/u8_dashboard_test.dart`.
+const _writeScreenshots = bool.fromEnvironment('WRITE_SCREENSHOTS');
+
 /// Simpan tangkapan 360×760 dari route layar (RepaintBoundary bawaan route).
 Future<void> _snapshot(WidgetTester t, Type screen, String name) async {
+  if (!_writeScreenshots) return;
   final boundary = t.renderObject<RenderRepaintBoundary>(
     find
         .ancestor(
@@ -377,5 +385,118 @@ void main() {
     await t.tap(find.text('Terapkan filter'));
     await settleScreen(t, h);
     expect(find.text('Filter'), findsOneWidget);
+  });
+
+  testWidgetsScaled(
+      'Hari: transfer tidak dihitung di mana pun (kartu = header = drill)',
+      (t, scale) async {
+    TransactionsCompanion tx(String id, String type, double amount, int day) =>
+        TransactionsCompanion.insert(
+          id: id,
+          date: DateTime(2026, 11, day, 9, 30),
+          type: type,
+          amount: amount,
+          memberEmail: 'bapak@example.com',
+          source: 'manual',
+          merchant: Value('Uji $id'),
+          createdAt: DateTime(2026, 11, day),
+          updatedAt: DateTime(2026, 11, day),
+        );
+    final h = await pumpScreen(
+      t,
+      const DashboardScreen(),
+      textScale: scale,
+      seed: false,
+      overrides: [
+        dashboardViewProvider.overrideWith((ref) => PeriodView.day),
+      ],
+      seedExtra: (db) async {
+        await db.batch((b) => b.insertAll(db.transactions, [
+              tx('out28', TransactionType.outFlow, 50000, 28),
+              tx('tf28', TransactionType.transfer, 70000, 28),
+              tx('tf27', TransactionType.transfer, 10000, 27),
+            ]));
+      },
+    );
+    // 28 Nov: 1 keluar + 1 transfer → semua hitungan = 1.
+    expect(t.widget<Text>(find.byKey(const Key('dash-period'))).data,
+        'Sab, 28 Nov 2026 · 1 transaksi');
+    expect(find.text('1 transaksi · urut jam'), findsOneWidget);
+    expect(find.byType(TransactionRow), findsOneWidget);
+    expect(find.text('Uji tf28'), findsNothing);
+    await t.tap(find.byKey(const Key('dash-day-all')));
+    await settleScreen(t, h);
+    expect(t.widget<Text>(find.byKey(const Key('level-summary'))).data,
+        startsWith('1 transaksi · '));
+    await t.pageBack();
+    await settleScreen(t, h);
+
+    // 27 Nov: hanya transfer → keadaan kosong, header 0.
+    await t.tap(find.byTooltip('Periode sebelumnya'));
+    await settleScreen(t, h);
+    expect(find.byKey(const Key('dash-day-empty')), findsOneWidget);
+    expect(t.widget<Text>(find.byKey(const Key('dash-period'))).data,
+        'Jum, 27 Nov 2026 · 0 transaksi');
+  });
+
+  testWidgetsScaled('breadcrumb naik level memulihkan gulir + filter',
+      (t, scale) async {
+    final h = await pumpScreen(t, const DashboardScreen(), textScale: scale);
+    final bapak = find.byKey(const Key('group-bapak@example.com'));
+    Finder levelScrollable() => find
+        .descendant(
+          of: find.byType(DayGroupedList),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    double offset() =>
+        t.state<ScrollableState>(levelScrollable()).position.pixels;
+
+    // Level A = Bulan (Nov 2026), filter Anggota Bapak + Terpakai.
+    await t.scrollUntilVisible(bapak, 200, scrollable: _dashScrollable);
+    await settleScreen(t, h);
+    await t.tap(bapak);
+    await settleScreen(t, h);
+    expect(find.text('Filter · 2'), findsOneWidget);
+    await t.drag(levelScrollable(), const Offset(0, -500));
+    await settleScreen(t, h);
+    final saved = offset();
+    expect(saved, greaterThan(100));
+    await t.pageBack();
+    await settleScreen(t, h);
+
+    // Level B = Minggu lewat chart (ketuk Mg4 yang terpilih → Minggu).
+    await t.scrollUntilVisible(find.byType(DashboardChartCard), -200,
+        scrollable: _dashScrollable);
+    await settleScreen(t, h);
+    await _tapColumn(t, h, 3);
+    expect(h.container.read(dashboardViewProvider), PeriodView.week);
+    await t.scrollUntilVisible(bapak, 200, scrollable: _dashScrollable);
+    await settleScreen(t, h);
+    await t.tap(bapak);
+    await settleScreen(t, h);
+    expect(find.text('Mgg 4 · 23–29 Nov'), findsOneWidget);
+    expect(offset(), 0, reason: 'level lain mulai dari atas');
+
+    // Ketuk crumb A → filter + gulir A kembali.
+    await t.tap(find.text('Nov'));
+    await settleScreen(t, h);
+    expect(find.text('Mgg 4 · 23–29 Nov'), findsNothing);
+    expect(find.text('Filter · 2'), findsOneWidget);
+    expect(find.text('Anggota: Bapak · Terpakai'), findsOneWidget);
+    expect(offset(), closeTo(saved, 0.5));
+
+    // Ganti urutan di layar yang sama: level+filter lain mulai dari atas,
+    // kembali ke urutan semula memulihkan gulirnya (daftar dibuat ulang).
+    await t.tap(find.byTooltip('Urutkan'));
+    await settleScreen(t, h);
+    await t.tap(find.text('Nominal').last);
+    await settleScreen(t, h);
+    expect(offset(), 0);
+    await t.tap(find.byTooltip('Urutkan'));
+    await settleScreen(t, h);
+    await t.tap(find.text('Tanggal terbaru').last);
+    await settleScreen(t, h);
+    expect(offset(), closeTo(saved, 0.5));
   });
 }

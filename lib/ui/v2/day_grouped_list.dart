@@ -91,23 +91,9 @@ Map<DateTime, List<Transaction>> groupRowsByDay(List<Transaction> rows) {
 
 /// `Hari ini, 28 Nov` / `Kemarin, 27 Nov` / `26 Nov`.
 String dayHeaderLabel(DateTime day, {DateTime? now}) {
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
   final n = now ?? DateTime.now();
   final today = DateTime(n.year, n.month, n.day);
-  final base = '${day.day} ${months[day.month - 1]}'
+  final base = '${day.day} ${kBulanPendek[day.month - 1]}'
       '${day.year == today.year ? '' : ' ${day.year}'}';
   final diff = today.difference(day).inDays;
   if (diff == 0) return 'Hari ini, $base';

@@ -27,22 +27,6 @@ import '../format.dart';
 /// `5.900.000` — rupiah lengkap tanpa `Rp` (baris angka chart).
 String plainNumber(double v) => formatRupiah(v.abs()).replaceFirst('Rp ', '');
 
-const _bulan = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
-];
-const _hari = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-
 /// Nama periode satu bucket: Tahun `Nov 2026`, Bulan `22–28 Nov`,
 /// Minggu `Sab, 28 Nov`.
 String bucketPeriodLabel(PeriodView view, PeriodBucket b) {
@@ -50,13 +34,13 @@ String bucketPeriodLabel(PeriodView view, PeriodBucket b) {
   final last = DateTime(b.end.year, b.end.month, b.end.day - 1);
   switch (view) {
     case PeriodView.year:
-      return '${_bulan[s.month - 1]} ${s.year}';
+      return '${kBulanPendek[s.month - 1]} ${s.year}';
     case PeriodView.month:
-      if (last.day == s.day) return '${s.day} ${_bulan[s.month - 1]}';
-      return '${s.day}–${last.day} ${_bulan[s.month - 1]}';
+      if (last.day == s.day) return '${s.day} ${kBulanPendek[s.month - 1]}';
+      return '${s.day}–${last.day} ${kBulanPendek[s.month - 1]}';
     case PeriodView.week:
     case PeriodView.day:
-      return '${_hari[s.weekday - 1]}, ${s.day} ${_bulan[s.month - 1]}';
+      return '${kHariPendek[s.weekday - 1]}, ${s.day} ${kBulanPendek[s.month - 1]}';
   }
 }
 

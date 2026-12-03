@@ -165,7 +165,7 @@ class DashboardChartCard extends StatelessWidget {
         selected == null ? null : chartLabelRow(view, buckets[selected!]);
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

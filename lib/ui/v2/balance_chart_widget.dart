@@ -25,7 +25,7 @@ double measureChartGutter(
     textScaler: scaler,
     maxLines: 1,
   )..layout();
-  return tp.width + 8;
+  return tp.width + 4;
 }
 
 /// Chart balance Dashboard. Ketuk kolom (seluruh lebar × tinggi) memanggil
@@ -115,6 +115,8 @@ class _BalanceChartState extends State<BalanceChart>
           );
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
+            // TalkBack memakai Semantics per kolom, bukan node ketuk gabungan.
+            excludeFromSemantics: true,
             onTapUp: (d) {
               final i = layout.columnAt(d.localPosition);
               if (i != null && !widget.bars[i].isFuture) widget.onColumnTap(i);

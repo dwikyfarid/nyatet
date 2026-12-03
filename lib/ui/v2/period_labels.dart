@@ -1,20 +1,5 @@
 import '../../domain/period_report.dart';
-
-const _bulan = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
-];
-const _hari = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+import '../format.dart';
 
 /// Label periode Dashboard / Level drill: `2026`, `Nov 2026`,
 /// `23–29 Nov 2026`, `Sab, 28 Nov 2026`.
@@ -25,12 +10,12 @@ String periodTitle(PeriodView view, DateTime anchor) {
     case PeriodView.year:
       return '${s.year}';
     case PeriodView.month:
-      return '${_bulan[s.month - 1]} ${s.year}';
+      return '${kBulanPendek[s.month - 1]} ${s.year}';
     case PeriodView.week:
       final last = DateTime(s.year, s.month, s.day + 6);
       return '${weekRangeLabel(s)} ${last.year}';
     case PeriodView.day:
-      return '${_hari[s.weekday - 1]}, ${s.day} ${_bulan[s.month - 1]} '
+      return '${kHariPendek[s.weekday - 1]}, ${s.day} ${kBulanPendek[s.month - 1]} '
           '${s.year}';
   }
 }
@@ -39,10 +24,10 @@ String periodTitle(PeriodView view, DateTime anchor) {
 String weekRangeLabel(DateTime start) {
   final last = DateTime(start.year, start.month, start.day + 6);
   if (last.month == start.month) {
-    return '${start.day}–${last.day} ${_bulan[start.month - 1]}';
+    return '${start.day}–${last.day} ${kBulanPendek[start.month - 1]}';
   }
-  return '${start.day} ${_bulan[start.month - 1]}–'
-      '${last.day} ${_bulan[last.month - 1]}';
+  return '${start.day} ${kBulanPendek[start.month - 1]}–'
+      '${last.day} ${kBulanPendek[last.month - 1]}';
 }
 
 /// Kamis minggu itu menentukan bulan + nomor minggu (gaya ISO 8601, D-58):
@@ -68,8 +53,11 @@ List<Crumb> periodCrumbs(PeriodView view, DateTime anchor) {
     (label: '${month.year}', view: PeriodView.year, anchor: month),
   ];
   if (view == PeriodView.year) return out;
-  out.add(
-      (label: _bulan[month.month - 1], view: PeriodView.month, anchor: month));
+  out.add((
+    label: kBulanPendek[month.month - 1],
+    view: PeriodView.month,
+    anchor: month
+  ));
   if (view == PeriodView.month) return out;
   final ws = PeriodReport.range(PeriodView.week, a).start;
   out.add((
@@ -79,7 +67,7 @@ List<Crumb> periodCrumbs(PeriodView view, DateTime anchor) {
   ));
   if (view == PeriodView.week) return out;
   out.add((
-    label: '${a.day} ${_bulan[a.month - 1]}',
+    label: '${a.day} ${kBulanPendek[a.month - 1]}',
     view: PeriodView.day,
     anchor: a,
   ));

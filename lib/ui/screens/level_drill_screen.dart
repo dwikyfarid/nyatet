@@ -114,24 +114,27 @@ class _LevelDrillScreenState extends ConsumerState<LevelDrillScreen> {
   late LevelDrillArgs _args = widget.args;
   late ScrollController _controller = _makeController();
 
+  /// Pengendali baru per level+filter: offset tersimpan level itu dipakai
+  /// sebagai `initialScrollOffset` (daftar diberi key per args, jadi posisi
+  /// lama tidak disalin ke level lain).
   ScrollController _makeController() {
-    final saved = ref.read(levelDrillScrollProvider)[_args] ?? 0;
-    final c = ScrollController(initialScrollOffset: saved);
+    final key = _args;
+    final offsets = ref.read(levelDrillScrollProvider);
+    final c = ScrollController(initialScrollOffset: offsets[key] ?? 0);
     c.addListener(() {
-      if (!c.hasClients) return;
-      final map = {...ref.read(levelDrillScrollProvider)};
-      map[_args] = c.offset;
-      ref.read(levelDrillScrollProvider.notifier).state = map;
+      if (c.hasClients) offsets[key] = c.offset;
     });
     return c;
   }
 
   void _setArgs(LevelDrillArgs next) {
+    final old = _controller;
     setState(() {
-      _controller.dispose();
       _args = next;
       _controller = _makeController();
     });
+    // Dilepas setelah daftar lama dibongkar dari pohon.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
   }
 
   @override
@@ -323,6 +326,7 @@ class _LevelDrillScreenState extends ConsumerState<LevelDrillScreen> {
                             : null,
                       )
                     : DayGroupedList(
+                        key: ValueKey(_args),
                         controller: _controller,
                         rows: list,
                         grouped: _args.sort == TxSort.dateDesc,

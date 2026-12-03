@@ -390,12 +390,14 @@ class DashboardData {
 
   final List<PeriodBucket> buckets;
   final PeriodTotals totals;
+
+  /// Transaksi hari berkeranjang (tanpa transfer), urut jam naik.
   final List<Transaction> dayRows;
 
   /// Jumlah transaksi berkeranjang (transfer tidak dihitung, sama dengan
   /// `PeriodBucket.txCount`).
   int get txCount => buckets.isEmpty
-      ? dayRows.where((t) => basketOf(t.type) != null).length
+      ? dayRows.length
       : buckets.fold(0, (n, b) => n + b.txCount);
 }
 
@@ -406,8 +408,12 @@ final dashboardDataProvider =
     final policy = ref.watch(accessPolicyProvider);
     final buckets = await report.buckets(policy, key.view, key.anchor);
     final totals = await report.totals(policy, key.view, key.anchor);
+    // Satu definisi hitungan: hanya transaksi berkeranjang (transfer tidak
+    // ikut), sama dengan `PeriodBucket.txCount` dan Level drill.
     final day = key.view == PeriodView.day
-        ? await report.dayTransactions(policy, key.anchor)
+        ? (await report.dayTransactions(policy, key.anchor))
+            .where((t) => basketOf(t.type) != null)
+            .toList()
         : const <Transaction>[];
     return DashboardData(buckets: buckets, totals: totals, dayRows: day);
   },
@@ -432,7 +438,7 @@ final periodRowsProvider = FutureProvider.autoDispose
       .rangeRows(ref.watch(accessPolicyProvider), r.start, r.end),
 );
 
-/// Posisi gulir Level drill per level+filter (breadcrumb memulihkannya).
-final levelDrillScrollProvider = StateProvider<Map<Object, double>>(
-  (ref) => const {},
-);
+/// Posisi gulir Level drill per level+filter (`LevelDrillArgs`); breadcrumb
+/// naik level memulihkannya. Peta biasa: menulis offset tiap gulir tidak
+/// perlu memberi tahu siapa pun.
+final levelDrillScrollProvider = Provider<Map<Object, double>>((ref) => {});
