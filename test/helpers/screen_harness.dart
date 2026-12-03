@@ -24,6 +24,7 @@
 ///   setelah interaksi (tap/scroll) agar error baru ikut tertangkap.
 /// - `updateEnabledProvider` = false dan SharedPreferences palsu (kosong);
 ///   timpa lewat `overrides` bila tes perlu perilaku lain.
+/// - `nowProvider` = `() => kHarnessNow` (bisa ditimpa lewat `overrides`).
 /// - Jangan memakai `tester.takeException()` untuk menelan error.
 library;
 
@@ -143,6 +144,7 @@ Future<HarnessHandle> pumpScreen(
         selectedMonthProvider.overrideWith((ref) => kHarnessMonth),
         // Tanpa cek pembaruan (jaringan/plugin); seperti flavor Play.
         updateEnabledProvider.overrideWithValue(false),
+        nowProvider.overrideWithValue(() => kHarnessNow),
         if (session != null) sessionProvider.overrideWith((ref) => session),
         ...overrides,
       ],

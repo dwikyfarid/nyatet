@@ -337,10 +337,13 @@ final filteredTransactionsProvider = FutureProvider<List<Transaction>>(
   },
 );
 
-/// F15: filter + urutan tujuan (L5).
-enum GoalFilter { all, achieved, active }
+/// Sumber "sekarang" tunggal untuk perhitungan berbasis waktu (mis. sisa bulan
+/// tenggat tujuan). Tes menimpanya dengan jam beku.
+final nowProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 
-enum GoalSort { dueDate, name }
-
-final goalFilterProvider = StateProvider<GoalFilter>((ref) => GoalFilter.all);
-final goalSortProvider = StateProvider<GoalSort>((ref) => GoalSort.dueDate);
+/// Riwayat setoran/penarikan satu tujuan (hanya yang boleh dilihat role).
+final goalHistoryProvider =
+    FutureProvider.family<List<Transaction>, String>((ref, goalId) {
+  final repo = ref.watch(allocationRepositoryProvider);
+  return repo.goalTransactions(ref.watch(accessPolicyProvider), goalId);
+});

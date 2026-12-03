@@ -67,8 +67,7 @@ class GoalProgress {
   /// Jumlah bulan kalender sampai [due] (dibulatkan ke atas, minimal 0).
   static int _monthsUntil(DateTime due) {
     final now = DateTime.now();
-    final months =
-        (due.year - now.year) * 12 + (due.month - now.month);
+    final months = (due.year - now.year) * 12 + (due.month - now.month);
     return months < 0 ? 0 : months;
   }
 
@@ -144,9 +143,7 @@ class AllocationRepository {
     final planned =
         await _checkWithinIncome(policy, monthKey, otherTotal + amount);
 
-    final current = existing
-        .where((b) => b.categoryId == categoryId)
-        .toList();
+    final current = existing.where((b) => b.categoryId == categoryId).toList();
     final now = DateTime.now().toUtc();
     late String budgetId;
     if (current.isEmpty) {
@@ -163,8 +160,7 @@ class AllocationRepository {
           );
     } else {
       budgetId = current.first.id;
-      await (_db.update(_db.budgets)
-            ..where((b) => b.id.equals(budgetId)))
+      await (_db.update(_db.budgets)..where((b) => b.id.equals(budgetId)))
           .write(
         BudgetsCompanion(
           allocatedAmount: Value(amount),
@@ -333,8 +329,7 @@ class AllocationRepository {
           );
     } else {
       budgetId = existing.id;
-      await (_db.update(_db.budgets)
-            ..where((b) => b.id.equals(budgetId)))
+      await (_db.update(_db.budgets)..where((b) => b.id.equals(budgetId)))
           .write(
         BudgetsCompanion(limitAmount: Value(amount), updatedAt: Value(now)),
       );
@@ -383,7 +378,8 @@ class AllocationRepository {
           .get();
       var collected = 0.0;
       for (final t in deposits) {
-        collected += t.type == TransactionType.goalDeposit ? t.amount : -t.amount;
+        collected +=
+            t.type == TransactionType.goalDeposit ? t.amount : -t.amount;
       }
       result.add(
         GoalProgress(
@@ -394,6 +390,25 @@ class AllocationRepository {
       );
     }
     return result;
+  }
+
+  /// Riwayat setoran/penarikan satu tujuan, terbaru dulu, hanya transaksi yang
+  /// boleh dilihat [policy] (anggota hanya miliknya).
+  Future<List<Transaction>> goalTransactions(
+    AccessPolicy policy,
+    String goalId,
+  ) async {
+    final rows = await (_db.select(_db.transactions)
+          ..where(
+            (t) =>
+                t.goalId.equals(goalId) &
+                t.isDeleted.equals(false) &
+                (t.type.equals(TransactionType.goalDeposit) |
+                    t.type.equals(TransactionType.goalWithdrawal)),
+          )
+          ..orderBy([(t) => OrderingTerm.desc(t.date)]))
+        .get();
+    return rows.where((t) => policy.canView(t).allowed).toList();
   }
 
   /// Buat tujuan — admin saja (D-20). Tujuan tidak terikat kategori (D-22).
@@ -450,7 +465,8 @@ class AllocationRepository {
     if (amount <= 0) {
       throw AllocationRuleViolation('Nominal setoran harus lebih dari nol');
     }
-    final goal = await (_db.select(_db.goals)..where((g) => g.id.equals(goalId)))
+    final goal = await (_db.select(_db.goals)
+          ..where((g) => g.id.equals(goalId)))
         .getSingleOrNull();
     if (goal == null || goal.isDeleted) {
       throw AllocationRuleViolation('Tujuan tidak ditemukan');
