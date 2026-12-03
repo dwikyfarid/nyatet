@@ -38,15 +38,16 @@ class TransactionService {
       q.where((t) => t.memberEmail.equals(policy.email));
     }
 
-    final trimmed = query.trim();
-    if (trimmed.isNotEmpty) {
-      final like = '%${trimmed.toLowerCase()}%';
+    // F17/D-59: koma memisah kata kunci, semuanya wajib cocok (AND).
+    for (final term in searchTerms(query)) {
+      final like = '%${term.toLowerCase()}%';
       q.where(
         (t) =>
             t.merchant.lower().like(like) |
             t.note.lower().like(like) |
             t.account.lower().like(like) |
-            t.memberEmail.lower().like(like),
+            t.memberEmail.lower().like(like) |
+            t.txnNo.lower().like(like),
       );
     }
     return q.get();
@@ -171,3 +172,9 @@ class TransactionService {
     await _repo.softDelete(txn.id, policy.email);
   }
 }
+
+/// Kata kunci cari: dipisah koma, spasi di tepi dibuang, kosong diabaikan.
+List<String> searchTerms(String query) => [
+      for (final part in query.split(','))
+        if (part.trim().isNotEmpty) part.trim(),
+    ];
