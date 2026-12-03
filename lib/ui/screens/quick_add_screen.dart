@@ -62,14 +62,18 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           _amount = _amount.substring(0, _amount.length - 1);
         }
       } else if (key == ',') {
-        if (!_amount.contains(',')) _amount = _amount.isEmpty ? '0,' : '$_amount,';
+        if (!_amount.contains(',')) {
+          _amount = _amount.isEmpty ? '0,' : '$_amount,';
+        }
       } else {
         final decimal = _amount.contains(',');
         if (decimal) {
           final decimals = _amount.split(',').last;
           if (decimals.length >= 2) return;
         }
-        if (_amount.replaceAll('.', '').replaceAll(',', '').length >= 11) return;
+        if (_amount.replaceAll('.', '').replaceAll(',', '').length >= 11) {
+          return;
+        }
         _amount += key;
       }
     });
@@ -113,6 +117,52 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     }
   }
 
+  /// Spec UI v2 §6.1: pilih Kamera/Galeri → layar "Hasil baca nota".
+  /// Foto ulang = pilih lagi; Simpan = Catat ikut tertutup; Isi manual =
+  /// tetap di Catat.
+  Future<void> _scanReceipt() async {
+    while (mounted) {
+      final source = await showModalBottomSheet<ImageSource>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Kamera'),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Galeri'),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (source == null || !mounted) return;
+      final picked = await ImagePicker().pickImage(
+        source: source,
+        imageQuality: 90,
+        maxWidth: 1600,
+        maxHeight: 1600,
+      );
+      if (picked == null || !mounted) return;
+      final outcome = await Navigator.of(context).push<ReceiptScanOutcome>(
+        MaterialPageRoute(
+          builder: (_) => ReceiptScanScreen(sourcePath: picked.path),
+        ),
+      );
+      if (!mounted) return;
+      if (outcome == ReceiptScanOutcome.retake) continue;
+      if (outcome == ReceiptScanOutcome.saved) Navigator.of(context).pop(true);
+      return;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
@@ -123,22 +173,18 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       appBar: AppBar(
         title: const Text('Catat'),
         actions: [
-          IconButton(
-            tooltip: 'Foto nota',
-            icon: const Icon(Icons.photo_camera_outlined),
-            onPressed: () async {
-              final picked = await ImagePicker().pickImage(
-                source: ImageSource.camera,
-                imageQuality: 90,
-                maxWidth: 1600,
-              );
-              if (picked == null || !context.mounted) return;
-              await Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ReceiptScanScreen(sourcePath: picked.path),
-                ),
-              );
-            },
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Tooltip(
+              message:
+                  'Foto nota / kwitansi, OCR mengisi nominal, tanggal, merchant',
+              child: ActionChip(
+                key: const Key('catat-foto-nota'),
+                avatar: const Icon(Icons.photo_camera_outlined, size: 18),
+                label: const Text('Foto nota'),
+                onPressed: _scanReceipt,
+              ),
+            ),
           ),
         ],
       ),
@@ -162,9 +208,15 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                   height: 48,
                   child: SegmentedButton<String>(
                     segments: const [
-                      ButtonSegment(value: TransactionType.outFlow, label: Text('▼ Keluar')),
-                      ButtonSegment(value: TransactionType.inFlow, label: Text('▲ Masuk')),
-                      ButtonSegment(value: TransactionType.transfer, label: Text('⇄ Transfer')),
+                      ButtonSegment(
+                          value: TransactionType.outFlow,
+                          label: Text('▼ Keluar')),
+                      ButtonSegment(
+                          value: TransactionType.inFlow,
+                          label: Text('▲ Masuk')),
+                      ButtonSegment(
+                          value: TransactionType.transfer,
+                          label: Text('⇄ Transfer')),
                     ],
                     selected: {_type},
                     onSelectionChanged: (v) => setState(() => _type = v.first),
@@ -203,7 +255,8 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
                       _error!,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      style:
+                          TextStyle(color: Theme.of(context).colorScheme.error),
                     ),
                   ),
               ],

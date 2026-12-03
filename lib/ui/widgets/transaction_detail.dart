@@ -6,6 +6,7 @@ import '../../data/database/app_database.dart';
 import '../../domain/transaction_service.dart';
 import '../format.dart';
 import '../providers.dart';
+import 'receipt_thumbnail.dart';
 
 /// Level 3.3 drill-down (D-16): detail satu transaksi + aksi sesuai role.
 /// Dipakai dari daftar transaksi maupun dari cockpit/drill-down.
@@ -45,18 +46,7 @@ Future<void> showTransactionDetail(
             Text('${txn.memberEmail} • sumber ${txn.source}'),
             if (txn.receiptUrl != null && txn.receiptUrl!.isNotEmpty) ...[
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.receipt_long, size: 18),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Nota terlampir',
-                      style: Theme.of(ctx).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
+              ReceiptThumbnail(source: txn.receiptUrl!),
             ],
             if (txn.refNo != null && txn.refNo!.isNotEmpty) ...[
               const SizedBox(height: 4),
@@ -96,32 +86,32 @@ Future<void> showTransactionDetail(
                   border: Border(top: BorderSide(color: Color(0xFFECECF4))),
                 ),
                 child: Row(
-                children: [
-                  if (editDecision.allowed)
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(ctx).pop();
-                          editTransaction(context, ref, txn);
-                        },
-                        icon: const Icon(Icons.edit_outlined),
-                        label: const Text('Edit transaksi'),
+                  children: [
+                    if (editDecision.allowed)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            editTransaction(context, ref, txn);
+                          },
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Edit transaksi'),
+                        ),
                       ),
-                    ),
-                  if (editDecision.allowed && deleteDecision.allowed)
-                    const SizedBox(width: 12),
-                  if (deleteDecision.allowed)
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.of(ctx).pop();
-                          deleteTransaction(context, ref, txn);
-                        },
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Hapus transaksi'),
+                    if (editDecision.allowed && deleteDecision.allowed)
+                      const SizedBox(width: 12),
+                    if (deleteDecision.allowed)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            deleteTransaction(context, ref, txn);
+                          },
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Hapus transaksi'),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
                 ),
               ),
           ],
@@ -192,7 +182,8 @@ Future<void> editTransaction(
     _refreshReports(ref);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Perubahan tersimpan, tercatat di audit log')),
+        const SnackBar(
+            content: Text('Perubahan tersimpan, tercatat di audit log')),
       );
     }
   } on AccessDenied catch (e) {
@@ -237,7 +228,8 @@ Future<void> deleteTransaction(
     _refreshReports(ref);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Transaksi ditandai terhapus (soft delete)')),
+        const SnackBar(
+            content: Text('Transaksi ditandai terhapus (soft delete)')),
       );
     }
   } on AccessDenied catch (e) {

@@ -6,10 +6,9 @@ import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/domain/access_policy.dart';
 import 'package:nyatet/domain/transaction_service.dart';
-import 'package:nyatet/ocr/ocr_models.dart';
-import 'package:nyatet/ocr/receipt_parser.dart';
 import 'package:nyatet/ocr/fallback_ocr_engine.dart';
 import 'package:nyatet/ocr/ocr_models.dart';
+import 'package:nyatet/ocr/receipt_parser.dart';
 import 'package:nyatet/ocr/receipt_scan_service.dart';
 
 class _FakeEngine implements OcrEngine {
