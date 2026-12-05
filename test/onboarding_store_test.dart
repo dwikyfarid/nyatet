@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/ui/providers.dart';
+import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/onboarding/onboarding_store.dart';
+import 'package:nyatet/data/seed/dev_seeder.dart';
 import 'package:nyatet/domain/onboarding/onboarding_step.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -71,5 +73,17 @@ void main() {
         OnboardingStep.tutorial);
     await c.read(onboardingStatusProvider.notifier).completeTutorial();
     expect(nextStep(c.read(onboardingStatusProvider).requireValue), isNull);
+  });
+
+  test('pengguna lama: data tetap, diarahkan ke Masuk', () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await DevSeeder(db).seedTransactions();
+    final before = (await db.select(db.transactions).get()).length;
+    SharedPreferences.setMockInitialValues({'show_allocation_to_child': true});
+    final s = await OnboardingStore(const LocalOnboardingProbe()).load();
+    expect(nextStep(s), OnboardingStep.signIn);
+    expect((await db.select(db.transactions).get()).length, before);
+    expect(before, greaterThan(0));
   });
 }
