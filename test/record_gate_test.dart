@@ -1,0 +1,125 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nyatet/data/onboarding/onboarding_store.dart';
+import 'package:nyatet/ui/onboarding/record_gate.dart';
+import 'package:nyatet/ui/providers.dart';
+
+import 'helpers/screen_harness.dart';
+
+class FakeProbe implements OnboardingProbe {
+  FakeProbe({this.signedIn = true, this.family = true, this.notif = true});
+  bool signedIn;
+  bool family;
+  bool notif;
+  @override
+  Future<bool> isSignedIn() async => signedIn;
+  @override
+  Future<bool> hasFamily() async => family;
+  @override
+  Future<bool> hasNotificationAccess() async => notif;
+}
+
+/// Tombol uji yang meniru pintu catat: lolos gerbang → buka layar "CATAT".
+class _RecordButton extends ConsumerWidget {
+  const _RecordButton();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+        body: Center(
+          child: FilledButton(
+            onPressed: () async {
+              if (!await ensureReadyToRecord(context)) return;
+              if (!context.mounted) return;
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: Text('CATAT'))));
+            },
+            child: const Text('Catat'),
+          ),
+        ),
+      );
+}
+
+Future<HarnessHandle> _pump(WidgetTester t, FakeProbe probe,
+        {Map<String, Object> prefs = const {}}) =>
+    pumpScreen(t, const _RecordButton(),
+        seed: false,
+        onboardingGate: true,
+        prefs: {
+          OnboardingStore.tutorialKey: true,
+          ...prefs
+        },
+        overrides: [
+          onboardingProbeProvider.overrideWithValue(probe),
+        ]);
+
+void main() {
+  setUpScreenHarness();
+
+  testWidgets('keluarga belum → Selesaikan dulu, Catat tidak terbuka',
+      (t) async {
+    final h = await _pump(t, FakeProbe(family: false));
+    await t.tap(find.text('Catat'));
+    await settleScreen(t, h);
+    expect(find.text('Selesaikan dulu: Keluarga'), findsOneWidget);
+    expect(find.text('CATAT'), findsNothing);
+  });
+
+  testWidgets('selesaikan langkah dari sheet → Catat terbuka otomatis',
+      (t) async {
+    // Probe lokal asli: tombol tiruan "Buat buku keluarga baru" menyetel flag.
+    final h = await pumpScreen(t, const _RecordButton(),
+        seed: false,
+        onboardingGate: true,
+        prefs: {
+          OnboardingStore.tutorialKey: true,
+          OnboardingStore.declinedKey: true,
+          LocalOnboardingProbe.signedInKey: true,
+        },
+        overrides: [
+          onboardingProbeProvider
+              .overrideWithValue(const LocalOnboardingProbe()),
+        ]);
+    await t.tap(find.text('Catat'));
+    await settleScreen(t, h);
+    await t.tap(find.text('Lanjutkan'));
+    await settleScreen(t, h);
+    expect(find.text('Langkah 2 dari 4'), findsOneWidget);
+    await t.tap(find.text('Buat buku keluarga baru'));
+    await settleScreen(t, h);
+    expect(find.text('CATAT'), findsOneWidget);
+  });
+
+  testWidgets('dua ketukan cepat → hanya satu sheet', (t) async {
+    final h = await _pump(t, FakeProbe(family: false));
+    await t.tap(find.text('Catat'));
+    await t.tap(find.text('Catat'), warnIfMissed: false);
+    await settleScreen(t, h);
+    expect(find.text('Selesaikan dulu: Keluarga'), findsOneWidget);
+  });
+
+  testWidgets('izin dicabut (belum pernah ditolak) → Selesaikan dulu',
+      (t) async {
+    final h = await _pump(t, FakeProbe(notif: false));
+    await t.tap(find.text('Catat'));
+    await settleScreen(t, h);
+    expect(find.text('Selesaikan dulu: Catat otomatis'), findsOneWidget);
+  });
+
+  testWidgets('izin ditolak (Tetap manual) → Catat langsung terbuka',
+      (t) async {
+    final h = await _pump(t, FakeProbe(notif: false),
+        prefs: {OnboardingStore.declinedKey: true});
+    await t.tap(find.text('Catat'));
+    await settleScreen(t, h);
+    expect(find.text('CATAT'), findsOneWidget);
+  });
+
+  testWidgets('semua siap → Catat langsung tanpa sheet', (t) async {
+    final h = await _pump(t, FakeProbe());
+    await t.tap(find.text('Catat'));
+    await settleScreen(t, h);
+    expect(find.textContaining('Selesaikan dulu'), findsNothing);
+    expect(find.text('CATAT'), findsOneWidget);
+  });
+}

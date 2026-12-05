@@ -30,6 +30,7 @@ void main() {
     await pumpScreen(t, const OnboardingFlow(child: _home),
         textScale: scale,
         seed: false,
+        onboardingGate: true,
         overrides: [onboardingProbeProvider.overrideWithValue(FakeProbe())]);
     expect(find.text('Langkah 1 dari 4'), findsOneWidget);
     expect(find.text('HOME'), findsNothing);
@@ -39,6 +40,7 @@ void main() {
     await pumpScreen(t, const OnboardingFlow(child: _home),
         textScale: scale,
         seed: false,
+        onboardingGate: true,
         overrides: [
           onboardingProbeProvider.overrideWithValue(FakeProbe(signedIn: true))
         ]);
@@ -51,6 +53,7 @@ void main() {
     final h = await pumpScreen(t, const OnboardingFlow(child: _home),
         textScale: scale,
         seed: false,
+        onboardingGate: true,
         overrides: [
           onboardingProbeProvider
               .overrideWithValue(FakeProbe(signedIn: true, family: true))
@@ -71,6 +74,7 @@ void main() {
     final probe = FakeProbe(signedIn: true, family: true);
     final h = await pumpScreen(t, const OnboardingFlow(child: _home),
         seed: false,
+        onboardingGate: true,
         overrides: [onboardingProbeProvider.overrideWithValue(probe)]);
     expect(find.text('Catat otomatis'), findsOneWidget);
     probe.notif = true;
@@ -83,6 +87,7 @@ void main() {
   testWidgets('semua beres → beranda', (t) async {
     await pumpScreen(t, const OnboardingFlow(child: _home),
         seed: false,
+        onboardingGate: true,
         prefs: {
           OnboardingStore.tutorialKey: true
         },
@@ -97,8 +102,8 @@ void main() {
       (t) async {
     await pumpScreen(t, const OnboardingFlow(child: _home),
         seed: false,
+        onboardingGate: false,
         overrides: [
-          onboardingGateEnabledProvider.overrideWithValue(false),
           onboardingProbeProvider.overrideWithValue(FakeProbe()),
         ]);
     expect(find.text('HOME'), findsOneWidget);
