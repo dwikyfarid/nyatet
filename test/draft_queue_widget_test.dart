@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
+import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/draft_queue_screen.dart';
 
@@ -21,7 +22,10 @@ void main() {
 
   Widget wrap(Widget child) {
     return ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        // Gerbang tol diuji di record_gate_test.
+        onboardingGateEnabledProvider.overrideWithValue(false), databaseProvider.overrideWithValue(db),
+      ],
       child: MaterialApp(home: child),
     );
   }

@@ -1,0 +1,111 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nyatet/data/onboarding/onboarding_store.dart';
+import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
+import 'package:nyatet/ui/providers.dart';
+
+import 'helpers/screen_harness.dart';
+
+class FakeProbe implements OnboardingProbe {
+  FakeProbe({this.signedIn = false, this.family = false, this.notif = false});
+  bool signedIn;
+  bool family;
+  bool notif;
+  @override
+  Future<bool> isSignedIn() async => signedIn;
+  @override
+  Future<bool> hasFamily() async => family;
+  @override
+  Future<bool> hasNotificationAccess() async => notif;
+}
+
+const _home = Text('HOME');
+
+void main() {
+  setUpScreenHarness();
+
+  testWidgetsScaled('status kosong → langkah 1, tanpa beranda',
+      (t, scale) async {
+    await pumpScreen(t, const OnboardingFlow(child: _home),
+        textScale: scale,
+        seed: false,
+        onboardingGate: true,
+        overrides: [onboardingProbeProvider.overrideWithValue(FakeProbe())]);
+    expect(find.text('Langkah 1 dari 4'), findsOneWidget);
+    expect(find.text('HOME'), findsNothing);
+  });
+
+  testWidgetsScaled('langkah keluarga tanpa Nanti saja', (t, scale) async {
+    await pumpScreen(t, const OnboardingFlow(child: _home),
+        textScale: scale,
+        seed: false,
+        onboardingGate: true,
+        overrides: [
+          onboardingProbeProvider.overrideWithValue(FakeProbe(signedIn: true))
+        ]);
+    expect(find.text('Langkah 2 dari 4'), findsOneWidget);
+    expect(find.text('Nanti saja'), findsNothing);
+  });
+
+  testWidgetsScaled('izin: tombol Buka Pengaturan, tolak → tutorial',
+      (t, scale) async {
+    final h = await pumpScreen(t, const OnboardingFlow(child: _home),
+        textScale: scale,
+        seed: false,
+        onboardingGate: true,
+        overrides: [
+          onboardingProbeProvider
+              .overrideWithValue(FakeProbe(signedIn: true, family: true))
+        ]);
+    expect(find.text('Catat otomatis'), findsOneWidget);
+    expect(find.text('Langkah 3 dari 4'), findsOneWidget);
+    expect(find.text('Buka Pengaturan'), findsOneWidget);
+    expect(find.text('Nanti saja'), findsNothing);
+    await t.tap(find.text('Catat manual saja'));
+    await settleScreen(t, h);
+    expect(find.text('Catat otomatis tidak aktif'), findsOneWidget);
+    await t.tap(find.text('Tetap manual'));
+    await settleScreen(t, h);
+    expect(find.text('Cara pakai'), findsOneWidget);
+  });
+
+  testWidgets('izin menyala lalu app resumed → tutorial', (t) async {
+    final probe = FakeProbe(signedIn: true, family: true);
+    final h = await pumpScreen(t, const OnboardingFlow(child: _home),
+        seed: false,
+        onboardingGate: true,
+        overrides: [onboardingProbeProvider.overrideWithValue(probe)]);
+    expect(find.text('Catat otomatis'), findsOneWidget);
+    probe.notif = true;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settleScreen(t, h);
+    expect(find.text('Cara pakai'), findsOneWidget);
+  });
+
+  testWidgets('semua beres → beranda', (t) async {
+    await pumpScreen(t, const OnboardingFlow(child: _home),
+        seed: false,
+        onboardingGate: true,
+        prefs: {
+          OnboardingStore.tutorialKey: true
+        },
+        overrides: [
+          onboardingProbeProvider.overrideWithValue(
+              FakeProbe(signedIn: true, family: true, notif: true))
+        ]);
+    expect(find.text('HOME'), findsOneWidget);
+  });
+
+  testWidgets('gerbang mati (build rilis tahap 0) → langsung beranda',
+      (t) async {
+    await pumpScreen(t, const OnboardingFlow(child: _home),
+        seed: false,
+        onboardingGate: false,
+        overrides: [
+          onboardingProbeProvider.overrideWithValue(FakeProbe()),
+        ]);
+    expect(find.text('HOME'), findsOneWidget);
+  });
+}

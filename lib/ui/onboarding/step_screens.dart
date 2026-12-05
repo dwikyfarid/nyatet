@@ -1,0 +1,135 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../data/onboarding/onboarding_store.dart';
+import '../../domain/onboarding/onboarding_step.dart';
+import '../providers.dart';
+
+/// Membuka layar "Akses notifikasi" Android. Tahap 0: belum ada jembatan
+/// native, jadi tanpa aksi; tahap baca notifikasi mengganti provider ini.
+final openNotificationSettingsProvider =
+    Provider<Future<void> Function()>((ref) => () async {});
+
+/// Judul langkah (dipakai juga oleh gerbang catat: "Selesaikan dulu: …").
+String stepTitle(OnboardingStep step) => switch (step) {
+      OnboardingStep.signIn => 'Masuk',
+      OnboardingStep.family => 'Keluarga',
+      OnboardingStep.notificationAccess => 'Catat otomatis',
+      OnboardingStep.tutorial => 'Cara pakai',
+    };
+
+/// Layar satu langkah tol.
+class StepScreen extends ConsumerWidget {
+  const StepScreen({super.key, required this.step});
+
+  final OnboardingStep step;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ctrl = ref.read(onboardingStatusProvider.notifier);
+    final theme = Theme.of(context);
+    final (body, actions) = switch (step) {
+      OnboardingStep.signIn => (
+          'Masuk dengan akun Google untuk menyimpan catatan keluarga.',
+          [
+            FilledButton(
+              onPressed: () => ctrl.markLocal(LocalOnboardingProbe.signedInKey),
+              child: const Text('Masuk dengan Google'),
+            ),
+          ],
+        ),
+      OnboardingStep.family => (
+          'Buat buku keluarga baru, atau gabung dengan kode dari admin.',
+          [
+            FilledButton(
+              onPressed: () => ctrl.markLocal(LocalOnboardingProbe.familyKey),
+              child: const Text('Buat buku keluarga baru'),
+            ),
+            OutlinedButton(
+              onPressed: () => ctrl.markLocal(LocalOnboardingProbe.familyKey),
+              child: const Text('Gabung dengan kode'),
+            ),
+          ],
+        ),
+      OnboardingStep.notificationAccess => (
+          'Nyatet hanya membaca notifikasi dari aplikasi bank: nominal, '
+              'masuk/keluar, dan waktu. Teks notifikasi tidak disimpan.',
+          [
+            FilledButton(
+              onPressed: () async {
+                await ref.read(openNotificationSettingsProvider)();
+                await ctrl.refresh();
+              },
+              child: const Text('Buka Pengaturan'),
+            ),
+            TextButton(
+              onPressed: () => _confirmManual(context, ref),
+              child: const Text('Catat manual saja'),
+            ),
+          ],
+        ),
+      OnboardingStep.tutorial => (
+          'Kenali Beranda, Catat, Transaksi, Alokasi, dan Tujuan.',
+          [
+            FilledButton(
+              onPressed: ctrl.completeTutorial,
+              child: const Text('Selesai'),
+            ),
+          ],
+        ),
+    };
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Langkah ${stepNumber(step)} dari 4',
+                  style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
+              Text(stepTitle(step), style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 16),
+              Text(body, style: theme.textTheme.bodyLarge),
+              const SizedBox(height: 32),
+              for (final a in actions) ...[a, const SizedBox(height: 12)],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmManual(BuildContext context, WidgetRef ref) async {
+    final ctrl = ref.read(onboardingStatusProvider.notifier);
+    final openSettings = ref.read(openNotificationSettingsProvider);
+    final manual = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Catat otomatis tidak aktif'),
+        content: const Text(
+          'Nyatet dibuat untuk mencatat otomatis dari notifikasi bank. '
+          'Tanpa izin ini aplikasi tidak berjalan maksimal, semua transaksi '
+          'harus dicatat manual.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Aktifkan'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Tetap manual'),
+          ),
+        ],
+      ),
+    );
+    if (manual == true) {
+      await ctrl.declineNotification();
+    } else if (manual == false) {
+      await openSettings();
+      await ctrl.refresh();
+    }
+  }
+}

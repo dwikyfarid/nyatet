@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/transaction_filters.dart';
 import '../format.dart';
+import '../onboarding/record_gate.dart';
 import '../providers.dart';
 import 'quick_add_screen.dart';
 import '../../domain/report_service.dart';
@@ -596,6 +597,9 @@ class _FilterPanel extends ConsumerWidget {
 }
 
 Future<void> openQuickAdd(BuildContext context) async {
+  // Jalur tol: langkah yang terlewat dituntun dulu, lalu Catat terbuka.
+  if (!await ensureReadyToRecord(context)) return;
+  if (!context.mounted) return;
   final saved = await Navigator.of(context).push<bool>(
     MaterialPageRoute(builder: (_) => const QuickAddScreen()),
   );
