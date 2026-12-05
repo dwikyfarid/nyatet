@@ -24,6 +24,8 @@ Future<bool> ensureReadyToRecord(BuildContext context) async {
   if (_gateOpen[container] == true) return false;
   _gateOpen[container] = true;
   try {
+    // Ambil navigator sebelum await: konteks pemanggil boleh hilang.
+    final navigator = Navigator.of(context);
     final notifier = container.read(onboardingStatusProvider.notifier);
     await notifier.refresh();
     final step =
@@ -53,16 +55,33 @@ Future<bool> ensureReadyToRecord(BuildContext context) async {
         ),
       ),
     );
-    if (go != true || !context.mounted) return false;
-    final ready = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => const OnboardingFlow(child: _PopWhenReady()),
-      ),
-    );
-    return ready == true;
+    if (go != true) return false;
+    return await _pushGuidance(navigator);
   } finally {
     _gateOpen[container] = false;
   }
+}
+
+/// Buka penuntun langkah di atas layar yang sedang tampil (dipakai saat
+/// app kembali aktif dan ada langkah yang mundur, mis. izin dicabut).
+/// Tidak membuka penuntun kedua bila gerbang sedang terbuka.
+Future<void> openGuidance(NavigatorState navigator, ProviderContainer c) async {
+  if (_gateOpen[c] == true) return;
+  _gateOpen[c] = true;
+  try {
+    await _pushGuidance(navigator);
+  } finally {
+    _gateOpen[c] = false;
+  }
+}
+
+Future<bool> _pushGuidance(NavigatorState navigator) async {
+  final ready = await navigator.push<bool>(
+    MaterialPageRoute(
+      builder: (_) => const OnboardingFlow(child: _PopWhenReady()),
+    ),
+  );
+  return ready == true;
 }
 
 /// Ditampilkan oleh [OnboardingFlow] begitu semua langkah beres: tutup

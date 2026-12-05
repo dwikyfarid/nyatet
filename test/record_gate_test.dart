@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/onboarding/onboarding_store.dart';
+import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
 import 'package:nyatet/ui/onboarding/record_gate.dart';
 import 'package:nyatet/ui/providers.dart';
 
@@ -121,5 +122,48 @@ void main() {
     await settleScreen(t, h);
     expect(find.textContaining('Selesaikan dulu'), findsNothing);
     expect(find.text('CATAT'), findsOneWidget);
+  });
+
+  testWidgets(
+      'di bawah gerbang akar: langkah terlewat → dituntun, Catat tetap terbuka',
+      (t) async {
+    final probe = FakeProbe();
+    final h = await pumpScreen(t, const OnboardingFlow(child: _RecordButton()),
+        seed: false,
+        onboardingGate: true,
+        prefs: {OnboardingStore.tutorialKey: true},
+        overrides: [onboardingProbeProvider.overrideWithValue(probe)]);
+    expect(find.text('Catat'), findsOneWidget);
+    // Izin dicabut tanpa peristiwa resume (mis. multi-window).
+    probe.notif = false;
+    await t.tap(find.text('Catat'));
+    await settleScreen(t, h);
+    expect(find.text('Selesaikan dulu: Catat otomatis'), findsOneWidget);
+    await t.tap(find.text('Lanjutkan'));
+    await settleScreen(t, h);
+    expect(find.text('Langkah 3 dari 4'), findsOneWidget);
+    probe.notif = true;
+    await t.tap(find.text('Buka Pengaturan'));
+    await settleScreen(t, h);
+    expect(find.text('CATAT'), findsOneWidget);
+  });
+
+  testWidgets('izin dicabut lalu resume → penuntun di atas beranda', (t) async {
+    final probe = FakeProbe();
+    final h = await pumpScreen(t, const OnboardingFlow(child: _RecordButton()),
+        seed: false,
+        onboardingGate: true,
+        prefs: {OnboardingStore.tutorialKey: true},
+        overrides: [onboardingProbeProvider.overrideWithValue(probe)]);
+    probe.notif = false;
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settleScreen(t, h);
+    expect(find.text('Catat otomatis'), findsOneWidget);
+    await t.tap(find.text('Catat manual saja'));
+    await settleScreen(t, h);
+    await t.tap(find.text('Tetap manual'));
+    await settleScreen(t, h);
+    expect(find.text('Catat'), findsOneWidget);
   });
 }
