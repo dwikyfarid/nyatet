@@ -26,12 +26,19 @@ Menutup lubang sebelum rilis: cara masuk aplikasi, cara banyak anggota memakai s
 - Offline-first tetap: drift lokal → sync ke Supabase saat online.
 - Foto nota tetap di HP; yang dikirim hanya hasil baca (jatah storage gratis 1 GB).
 
-## Izin baca notifikasi (usulan, belum dikonfirmasi)
-- Layar penjelasan (prominent disclosure, wajib Play) sekali setelah buat/gabung keluarga: apa yang dibaca (nominal, arah, waktu), teks tidak disimpan, pilih aplikasi bank yang dipakai, tombol **Buka Pengaturan** + **Nanti saja**.
+## Izin baca notifikasi
+- Layar penjelasan (prominent disclosure, wajib Play) sekali setelah buat/gabung keluarga: apa yang dibaca (nominal, arah, waktu), teks tidak disimpan, pilih aplikasi bank yang dipakai, tombol **Buka Pengaturan** (tanpa "Nanti saja", lihat alur tol).
 - Akses notifikasi dinyalakan manual di Pengaturan Android; app cek status saat kembali.
-- Bila dilewati: pengingat di Beranda + sakelar di Pengaturan.
 - Build sideload Android 13+: panduan "setelan terbatas" (Info aplikasi → ⋮ → Izinkan setelan terbatas).
 - Kamera untuk OCR diminta saat pertama memotret nota.
+
+## Alur "tol" (permintaan Dwiky, 5 Des)
+Satu pintu masuk, satu pintu keluar, berurutan:
+`Masuk Google → Buat/Gabung keluarga → Izin notifikasi → Tutorial → Siap pakai`.
+- Saat app dibuka, pengguna diarahkan ke langkah pertama yang belum selesai.
+- Saat mencoba catat transaksi (tombol Catat, foto nota, simpan draf) dan ada langkah yang terlewat, app menjelaskan langkah itu dan menuntun ke sana; setelah selesai, kembali ke Catat.
+- **Semua langkah wajib** (keputusan Dwiky 5 Des, "tol penuh"): tanpa izin notifikasi dan tutorial selesai, aplikasi tidak bisa dipakai, termasuk catat manual. Tidak ada tombol "Nanti saja".
+- Izin dicabut setelahnya → gerbang mundur ke langkah izin.
 
 ## Non-goal
 Data di Drive keluarga; kirim email undangan; satu akun di banyak keluarga.
