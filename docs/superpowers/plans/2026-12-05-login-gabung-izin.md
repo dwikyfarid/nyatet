@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Pengguna baru melewati satu jalur berurutan (masuk Google → buat/gabung keluarga → izin notifikasi → tutorial → siap) dan tidak bisa mencatat transaksi sebelum **semua** langkah beres (keputusan Dwiky 5 Des: tol penuh); data keluarga tersinkron ke Supabase.
+**Goal:** Pengguna baru melewati satu jalur berurutan (masuk Google → buat/gabung keluarga → izin notifikasi → tutorial → siap) dan tidak bisa mencatat transaksi sebelum **semua** langkah beres (keputusan Dwiky 5 Des: tol penuh; pengecualian: izin notifikasi boleh ditolak dengan peringatan lunak, lalu catat manual); data keluarga tersinkron ke Supabase.
 
 **Architecture:** Satu gerbang (`OnboardingGate`) menghitung langkah pertama yang belum selesai dari status lokal + sesi Supabase. Semua pintu catat (`openQuickAdd`, simpan draf, foto nota) lewat `ensureReadyToRecord()`. Backend = Supabase (Auth Google, Postgres + RLS, RPC untuk keluarga/kode). `SyncTransport` yang sudah ada mendapat implementasi `SupabaseSyncTransport`.
 
@@ -40,7 +40,7 @@ Tahap 0 dikerjakan duluan karena tidak menunggu siapa pun, dan tahap 2/4/5 tingg
 ## Review Focus
 
 - App dibunuh di tengah langkah (mis. di Pengaturan Android saat menyalakan izin): saat dibuka lagi harus kembali ke langkah yang sama, bukan ke awal atau ke Beranda.
-- Izin notifikasi dicabut setelah onboarding selesai: saat app kembali aktif, gerbang mundur ke langkah izin dan Catat terblokir sampai izin menyala lagi.
+- Izin notifikasi dicabut setelah onboarding selesai: saat app kembali aktif, gerbang mundur ke langkah izin (sekali); pengguna bisa menyalakan lagi atau memilih `Tetap manual`.
 - Ketuk Catat berkali-kali cepat saat belum siap: hanya satu layar penuntun yang terbuka.
 - Pengguna lama (sudah punya data lokal sebelum fitur ini): tidak boleh kehilangan transaksi; langsung diarahkan ke Masuk.
 - Selesai penuntun dari tombol Catat: setelah langkah beres, layar Catat terbuka otomatis (tidak menyuruh ketuk ulang).
@@ -57,9 +57,10 @@ Tahap 0 dikerjakan duluan karena tidak menunggu siapa pun, dan tahap 2/4/5 tingg
 
 **Interfaces:**
 - Produces:
-  - `enum OnboardingStep { signIn, family, notificationAccess, tutorial }` (urutan = urutan tol; semuanya wajib, tidak ada "lewati")
-  - `class OnboardingStatus { final Set<OnboardingStep> done; }`
-  - `OnboardingStep? nextStep(OnboardingStatus s)` — langkah pertama (menurut urutan enum) yang belum `done`; `null` = siap pakai. Dipakai juga oleh gerbang catat.
+  - `enum OnboardingStep { signIn, family, notificationAccess, tutorial }` (urutan = urutan tol)
+  - `class OnboardingStatus { final Set<OnboardingStep> done; final bool notificationDeclined; }`
+  - `OnboardingStep? nextStep(OnboardingStatus s)` — langkah pertama (menurut urutan enum) yang belum `done`; `notificationAccess` dianggap beres bila `done` **atau** `notificationDeclined`. `null` = siap pakai. Dipakai juga oleh gerbang catat.
+  - `bool autoCaptureOff(OnboardingStatus s)` — `true` bila notifikasi tidak `done` (untuk banner Beranda).
   - `int stepNumber(OnboardingStep s)` → 1..4.
 
 - [ ] **Step 1: Write the failing tests**
@@ -70,8 +71,13 @@ test('urutan tol: langkah pertama yang belum beres', () {
   expect(nextStep(const OnboardingStatus(done: {OnboardingStep.signIn})), OnboardingStep.family);
   expect(nextStep(OnboardingStatus(done: OnboardingStep.values.toSet())), isNull);
 });
+test('izin ditolak = boleh lanjut, catat otomatis mati', () {
+  final s = const OnboardingStatus(done: {OnboardingStep.signIn, OnboardingStep.family}, notificationDeclined: true);
+  expect(nextStep(s), OnboardingStep.tutorial);
+  expect(autoCaptureOff(s), isTrue);
+});
 test('lubang di tengah tetap diisi berurutan', () {
-  // tutorial sudah, tapi izin notifikasi dicabut
+  // tutorial sudah, izin dicabut, belum pernah ditolak
   final s = const OnboardingStatus(done: {OnboardingStep.signIn, OnboardingStep.family, OnboardingStep.tutorial});
   expect(nextStep(s), OnboardingStep.notificationAccess);
 });
@@ -97,8 +103,8 @@ test('nomor langkah', () {
 - Consumes: Task 1.
 - Produces:
   - `abstract interface class OnboardingProbe { Future<bool> isSignedIn(); Future<bool> hasFamily(); Future<bool> hasNotificationAccess(); }` — tahap 2/4 mengganti implementasinya; tahap 0 memakai `LocalOnboardingProbe` (baca flag SharedPreferences `onb.signedIn`, `onb.family`; notifikasi selalu `false`).
-  - `class OnboardingStore { Future<OnboardingStatus> load(); Future<void> markTutorialDone(); }` — `done` untuk signIn/family/notificationAccess dihitung ulang dari `OnboardingProbe` tiap `load()` (bukan disimpan); tutorial disimpan di SharedPreferences `onb.done.tutorial`.
-  - `final onboardingStatusProvider = AsyncNotifierProvider<OnboardingController, OnboardingStatus>` dengan `refresh()` dan `completeTutorial()`.
+  - `class OnboardingStore { Future<OnboardingStatus> load(); Future<void> markTutorialDone(); Future<void> setNotificationDeclined(bool); }` (prefs `onb.notif.declined`; menyalakan izin kemudian tidak menghapus apa pun, `done` menang) — `done` untuk signIn/family/notificationAccess dihitung ulang dari `OnboardingProbe` tiap `load()` (bukan disimpan); tutorial disimpan di SharedPreferences `onb.done.tutorial`.
+  - `final onboardingStatusProvider = AsyncNotifierProvider<OnboardingController, OnboardingStatus>` dengan `refresh()`, `completeTutorial()`, `declineNotification()`.
 
 - [ ] **Step 1: Write failing tests** dengan `SharedPreferences.setMockInitialValues` dan probe palsu:
   - `load()` dengan probe semua `false` → `done` kosong.
@@ -119,12 +125,14 @@ test('nomor langkah', () {
 
 **Interfaces:**
 - Consumes: Task 2 `onboardingStatusProvider`.
-- Produces: `class OnboardingFlow extends ConsumerWidget { const OnboardingFlow({required Widget child}); }` — tampilkan `child` hanya bila `nextStep == null`; selain itu layar langkahnya. Tidak ada tombol `Nanti saja` di langkah mana pun; satu-satunya jalan keluar adalah menyelesaikan langkah. Layar izin: tombol `Buka Pengaturan`.
+- Produces: `class OnboardingFlow extends ConsumerWidget { const OnboardingFlow({required Widget child}); }` — tampilkan `child` hanya bila `nextStep == null`; selain itu layar langkahnya. Tidak ada tombol `Nanti saja`; satu-satunya pengecualian adalah layar izin: tombol utama `Buka Pengaturan` + tombol teks `Catat manual saja`. Tombol teks membuka dialog peringatan lunak (judul `Catat otomatis tidak aktif`, isi: tujuan Nyatet adalah mencatat otomatis dari notifikasi bank; tanpa izin aplikasi tidak berjalan maksimal dan semua transaksi harus dicatat manual; tombol `Aktifkan` / `Tetap manual`). `Tetap manual` → `declineNotification()`.
+- Beranda: bila `autoCaptureOff`, satu baris banner `Catat otomatis mati · Aktifkan` (ketuk → layar izin).
 - Copy tetap: judul langkah `Masuk`, `Keluarga`, `Catat otomatis`, `Cara pakai`; indikator `Langkah N dari 4`.
 
 - [ ] **Step 1: Write failing widget tests** (pakai `screen_harness`):
   - status kosong → tampil `Langkah 1 dari 4` dan tidak ada `NavigationBar`.
   - status signIn+family done → tampil `Catat otomatis`, `Langkah 3 dari 4`, tombol `Buka Pengaturan`; `find.text('Nanti saja')` = 0.
+  - ketuk `Catat manual saja` → dialog `Catat otomatis tidak aktif`; `Tetap manual` → tampil `Cara pakai`; Beranda nanti menampilkan banner `Catat otomatis mati`.
   - probe izin berubah `true` lalu app `resumed` → tampil `Cara pakai`.
   - semua done → `HomeShell` tampil.
 - [ ] **Step 2: Run** `flutter test test/onboarding_flow_test.dart` — FAIL.
@@ -147,7 +155,8 @@ test('nomor langkah', () {
 - `openQuickAdd` & simpan draf: `if (!await ensureReadyToRecord(context, ref)) return;` sebelum aksi; cek `context.mounted` setelah await.
 
 - [ ] **Step 1: Write failing widget tests:**
-  - izin notifikasi dicabut → ketuk Catat → muncul `Selesaikan dulu: Catat otomatis`.
+  - izin notifikasi dicabut (belum pernah ditolak) → ketuk Catat → muncul `Selesaikan dulu: Catat otomatis`.
+  - izin ditolak via `Tetap manual` → ketuk Catat → Catat langsung terbuka.
   - family belum → ketuk Catat → muncul `Selesaikan dulu: Keluarga`; QuickAddScreen tidak terbuka.
   - setelah menyelesaikan langkah dari sheet → QuickAddScreen terbuka otomatis.
   - dua ketukan cepat → hanya satu sheet (`find.text('Selesaikan dulu: Keluarga')` = 1).
