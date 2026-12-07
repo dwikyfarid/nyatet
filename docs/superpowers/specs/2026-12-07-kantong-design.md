@@ -66,6 +66,7 @@ Usulan Claude yang belum dibantah Dwiky (anggap berlaku, boleh dikoreksi):
 - **Tujuan**: tetap menampilkan target, tenggat, progres (progres = saldo kantong tujuan). Tombol Setor dihapus.
 - **Alokasi**: menjadi layar ubah alokasi per kantong (dipakai sebagai isian layar Bagi).
 - **Kategori & budget**: tipe batas `budget` dihapus; peringatan pindah ke saldo kantong.
+15. **Riwayat edit di detail transaksi.** Setiap edit menampilkan kapan, oleh siapa, dan apa yang berubah; nilai lama dicoret, nilai baru di sebelahnya (contoh: `~~Rp 50.000~~ Rp 45.000`). Sumber data: tabel `audit_logs` yang sudah ada (`ts`, `memberEmail`, `beforeJson`/`afterJson`), hanya field yang berubah yang ditampilkan, urutan terbaru di atas. Hapus juga tampil di riwayat beserta alasannya. Anggota melihat riwayat transaksi yang boleh dia lihat saja.
 
 ## Keputusan Claude (detail, boleh dikoreksi)
 - **Data lama:** kantong mulai dihitung dari tanggal fitur aktif (cutover). Transaksi sebelum cutover tetap ada di riwayat dan laporan, tapi tidak masuk rumus kantong; Saldo pembuka = Total kas pada cutover, masuk ke Belum dibagi.
