@@ -6,6 +6,8 @@ import '../data/database/mappers.dart';
 import '../data/sync/sync_transport.dart';
 import 'access_policy.dart';
 import 'allocation_repository.dart';
+import 'pocket/pocket_id.dart';
+import 'pocket/pocket_repository.dart';
 import 'report_service.dart';
 
 /// Ambang peringatan budget (F7): hijau <80%, amber ≥80%, merah ≥100%.
@@ -66,7 +68,10 @@ class CategoryBudgetStatus {
 /// "terpakai" memakai [ReportService] keranjang `terpakai` sehingga setoran
 /// tujuan tidak pernah ikut (D-17).
 class BudgetRepository {
-  BudgetRepository(this._db, this._reports);
+  BudgetRepository(this._db, this._reports, [this._pockets]);
+
+  /// Bila ada, saldo kantong kategori dikembalikan saat kategori dinonaktifkan.
+  final PocketRepository? _pockets;
 
   final AppDatabase _db;
   final ReportService _reports;
@@ -85,8 +90,7 @@ class BudgetRepository {
     final categories = await categoriesQuery.get();
     final limits = await (_db.select(_db.budgets)
           ..where(
-            (b) =>
-                b.month.equals(monthKey) & b.type.equals(BudgetType.limit),
+            (b) => b.month.equals(monthKey) & b.type.equals(BudgetType.limit),
           ))
         .get();
     final limitByCategory = {
@@ -145,9 +149,9 @@ class BudgetRepository {
               updatedAt: Value(now),
             ),
           );
-      final saved =
-          await (_db.select(_db.categories)..where((c) => c.id.equals(id)))
-              .getSingle();
+      final saved = await (_db.select(_db.categories)
+            ..where((c) => c.id.equals(id)))
+          .getSingle();
       await _db.enqueueSync(
         tableName: 'categories',
         rowId: id,
@@ -168,9 +172,9 @@ class BudgetRepository {
     _requireAdmin(policy);
     final now = DateTime.now().toUtc();
     await _db.transaction(() async {
-      final existing =
-          await (_db.select(_db.categories)..where((c) => c.id.equals(id)))
-              .getSingleOrNull();
+      final existing = await (_db.select(_db.categories)
+            ..where((c) => c.id.equals(id)))
+          .getSingleOrNull();
       if (existing == null) {
         throw AllocationRuleViolation('Kategori tidak ditemukan');
       }
@@ -182,9 +186,9 @@ class BudgetRepository {
           updatedAt: Value(now),
         ),
       );
-      final saved =
-          await (_db.select(_db.categories)..where((c) => c.id.equals(id)))
-              .getSingle();
+      final saved = await (_db.select(_db.categories)
+            ..where((c) => c.id.equals(id)))
+          .getSingle();
       await _db.enqueueSync(
         tableName: 'categories',
         rowId: id,
@@ -203,6 +207,7 @@ class BudgetRepository {
     _requireAdmin(policy);
     final now = DateTime.now().toUtc();
     await _db.transaction(() async {
+      await _pockets?.closePocket(policy, CategoryPocket(id));
       await (_db.update(_db.categories)..where((c) => c.id.equals(id))).write(
         CategoriesCompanion(
           isActive: const Value(false),
@@ -225,7 +230,6 @@ class BudgetRepository {
       throw AllocationRuleViolation(decision.reason!);
     }
   }
-
 }
 
 /// Format rupiah ringkas tanpa bergantung pada lapisan UI.

@@ -112,7 +112,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                   padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text('Hanya admin yang bisa mengelola kategori & budget'),
+                    child: Text(
+                        'Hanya admin yang bisa mengelola kategori & budget'),
                   ),
                 ),
               Expanded(
@@ -135,7 +136,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                             greenBg: _greenBg,
                             onSetBudget:
                                 row.isExpense ? () => _setBudget(row) : null,
-                            onEditCategory: () => _editCategory(context, row.category),
+                            onEditCategory: () =>
+                                _editCategory(context, row.category),
                             onDeactivate: () => _deactivate(row.category),
                           );
                         },
@@ -150,7 +152,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
 
   Future<void> _setBudget(CategoryBudgetStatus row) async {
     final controller = TextEditingController(
-      text: row.limit > 0 ? formatRupiah(row.limit).replaceFirst('Rp ', '') : '',
+      text:
+          row.limit > 0 ? formatRupiah(row.limit).replaceFirst('Rp ', '') : '',
     );
     final saved = await showDialog<bool>(
       context: context,
@@ -402,7 +405,8 @@ class _BudgetRow extends StatelessWidget {
                     value: 'budget',
                     child: Text('Atur budget'),
                   ),
-                const PopupMenuItem(value: 'edit', child: Text('Ubah kategori')),
+                const PopupMenuItem(
+                    value: 'edit', child: Text('Ubah kategori')),
                 const PopupMenuItem(value: 'off', child: Text('Nonaktifkan')),
               ],
             )

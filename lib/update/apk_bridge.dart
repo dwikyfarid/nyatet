@@ -18,8 +18,7 @@ class ApkInspection {
       packageName.isNotEmpty && packageName == installedPackageName;
 
   bool get signatureMatches =>
-      signatureSha256.isNotEmpty &&
-      signatureSha256 == installedSignatureSha256;
+      signatureSha256.isNotEmpty && signatureSha256 == installedSignatureSha256;
 }
 
 /// Jembatan ke Android untuk hal yang tidak bisa dilakukan Dart: membaca

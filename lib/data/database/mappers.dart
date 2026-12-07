@@ -161,8 +161,7 @@ BudgetsCompanion budgetFromMap(Map<String, Object?> m) => BudgetsCompanion(
       categoryId: Value(m['category_id']! as String),
       type: Value((m['type'] as String?) ?? BudgetType.limit),
       limitAmount: Value(((m['limit_amount'] as num?) ?? 0).toDouble()),
-      allocatedAmount:
-          Value(((m['allocated_amount'] as num?) ?? 0).toDouble()),
+      allocatedAmount: Value(((m['allocated_amount'] as num?) ?? 0).toDouble()),
       updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
     );
 

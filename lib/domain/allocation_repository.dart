@@ -145,8 +145,7 @@ class AllocationRepository {
         .fold<double>(0, (sum, b) => sum + b.allocatedAmount);
     bool planned;
     try {
-      planned =
-          await _checkWithinIncome(policy, monthKey, otherTotal + amount);
+      planned = await _checkWithinIncome(policy, monthKey, otherTotal + amount);
     } on AllocationRuleViolation {
       if (!lowering) rethrow;
       planned = false;

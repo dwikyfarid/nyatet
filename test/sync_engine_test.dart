@@ -326,6 +326,97 @@ void main() {
     expect(parsers, hasLength(1));
     expect(parsers.single.appName, 'myBCA');
   });
+
+  test('pull menerapkan pocket_moves dan family_settings (LWW)', () async {
+    final engine = SyncEngine(
+      db,
+      transport: _FakeTransport(
+        remote: {
+          'pocket_moves': [
+            {
+              'id': 'pm-1',
+              'date': '2026-12-07',
+              'amount': 250000,
+              'from_pocket': 'unallocated',
+              'to_pocket': 'cat:makan',
+              'member_email': 'bapak@example.com',
+              'note': '',
+              'created_at': '2026-12-07T01:00:00.000Z',
+              'updated_at': '2026-12-07T01:00:00.000Z',
+              'is_deleted': false,
+            },
+          ],
+          'family_settings': [
+            {
+              'key': 'opening_balance',
+              'value': '5000000.0',
+              'updated_at': '2026-12-07T01:00:00.000Z',
+            },
+          ],
+        },
+      ),
+    );
+    await engine.pull();
+    var move = (await db.select(db.pocketMoves).get()).single;
+    expect(move.amount, 250000);
+    expect(move.toPocket, 'cat:makan');
+    expect(move.isDeleted, false);
+    expect(
+      (await db.select(db.familySettings).get()).single.value,
+      '5000000.0',
+    );
+
+    // Versi server lebih baru: soft delete dan nilai baru menimpa lokal.
+    final newer = SyncEngine(
+      db,
+      transport: _FakeTransport(
+        remote: {
+          'pocket_moves': [
+            {
+              'id': 'pm-1',
+              'date': '2026-12-07',
+              'amount': 250000,
+              'from_pocket': 'unallocated',
+              'to_pocket': 'cat:makan',
+              'member_email': 'bapak@example.com',
+              'created_at': '2026-12-07T01:00:00.000Z',
+              'updated_at': '2026-12-08T01:00:00.000Z',
+              'is_deleted': true,
+            },
+          ],
+          'family_settings': [
+            {
+              'key': 'opening_balance',
+              'value': '1.0',
+              'updated_at': '2026-12-08T01:00:00.000Z',
+            },
+          ],
+        },
+      ),
+    );
+    await newer.pull();
+    move = (await db.select(db.pocketMoves).get()).single;
+    expect(move.isDeleted, true);
+    expect((await db.select(db.familySettings).get()).single.value, '1.0');
+
+    // Versi lebih lama tidak menimpa.
+    final older = SyncEngine(
+      db,
+      transport: _FakeTransport(
+        remote: {
+          'family_settings': [
+            {
+              'key': 'opening_balance',
+              'value': '9.0',
+              'updated_at': '2026-12-01T01:00:00.000Z',
+            },
+          ],
+        },
+      ),
+    );
+    await older.pull();
+    expect((await db.select(db.familySettings).get()).single.value, '1.0');
+  });
 }
 
 Transaction _tx({

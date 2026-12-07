@@ -12,5 +12,5 @@ bool resolveDevToolsEnabled({
 }) =>
     !releaseMode && flag;
 
-const bool kDevToolsEnabled = !kReleaseMode &&
-    bool.fromEnvironment('DEV_TOOLS', defaultValue: true);
+const bool kDevToolsEnabled =
+    !kReleaseMode && bool.fromEnvironment('DEV_TOOLS', defaultValue: true);

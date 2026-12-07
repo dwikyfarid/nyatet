@@ -162,6 +162,10 @@ class SyncEngine {
         await _applyBudget(row);
       case 'goals':
         await _applyGoal(row);
+      case 'pocket_moves':
+        await _applyPocketMove(row);
+      case 'family_settings':
+        await _applyFamilySetting(row);
       case 'config_parser':
         await _applyConfigParser(row);
       default:
@@ -268,6 +272,36 @@ class SyncEngine {
     if (remoteAt != null && !remoteAt.isAfter(local.updatedAt.toUtc())) return;
     await (_db.update(_db.goals)..where((g) => g.id.equals(id)))
         .write(goalFromMap(row));
+  }
+
+  Future<void> _applyPocketMove(Map<String, Object?> row) async {
+    final id = row['id']! as String;
+    final local = await (_db.select(_db.pocketMoves)
+          ..where((m) => m.id.equals(id)))
+        .getSingleOrNull();
+    if (local == null) {
+      await _db.into(_db.pocketMoves).insert(pocketMoveFromMap(row));
+      return;
+    }
+    final remoteAt = _updatedAt(row);
+    if (remoteAt != null && !remoteAt.isAfter(local.updatedAt.toUtc())) return;
+    await (_db.update(_db.pocketMoves)..where((m) => m.id.equals(id)))
+        .write(pocketMoveFromMap(row));
+  }
+
+  Future<void> _applyFamilySetting(Map<String, Object?> row) async {
+    final key = row['key']! as String;
+    final local = await (_db.select(_db.familySettings)
+          ..where((s) => s.key.equals(key)))
+        .getSingleOrNull();
+    if (local == null) {
+      await _db.into(_db.familySettings).insert(familySettingFromMap(row));
+      return;
+    }
+    final remoteAt = _updatedAt(row);
+    if (remoteAt != null && !remoteAt.isAfter(local.updatedAt.toUtc())) return;
+    await (_db.update(_db.familySettings)..where((s) => s.key.equals(key)))
+        .write(familySettingFromMap(row));
   }
 
   Future<void> _applyConfigParser(Map<String, Object?> row) async {

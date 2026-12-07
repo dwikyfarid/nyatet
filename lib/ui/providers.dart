@@ -13,6 +13,9 @@ import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
 import '../domain/budget_repository.dart';
 import '../domain/period_report.dart';
+import '../domain/pocket/family_settings_repository.dart';
+import '../domain/pocket/pocket_ledger.dart';
+import '../domain/pocket/pocket_repository.dart';
 import '../domain/report_service.dart';
 import '../domain/search_service.dart';
 import '../domain/transaction_filters.dart';
@@ -159,7 +162,27 @@ final budgetRepositoryProvider = Provider<BudgetRepository>(
   (ref) => BudgetRepository(
     ref.watch(databaseProvider),
     ref.watch(reportServiceProvider),
+    ref.watch(pocketRepositoryProvider),
   ),
+);
+
+/// Setelan keluarga (perkiraan pemasukan, saldo pembuka, cutover kantong).
+final familySettingsProvider = Provider<FamilySettingsRepository>(
+  (ref) => FamilySettingsRepository(ref.watch(databaseProvider)),
+);
+
+final pocketRepositoryProvider = Provider<PocketRepository>(
+  (ref) => PocketRepository(
+    ref.watch(databaseProvider),
+    ref.watch(familySettingsProvider),
+  ),
+);
+
+/// Saldo kas + kantong; disegarkan bersama [cashSummaryProvider].
+final pocketBalancesProvider = FutureProvider<PocketBalances>(
+  (ref) => ref.watch(pocketRepositoryProvider).balances(
+        ref.watch(accessPolicyProvider),
+      ),
 );
 
 /// Kategori + budget + terpakai bulan berjalan (F7/L8).
@@ -187,6 +210,7 @@ final selectedMonthProvider = StateProvider<String>(
 List<ProviderOrFamily> get moneyProviders => [
       visibleTransactionsProvider,
       cashSummaryProvider,
+      pocketBalancesProvider,
       unallocatedProvider,
       allocationRowsProvider,
       categorySpendProvider,

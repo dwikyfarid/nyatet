@@ -11,6 +11,6 @@ const bool kUpdateCheckerEnabled = false;
 const String kDistribution = 'play';
 
 Future<void> main() => bootstrap(
-  enableUpdateChecker: kUpdateCheckerEnabled,
-  distribution: kDistribution,
-);
+      enableUpdateChecker: kUpdateCheckerEnabled,
+      distribution: kDistribution,
+    );

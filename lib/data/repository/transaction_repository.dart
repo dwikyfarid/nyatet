@@ -90,8 +90,7 @@ class TransactionRepository {
       final before = jsonEncode(transactionToMap(existing));
       final now = DateTime.now().toUtc();
 
-      await (_db.update(_db.transactions)..where((t) => t.id.equals(id)))
-          .write(
+      await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
           date: Value(date),
           type: Value(type),
@@ -136,8 +135,7 @@ class TransactionRepository {
       final before = jsonEncode(transactionToMap(existing));
       final now = DateTime.now().toUtc();
 
-      await (_db.update(_db.transactions)..where((t) => t.id.equals(id)))
-          .write(
+      await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
           isDeleted: const Value(true),
           updatedAt: Value(now),
@@ -163,9 +161,8 @@ class TransactionRepository {
     });
   }
 
-  Future<List<Transaction>> listActive() =>
-      (_db.select(_db.transactions)
-            ..where((t) => t.isDeleted.equals(false))
-            ..orderBy([(t) => OrderingTerm.desc(t.date)]))
-          .get();
+  Future<List<Transaction>> listActive() => (_db.select(_db.transactions)
+        ..where((t) => t.isDeleted.equals(false))
+        ..orderBy([(t) => OrderingTerm.desc(t.date)]))
+      .get();
 }

@@ -55,6 +55,7 @@ class Transactions extends Table {
   TextColumn get goalId => text().nullable()();
   TextColumn get receiptUrl => text().nullable()();
   TextColumn get rawText => text().nullable()();
+
   /// F14/D-49: nomor referensi dari notifikasi/struk (maks 64), nullable.
   /// Baris lama tetap NULL — bukan '' atau '-' (tidak ada nilai karangan).
   TextColumn get refNo => text().nullable()();
@@ -123,6 +124,7 @@ class Budgets extends Table {
   TextColumn get id => text()();
   TextColumn get month => text()(); // YYYY-MM
   TextColumn get categoryId => text()();
+
   /// 'alokasi' | 'budget'
   TextColumn get type => text().withDefault(const Constant('budget'))();
   RealColumn get limitAmount => real().withDefault(const Constant(0))();
@@ -139,9 +141,11 @@ class Goals extends Table {
   TextColumn get id => text()();
   TextColumn get name => text()();
   RealColumn get targetAmount => real()();
+
   /// `due_date` di Sheet. Tujuan tidak terikat kategori (D-22/P5).
   DateTimeColumn get dueDate => dateTime().nullable()();
   RealColumn get monthlyAllocation => real()();
+
   /// `active` | `done` — status manual dari Sheet.
   TextColumn get status => text().withDefault(const Constant('active'))();
   // Tidak ada createdAt: Sheet tidak punya kolomnya (D-36). Urutan daftar
@@ -158,8 +162,10 @@ class ConfigParsers extends Table {
   TextColumn get id => text()();
   TextColumn get packageName => text()();
   TextColumn get bankGroup => text().withDefault(const Constant(''))();
+
   /// Label aplikasi untuk antrean draf (mis. "myBCA").
   TextColumn get appName => text().withDefault(const Constant(''))();
+
   /// Boleh kosong di Sheet untuk parser yang belum punya contoh; baris
   /// seperti itu diabaikan saat dipakai (D-22/F12).
   TextColumn get pattern => text().nullable()();
@@ -189,6 +195,7 @@ abstract final class DraftStatus {
   static const String pending = 'pending';
   static const String saved = 'saved';
   static const String ignored = 'ignored';
+
   /// Duplikat yang dibuang otomatis (D-12), tetap terlihat di antrean.
   static const String duplicate = 'duplicate';
 }
@@ -201,6 +208,7 @@ class TransactionDrafts extends Table {
   TextColumn get bankGroup => text()();
   TextColumn get packageName => text()();
   RealColumn get amount => real()();
+
   /// in | out | transfer
   TextColumn get type => text()();
   TextColumn get merchant => text().nullable()();
@@ -209,8 +217,10 @@ class TransactionDrafts extends Table {
   TextColumn get rawText => text().nullable()();
   TextColumn get status => text().withDefault(const Constant('pending'))();
   TextColumn get categoryId => text().nullable()();
+
   /// Terisi bila draf ditandai duplikat dari draf lain (D-12).
   TextColumn get duplicateOfId => text().nullable()();
+
   /// Terisi setelah draf disimpan menjadi transaksi.
   TextColumn get savedTxnId => text().nullable()();
   DateTimeColumn get receivedAt => dateTime()();
@@ -436,7 +446,8 @@ class AppDatabase extends _$AppDatabase {
     ).get();
     var max = 0;
     for (final r in rows) {
-      final suffix = int.tryParse((r.read<String?>('txn_no') ?? '').split('-').last);
+      final suffix =
+          int.tryParse((r.read<String?>('txn_no') ?? '').split('-').last);
       if (suffix != null && suffix > max) max = suffix;
     }
     return formatTxnNumber(date, max + 1);

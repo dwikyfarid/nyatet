@@ -151,9 +151,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: const Text('Tampilkan Alokasi untuk anak'),
             value: ref.watch(showAllocationToChildProvider),
             onChanged: ref.watch(sessionProvider).isAdmin
-                ? (v) => ref
-                    .read(showAllocationToChildProvider.notifier)
-                    .set(v)
+                ? (v) => ref.read(showAllocationToChildProvider.notifier).set(v)
                 : null,
           ),
           const Divider(),
@@ -215,7 +213,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-
 /// Satu baris tautan legal (D-45). URL kosong → baris nonaktif dengan alasan;
 /// URL terisi → membuka browser lewat intent ACTION_VIEW.
 class _LegalRow extends ConsumerWidget {
@@ -236,7 +233,8 @@ class _LegalRow extends ConsumerWidget {
     return ListTile(
       leading: Icon(icon),
       title: Text(title),
-      subtitle: Text(state.enabled ? url : (state.reason ?? 'Halaman belum terbit')),
+      subtitle:
+          Text(state.enabled ? url : (state.reason ?? 'Halaman belum terbit')),
       trailing: state.enabled ? const Icon(Icons.open_in_new) : null,
       enabled: state.enabled,
       onTap: !state.enabled
