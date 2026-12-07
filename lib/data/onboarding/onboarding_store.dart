@@ -1,6 +1,9 @@
+import 'package:drift/drift.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/onboarding/onboarding_step.dart';
+import '../../domain/pocket/family_settings_repository.dart';
+import '../database/app_database.dart';
 
 /// Sumber fakta langkah yang ditentukan dunia luar (sesi, keluarga, izin).
 ///
@@ -22,9 +25,57 @@ abstract interface class OnboardingProbe {
   Future<bool> hasNotificationAccess();
 }
 
-/// Probe sementara: membaca flag lokal yang disetel layar tiruan.
+/// Whether setup kantong keluarga di [db] selesai menurut sesi berjalan.
+///
+/// Anggota (bukan admin) selalu `true`: setup adalah tugas admin. Admin:
+/// cutover dan perkiraan pemasukan terisi, ada ≥1 tujuan aktif, dan ada
+/// ≥1 alokasi > 0 untuk kategori `out` aktif (bulan mana pun; alokasi
+/// terbawa ke depan).
+Future<bool> householdSetupDone(
+  AppDatabase db, {
+  required bool isAdmin,
+}) async {
+  if (!isAdmin) return true;
+  final settings = FamilySettingsRepository(db);
+  if (await settings.cutover() == null) return false;
+  if (await settings.incomeEstimate() == null) return false;
+  final goal = await (db.select(db.goals)
+        ..where((g) => g.isDeleted.equals(false) & g.status.equals('active'))
+        ..limit(1))
+      .getSingleOrNull();
+  if (goal == null) return false;
+  // Hanya alokasi kategori `out` yang aktif: alokasi kategori masuk atau
+  // kategori nonaktif tidak membentuk kantong.
+  final outIds = await (db.selectOnly(db.categories)
+        ..addColumns([db.categories.id])
+        ..where(
+          db.categories.type.equals(TransactionType.outFlow) &
+              db.categories.isActive.equals(true),
+        ))
+      .map((r) => r.read(db.categories.id)!)
+      .get();
+  if (outIds.isEmpty) return false;
+  final allocation = await (db.select(db.budgets)
+        ..where(
+          (b) =>
+              b.type.equals(BudgetType.allocation) &
+              b.allocatedAmount.isBiggerThan(const Constant(0.0)) &
+              b.categoryId.isIn(outIds),
+        )
+        ..limit(1))
+      .getSingleOrNull();
+  return allocation != null;
+}
+
+/// Probe sementara: masuk/keluarga membaca flag lokal yang disetel layar
+/// tiruan; setup kantong dibaca dari [household] (DB) bila diberikan.
 class LocalOnboardingProbe implements OnboardingProbe {
-  const LocalOnboardingProbe();
+  /// [household] = pemeriksa setup kantong dari data. Tanpa itu (tes gerbang
+  /// tanpa DB) dipakai flag lokal [householdKey].
+  const LocalOnboardingProbe({this.household});
+
+  /// Pemeriksa setup kantong; lihat [householdSetupDone].
+  final Future<bool> Function()? household;
 
   static const signedInKey = 'onb.signedIn';
   static const familyKey = 'onb.family';
@@ -39,8 +90,12 @@ class LocalOnboardingProbe implements OnboardingProbe {
       (await SharedPreferences.getInstance()).getBool(familyKey) ?? false;
 
   @override
-  Future<bool> hasHouseholdSetup() async =>
-      (await SharedPreferences.getInstance()).getBool(householdKey) ?? false;
+  Future<bool> hasHouseholdSetup() async {
+    final check = household;
+    if (check != null) return check();
+    return (await SharedPreferences.getInstance()).getBool(householdKey) ??
+        false;
+  }
 
   @override
   Future<bool> hasNotificationAccess() async => false;

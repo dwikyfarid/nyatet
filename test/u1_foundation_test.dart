@@ -57,7 +57,8 @@ void main() {
     expect(find.text('Sisa kas · Nov 2026'), findsOneWidget);
     expect(find.text('Rp 3.450.000'), findsOneWidget);
     expect(find.text('Masuk'), findsOneWidget);
-    expect(find.text('203 transaksi · 1 Nov 2026 – 30 Nov 2026'), findsOneWidget);
+    expect(
+        find.text('203 transaksi · 1 Nov 2026 – 30 Nov 2026'), findsOneWidget);
     expect(find.text('Warung Bu Sri'), findsOneWidget);
 
     await tester.tap(find.text('Buka di Transaksi'));

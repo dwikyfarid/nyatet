@@ -55,7 +55,8 @@ class DraftRepository {
       rawText: draft.rawText,
     );
 
-    await (_db.update(_db.transactionDrafts)..where((t) => t.id.equals(draftId)))
+    await (_db.update(_db.transactionDrafts)
+          ..where((t) => t.id.equals(draftId)))
         .write(
       TransactionDraftsCompanion(
         status: const Value(DraftStatus.saved),
@@ -69,7 +70,8 @@ class DraftRepository {
   /// Abaikan: draf tidak menjadi transaksi, tetapi barisnya tetap ada agar
   /// keputusan user tidak hilang (mirip semangat D-04 di sisi draf).
   Future<void> ignore(String draftId) async {
-    await (_db.update(_db.transactionDrafts)..where((t) => t.id.equals(draftId)))
+    await (_db.update(_db.transactionDrafts)
+          ..where((t) => t.id.equals(draftId)))
         .write(const TransactionDraftsCompanion(
       status: Value(DraftStatus.ignored),
     ));
@@ -78,20 +80,24 @@ class DraftRepository {
   /// Tandai draf sebagai transfer antar-rekening sendiri: bukan masuk/keluar,
   /// jadi tidak dihitung di keranjang `masuk`/`terpakai` (D-17).
   Future<void> markAsTransfer(String draftId) async {
-    await (_db.update(_db.transactionDrafts)..where((t) => t.id.equals(draftId)))
+    await (_db.update(_db.transactionDrafts)
+          ..where((t) => t.id.equals(draftId)))
         .write(const TransactionDraftsCompanion(
       type: Value(TransactionType.transfer),
     ));
   }
 
   Future<void> setCategory(String draftId, String categoryId) async {
-    await (_db.update(_db.transactionDrafts)..where((t) => t.id.equals(draftId)))
+    await (_db.update(_db.transactionDrafts)
+          ..where((t) => t.id.equals(draftId)))
         .write(TransactionDraftsCompanion(categoryId: Value(categoryId)));
   }
 
   /// Draf duplikat (D-12) tidak hilang: ditandai `duplicate` + tetap di antrean.
-  Future<void> markDuplicate(String draftId, {required String originalId}) async {
-    await (_db.update(_db.transactionDrafts)..where((t) => t.id.equals(draftId)))
+  Future<void> markDuplicate(String draftId,
+      {required String originalId}) async {
+    await (_db.update(_db.transactionDrafts)
+          ..where((t) => t.id.equals(draftId)))
         .write(TransactionDraftsCompanion(
       status: const Value(DraftStatus.duplicate),
       duplicateOfId: Value(originalId),
@@ -100,7 +106,8 @@ class DraftRepository {
 
   /// Pulihkan draf yang salah ditandai duplikat.
   Future<void> restoreDuplicate(String draftId) async {
-    await (_db.update(_db.transactionDrafts)..where((t) => t.id.equals(draftId)))
+    await (_db.update(_db.transactionDrafts)
+          ..where((t) => t.id.equals(draftId)))
         .write(const TransactionDraftsCompanion(
       status: Value(DraftStatus.pending),
       duplicateOfId: Value(null),

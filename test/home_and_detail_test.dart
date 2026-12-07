@@ -66,7 +66,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [databaseProvider.overrideWithValue(db)],
-        child: const MaterialApp(home: Scaffold(body: SafeArea(child: HomeShell()))),
+        child: const MaterialApp(
+            home: Scaffold(body: SafeArea(child: HomeShell()))),
       ),
     );
     await tester.pumpAndSettle();

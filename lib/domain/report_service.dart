@@ -16,8 +16,10 @@ extension BasketLabel on Basket {
 
   /// Tipe transaksi yang masuk keranjang ini.
   List<String> get types => switch (this) {
-        Basket.masuk =>
-          [TransactionType.inFlow, TransactionType.goalWithdrawal],
+        Basket.masuk => [
+            TransactionType.inFlow,
+            TransactionType.goalWithdrawal
+          ],
         Basket.terpakai => [TransactionType.outFlow],
         Basket.disisihkan => [TransactionType.goalDeposit],
         Basket.transfer => [TransactionType.transfer],
@@ -222,9 +224,7 @@ class ReportService {
         .map(
           (e) => GroupTotal(
             id: e.key,
-            label: e.key.isEmpty
-                ? 'Tanpa kategori'
-                : (names[e.key] ?? e.key),
+            label: e.key.isEmpty ? 'Tanpa kategori' : (names[e.key] ?? e.key),
             total: e.value.total,
             count: e.value.count,
           ),
@@ -263,8 +263,7 @@ class ReportService {
     final rows = await (_db.select(_db.budgets)
           ..where(
             (b) =>
-                b.month.equals(monthKey) &
-                b.type.equals(BudgetType.allocation),
+                b.month.equals(monthKey) & b.type.equals(BudgetType.allocation),
           ))
         .get();
     return rows.fold<double>(0, (sum, b) => sum + b.allocatedAmount);

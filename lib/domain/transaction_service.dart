@@ -3,6 +3,9 @@ import 'package:drift/drift.dart';
 import '../data/database/app_database.dart';
 import '../data/repository/transaction_repository.dart';
 import 'access_policy.dart';
+import 'delete_reason.dart';
+import 'pocket/pocket_id.dart';
+import 'pocket/pocket_repository.dart';
 
 /// Dilempar saat UI mencoba aksi yang tidak diizinkan role. Pesannya sudah
 /// siap ditampilkan ke user.
@@ -17,10 +20,16 @@ class AccessDenied implements Exception {
 /// Lapisan use-case F6: membaca & mengubah transaksi dengan hak akses D-03
 /// ditegakkan di satu tempat (bukan tersebar di widget).
 class TransactionService {
-  TransactionService(this._db, this._repo);
+  TransactionService(this._db, this._repo, this._pockets);
 
   final AppDatabase _db;
   final TransactionRepository _repo;
+  final PocketRepository _pockets;
+
+  static const String _goalSpendAdminOnly =
+      'Hanya admin yang boleh mengeluarkan uang dari kantong tujuan';
+
+  static const String _goalOutOnly = 'Kantong tujuan hanya untuk pengeluaran';
 
   /// Daftar transaksi yang boleh dilihat [policy], dengan pencarian teks
   /// (UX-03: cari + scroll, 200 transaksi tetap <1 detik karena difilter di
@@ -65,11 +74,23 @@ class TransactionService {
     String? note,
     String? merchant,
     String? refNo,
+    String? goalId,
   }) async {
     final decision = policy.canCreate();
     if (!decision.allowed) throw AccessDenied(decision.reason!);
     if (amount <= 0) {
       throw AccessDenied('Nominal harus lebih dari nol');
+    }
+    if (goalId != null && type != TransactionType.outFlow) {
+      throw ArgumentError(_goalOutOnly);
+    }
+    if (type == TransactionType.outFlow && goalId != null) {
+      if (!policy.isAdmin) throw AccessDenied(_goalSpendAdminOnly);
+      final balances = await _pockets.balances(policy);
+      final saldo = balances.byPocket[GoalPocket(goalId)] ?? 0;
+      if (amount > saldo) {
+        throw AccessDenied('Melebihi saldo kantong tujuan');
+      }
     }
     // Admin boleh mencatat atas nama anggota; anggota selalu atas namanya.
     final owner = policy.isAdmin ? (memberEmail ?? policy.email) : policy.email;
@@ -82,6 +103,7 @@ class TransactionService {
       categoryId: categoryId,
       note: note,
       merchant: merchant,
+      goalId: goalId,
     );
   }
 
@@ -147,6 +169,20 @@ class TransactionService {
     if (amount <= 0) {
       throw AccessDenied('Nominal harus lebih dari nol');
     }
+    // goalId ikut terbawa saat edit: belanja tujuan tak boleh diubah jadi
+    // jenis lain (baris setor/tarik lama boleh diedit tanpa ganti jenis).
+    if (txn.goalId != null &&
+        type != txn.type &&
+        type != TransactionType.outFlow) {
+      throw ArgumentError(_goalOutOnly);
+    }
+    // Mengedit belanja kantong tujuan: admin saja; tidak dibatasi saldo.
+    if ((type == TransactionType.outFlow ||
+            txn.type == TransactionType.outFlow) &&
+        txn.goalId != null &&
+        !policy.isAdmin) {
+      throw AccessDenied(_goalSpendAdminOnly);
+    }
     await _repo.update(
       id: txn.id,
       actorEmail: policy.email,
@@ -164,13 +200,32 @@ class TransactionService {
     );
   }
 
-  /// Soft delete hanya untuk admin (D-03, D-04).
-  Future<void> delete(
-      {required AccessPolicy policy, required Transaction txn}) async {
+  /// Soft delete hanya untuk admin (D-03, D-04). [reason] wajib; `other`
+  /// butuh [note] tidak kosong (kalau tidak: [ArgumentError]).
+  Future<void> delete({
+    required AccessPolicy policy,
+    required Transaction txn,
+    required DeleteReason reason,
+    String? note,
+  }) async {
     final decision = policy.canDelete(txn);
     if (!decision.allowed) throw AccessDenied(decision.reason!);
-    await _repo.softDelete(txn.id, policy.email);
+    final trimmed = note?.trim();
+    final cleanNote = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    if (reason == DeleteReason.other && cleanNote == null) {
+      throw ArgumentError('Catatan wajib diisi untuk alasan "Lainnya"');
+    }
+    await _repo.softDelete(
+      txn.id,
+      policy.email,
+      reasonCode: reason.code,
+      note: cleanNote,
+    );
   }
+
+  /// Rekap alasan hapus per sumber transaksi (hanya admin yang melihatnya).
+  Future<Map<(DeleteReason, String), int>> deleteReasonCounts() =>
+      _repo.deleteReasonCounts();
 }
 
 /// Kata kunci cari: dipisah koma, spasi di tepi dibuang, kosong diabaikan.

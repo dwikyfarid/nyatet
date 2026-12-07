@@ -51,8 +51,8 @@ List<AllocationLine> sortAllocationLines(Iterable<AllocationLine> lines) {
     });
 }
 
-/// L4 — Alokasi dana per kategori (F10, U6). Alokasi = rencana, budget =
-/// batas, dan alokasi ≤ budget. "Belum dialokasikan" mengikuti D-15/D-19.
+/// L4 — Alokasi dana per kategori (F10, U6). Alokasi = rencana bulan ini yang
+/// mengisi kantong kategori. "Belum dialokasikan" mengikuti D-15/D-19.
 class AllocationScreen extends ConsumerWidget {
   const AllocationScreen({super.key});
 
@@ -82,7 +82,7 @@ class AllocationScreen extends ConsumerWidget {
           ),
           if (session.isAdmin)
             IconButton(
-              tooltip: 'Kategori & budget',
+              tooltip: 'Kategori',
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const BudgetScreen(),
@@ -123,6 +123,7 @@ class AllocationScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
+                if (session.isAdmin) const _IncomeAverageCard(),
                 if (!session.isAdmin)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -188,6 +189,59 @@ class AllocationScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Saran "Rata-rata pemasukan Rp X · Pakai": median 3 bulan penuh terakhir,
+/// disimpan sebagai perkiraan pemasukan. Tersembunyi bila belum ada bulan
+/// penuh atau perkiraan sudah sama.
+class _IncomeAverageCard extends ConsumerWidget {
+  const _IncomeAverageCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final average = ref.watch(incomeAverageProvider).value;
+    final estimate = ref.watch(incomeEstimateProvider).value;
+    if (average == null || average <= 0 || estimate == average) {
+      return const SizedBox.shrink();
+    }
+    final t = NyatetTokens.of(context);
+    return Card(
+      key: const Key('alokasi-saran-pemasukan'),
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Rata-rata pemasukan ${formatRupiah(average)}',
+                style: TextStyle(color: t.label),
+              ),
+            ),
+            TextButton(
+              key: const Key('alokasi-saran-pakai'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                await ref
+                    .read(familySettingsProvider)
+                    .save(incomeEstimate: average);
+                ref.invalidate(incomeEstimateProvider);
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      'Perkiraan pemasukan ${formatRupiah(average)} disimpan',
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Pakai'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -352,7 +406,6 @@ Future<void> _copyFromPrevious(
     );
     ref.refreshMoneyProviders();
     final buf = StringBuffer('${r.copied} alokasi disalin dari $prevLabel');
-    if (r.skipped > 0) buf.write(' · ${r.skipped} dilewati (di atas budget)');
     messenger.showSnackBar(SnackBar(content: Text(buf.toString())));
   } on AllocationRuleViolation catch (e) {
     messenger.showSnackBar(

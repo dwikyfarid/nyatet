@@ -9,6 +9,6 @@ const bool kUpdateCheckerEnabled = true;
 const String kDistribution = 'sideload';
 
 Future<void> main() => bootstrap(
-  enableUpdateChecker: kUpdateCheckerEnabled,
-  distribution: kDistribution,
-);
+      enableUpdateChecker: kUpdateCheckerEnabled,
+      distribution: kDistribution,
+    );

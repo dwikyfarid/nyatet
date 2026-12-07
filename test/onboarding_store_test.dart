@@ -5,6 +5,8 @@ import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/onboarding/onboarding_store.dart';
 import 'package:nyatet/data/seed/dev_seeder.dart';
 import 'package:nyatet/domain/onboarding/onboarding_step.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeProbe implements OnboardingProbe {
@@ -91,5 +93,56 @@ void main() {
     expect(nextStep(s), OnboardingStep.signIn);
     expect((await db.select(db.transactions).get()).length, before);
     expect(before, greaterThan(0));
+  });
+
+  group('householdSetupDone hanya menghitung alokasi kategori out aktif', () {
+    late AppDatabase db;
+
+    setUp(() async {
+      db = AppDatabase.memory();
+      await FamilySettingsRepository(db)
+          .save(incomeEstimate: 8000000, cutover: DateTime.utc(2026, 12, 1));
+      await db.into(db.goals).insert(GoalsCompanion.insert(
+            id: 'g1',
+            name: 'Umroh',
+            targetAmount: 1000000,
+            monthlyAllocation: 0,
+            updatedAt: DateTime.utc(2026, 12, 1),
+          ));
+      for (final (id, type, active) in [
+        ('gaji', 'in', true),
+        ('lama', 'out', false),
+        ('makan', 'out', true),
+      ]) {
+        await db.into(db.categories).insert(CategoriesCompanion.insert(
+              id: id,
+              name: id,
+              type: type,
+              isActive: Value(active),
+            ));
+      }
+    });
+
+    tearDown(() => db.close());
+
+    Future<void> allocate(String cat) =>
+        db.into(db.budgets).insert(BudgetsCompanion.insert(
+              id: 'b-$cat',
+              month: '2026-12',
+              categoryId: cat,
+              type: const Value(BudgetType.allocation),
+              allocatedAmount: const Value(500000),
+            ));
+
+    test('alokasi kategori in atau nonaktif tidak dihitung', () async {
+      await allocate('gaji');
+      await allocate('lama');
+      expect(await householdSetupDone(db, isAdmin: true), isFalse);
+    });
+
+    test('alokasi kategori out aktif dihitung', () async {
+      await allocate('makan');
+      expect(await householdSetupDone(db, isAdmin: true), isTrue);
+    });
   });
 }

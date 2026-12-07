@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/allocation_repository.dart';
 import '../../domain/report_service.dart';
+import '../../domain/pocket/pocket_id.dart';
 import '../format.dart';
 import '../../home_shell.dart';
 import '../onboarding/auto_capture_banner.dart';
@@ -13,11 +14,16 @@ import 'dashboard_screen.dart';
 import 'global_search_screen.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
+import '../v2/tokens.dart';
+import '../widgets/pocket_tile.dart';
 import 'draft_queue_screen.dart';
+import 'pocket_detail_screen.dart';
+import 'split_screen.dart';
 import 'settings_screen.dart';
 
-/// L2 — Beranda cockpit (F8): 4 keranjang D-17, alokasi teratas, tujuan,
-/// draf menunggu. Setiap angka bisa diketuk (D-16).
+/// L2 — Beranda cockpit: setelah setup kantong, Total kas → Belum dibagi →
+/// daftar kantong → transaksi kantong; sebelum setup, cockpit lama (4
+/// keranjang D-17, alokasi, tujuan). Draf menunggu selalu tampil.
 class CockpitScreen extends ConsumerWidget {
   const CockpitScreen({super.key});
 
@@ -25,11 +31,34 @@ class CockpitScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final monthKey = ref.watch(selectedMonthProvider);
     final month = DateTime.parse('$monthKey-01');
+    final cutover = ref.watch(cutoverProvider);
     final summary = ref.watch(cashSummaryProvider);
     final goals = ref.watch(goalsProvider);
     final allocations = ref.watch(allocationRowsProvider);
     final pending = ref.watch(pendingDraftsProvider);
     final showAlloc = ref.watch(allocationVisibleProvider);
+
+    final legacy = <Widget>[
+      summary.when(
+        loading: () => const _SkeletonCard(),
+        error: (e, _) => _ErrorBanner(message: '$e'),
+        data: (s) => _BalanceTap(summary: s, month: month),
+      ),
+      const SizedBox(height: 12),
+      if (showAlloc) ...[
+        allocations.when(
+          loading: () => const SizedBox.shrink(),
+          error: (e, _) => _ErrorBanner(message: '$e'),
+          data: (rows) => _AllocationTopCard(rows: rows),
+        ),
+        const SizedBox(height: 12),
+      ],
+      goals.when(
+        loading: () => const SizedBox.shrink(),
+        error: (e, _) => _ErrorBanner(message: '$e'),
+        data: (list) => _GoalsCard(goals: list),
+      ),
+    ];
 
     return Scaffold(
       appBar: AppBar(
@@ -86,6 +115,9 @@ class CockpitScreen extends ConsumerWidget {
           ref.invalidate(cashSummaryProvider);
           ref.invalidate(goalsProvider);
           ref.invalidate(allocationRowsProvider);
+          ref.invalidate(pocketBalancesProvider);
+          ref.invalidate(pocketEntriesProvider);
+          ref.invalidate(cutoverProvider);
         },
         child: ListView(
           // 72 = tinggi FAB (56) + margin (16): cukup agar kartu terakhir tidak
@@ -95,25 +127,19 @@ class CockpitScreen extends ConsumerWidget {
           children: [
             // Izin notifikasi ditolak/dicabut: satu baris, ketuk → Pengaturan.
             const AutoCaptureBanner(),
-            summary.when(
-              loading: () => const _SkeletonCard(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (s) => _BalanceTap(summary: s, month: month),
-            ),
-            const SizedBox(height: 12),
-            if (showAlloc) ...[
-              allocations.when(
-                loading: () => const SizedBox.shrink(),
-                error: (e, _) => _ErrorBanner(message: '$e'),
-                data: (rows) => _AllocationTopCard(rows: rows),
-              ),
-              const SizedBox(height: 12),
-            ],
-            goals.when(
-              loading: () => const SizedBox.shrink(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (list) => _GoalsCard(goals: list),
-            ),
+            ...switch (cutover) {
+              // Sebelum setup kantong: cockpit lama tanpa perubahan.
+              AsyncData(value: null) => legacy,
+              // Setelah setup: anak tanpa sakelar tetap melihat ringkasan
+              // lama miliknya (D-03), bukan layar kosong.
+              AsyncData() when showAlloc => [const _PocketHome()],
+              AsyncData() => legacy,
+              // hasError juga benar saat Riverpod mengulang (loading + error).
+              _ when cutover.hasError => [
+                  _ErrorBanner(message: '${cutover.error}'),
+                ],
+              _ => [const _SkeletonCard()],
+            },
             const SizedBox(height: 12),
             pending.when(
               loading: () => const SizedBox.shrink(),
@@ -609,4 +635,260 @@ void openTransactionsWithFilter(
   ref.read(txCategoryFilterProvider.notifier).state = categoryId;
   ref.read(txMemberFilterProvider.notifier).state = null;
   ref.read(homeTabProvider.notifier).state = 1;
+}
+
+/// Beranda setelah setup kantong: Total kas, baris Belum dibagi, daftar
+/// kantong. Hanya dirender bila role boleh melihatnya (admin, atau anak
+/// dengan sakelar aktif).
+class _PocketHome extends ConsumerWidget {
+  const _PocketHome();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final balances = ref.watch(pocketBalancesProvider);
+    final entries = ref.watch(pocketEntriesProvider);
+    final isAdmin = ref.watch(sessionProvider).isAdmin;
+    return balances.when(
+      loading: () => const _SkeletonCard(),
+      error: (e, _) => _ErrorBanner(message: '$e'),
+      data: (b) {
+        final list = entries.maybeWhen(
+          data: (l) => l,
+          orElse: () => const <PocketEntry>[],
+        );
+        final theme = Theme.of(context);
+        final t = NyatetTokens.of(context);
+        // Belum dibagi merah dua arah: positif (belum dibagi) dan minus
+        // (kantong mengambil lebih dari kas; perlu dipindah balik).
+        final unallocatedMinus = b.unallocated < -0.005;
+        final unallocatedRed = b.unallocated > 0 || unallocatedMinus;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Card(
+              child: InkWell(
+                key: const Key('total-kas-tap'),
+                borderRadius: BorderRadius.circular(t.radius),
+                onTap: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  final TotalKasActivity act;
+                  // Provider autoDispose: tahan dengan listener selama
+                  // menunggu, supaya tidak dibuang saat masih loading.
+                  final sub = ref.listenManual(
+                    totalKasActivityProvider.future,
+                    (_, __) {},
+                  );
+                  try {
+                    act = await sub.read();
+                  } catch (e) {
+                    messenger.showSnackBar(SnackBar(
+                      content: Text('Rincian Total kas gagal dimuat: $e'),
+                    ));
+                    return;
+                  } finally {
+                    sub.close();
+                  }
+                  if (!context.mounted) return;
+                  // Total kas dihitung sejak awal pemakaian kantong, bukan
+                  // per bulan terpilih.
+                  await showNumberSourceSheet(
+                    context,
+                    NumberSourceData(
+                      title: 'Total kas',
+                      periodLabel: 'saat ini',
+                      value: b.totalKas,
+                      formulaLines: [
+                        ('Belum dibagi', b.unallocated),
+                        for (final e in list) (e.name, e.balance),
+                      ],
+                      count: act.count,
+                      rangeLabel: 'sejak awal pemakaian kantong',
+                      topRows: [
+                        for (final t in act.top.take(5))
+                          (
+                            t.merchant ?? t.note ?? labelTipe(t.type),
+                            t.type == TransactionType.inFlow
+                                ? t.amount
+                                : -t.amount,
+                          ),
+                      ],
+                      onOpenTransactions: () => openTransactionsWithFilter(ref),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Total kas', style: theme.textTheme.bodySmall),
+                      Text(
+                        formatRupiah(b.totalKas),
+                        key: const Key('total-kas'),
+                        style: TextStyle(
+                          fontSize: t.heroSize,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              color: unallocatedRed ? t.redBg : null,
+              child: InkWell(
+                key: const Key('belum-dibagi'),
+                borderRadius: BorderRadius.circular(t.radius),
+                onTap: !isAdmin
+                    ? null
+                    : unallocatedMinus
+                        ? () => _moveFromPocket(context, ref, list)
+                        : () => openSplit(context, ref),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(
+                        unallocatedRed
+                            ? Icons.error_outline
+                            : Icons.inventory_2_outlined,
+                        color: unallocatedRed ? t.redText : t.label,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Belum dibagi',
+                              style: TextStyle(
+                                color: unallocatedRed ? t.redText : null,
+                              ),
+                            ),
+                            if (unallocatedMinus)
+                              Text(
+                                isAdmin
+                                    ? 'Minus — pindahkan dari kantong'
+                                    : 'Minus',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: t.redText,
+                                ),
+                              )
+                            else if (unallocatedRed && isAdmin)
+                              Text(
+                                'Ketuk untuk bagi ke kantong',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: t.redText,
+                                ),
+                              )
+                            else if (unallocatedRed)
+                              Text(
+                                'Belum dibagi ke kantong',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: t.redText,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        formatRupiah(b.unallocated),
+                        key: const Key('belum-dibagi-amount'),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: unallocatedRed ? t.redText : null,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text('Kantong', style: theme.textTheme.titleMedium),
+                  ),
+                  if (list.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Text('Belum ada kantong'),
+                    )
+                  else
+                    for (final e in list)
+                      PocketTile(
+                        id: e.id,
+                        name: e.name,
+                        balance: e.balance,
+                        monthAllocation: e.monthAllocation,
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                PocketDetailScreen(id: e.id, name: e.name),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Belum dibagi minus: admin memilih kantong bersaldo sebagai sumber, lalu
+/// layar Bagi terbuka dalam mode pindah dari kantong itu.
+Future<void> _moveFromPocket(
+  BuildContext context,
+  WidgetRef ref,
+  List<PocketEntry> entries,
+) async {
+  final sources = [
+    for (final e in entries)
+      if (e.balance > 0.005) e,
+  ];
+  final picked = await showModalBottomSheet<PocketId>(
+    context: context,
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Text('Pindahkan ke Belum dibagi dari kantong'),
+          ),
+          if (sources.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Text('Tidak ada kantong yang bersaldo'),
+            )
+          else
+            for (final e in sources)
+              ListTile(
+                title: Text(e.name),
+                trailing: Text(formatRupiah(e.balance)),
+                onTap: () => Navigator.of(sheetContext).pop(e.id),
+              ),
+        ],
+      ),
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  await openSplit(context, ref, from: picked);
 }

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
+import '../../domain/delete_reason.dart';
+import '../../domain/edit_history.dart';
 import '../../domain/transaction_service.dart';
 import '../format.dart';
 import '../providers.dart';
@@ -22,8 +24,9 @@ Future<void> showTransactionDetail(
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (ctx) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -114,11 +117,106 @@ Future<void> showTransactionDetail(
                   ],
                 ),
               ),
+            if (policy.canView(txn).allowed) ...[
+              const SizedBox(height: 16),
+              _RiwayatSection(txnId: txn.id),
+            ],
           ],
         ),
       ),
     ),
   );
+}
+
+/// Bagian "Riwayat": memuat audit log transaksi. Tersembunyi bila kosong.
+class _RiwayatSection extends ConsumerWidget {
+  const _RiwayatSection({required this.txnId});
+  final String txnId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries = ref.watch(editHistoryProvider(txnId)).value;
+    if (entries == null || entries.isEmpty) return const SizedBox.shrink();
+    final names = ref.watch(memberNamesProvider).value ?? const {};
+    return HistoryList(entries: entries, memberNames: names);
+  }
+}
+
+/// `7 Des 2026 15:03` (hari tanpa nol di depan).
+String _stamp(DateTime ts) {
+  final l = ts.toLocal();
+  final hh = l.hour.toString().padLeft(2, '0');
+  final mm = l.minute.toString().padLeft(2, '0');
+  return '${l.day} ${kBulanPendek[l.month - 1]} ${l.year} $hh:$mm';
+}
+
+/// Daftar riwayat edit: nilai lama dicoret, nilai baru di sebelahnya.
+class HistoryList extends StatelessWidget {
+  const HistoryList({
+    super.key,
+    required this.entries,
+    this.memberNames = const {},
+  });
+
+  final List<HistoryEntry> entries;
+  final Map<String, String> memberNames;
+
+  static String _aksi(String a) => switch (a) {
+        'create' => 'Dibuat',
+        'update' => 'Diubah',
+        'delete' => 'Dihapus',
+        'pocket_move' => 'Pindah kantong',
+        _ => a,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Riwayat', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        for (final e in entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${_stamp(e.ts)} · ${memberLabel(memberNames, e.memberEmail)}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                Text(_aksi(e.action), style: theme.textTheme.bodyMedium),
+                for (final c in e.changes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: '${c.label}: '),
+                      TextSpan(
+                        text: c.before ?? '(kosong)',
+                        style: const TextStyle(
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                      const TextSpan(text: '  '),
+                      TextSpan(
+                        text: c.after ?? '(kosong)',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ])),
+                  ),
+                if (e.deleteReasonLabel != null)
+                  Text(
+                    'Alasan: ${e.deleteReasonLabel}'
+                    '${e.deleteNote != null ? ' — ${e.deleteNote}' : ''}',
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 Future<void> editTransaction(
@@ -199,31 +297,15 @@ Future<void> deleteTransaction(
   WidgetRef ref,
   Transaction txn,
 ) async {
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Hapus transaksi ini?'),
-      content: const Text(
-        'Transaksi tidak dihapus permanen — hanya ditandai terhapus dan tetap bisa diaudit.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text('Hapus transaksi'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true) return;
+  final choice = await showDeleteReasonSheet(context);
+  if (choice == null) return;
 
   try {
     await ref.read(transactionServiceProvider).delete(
           policy: ref.read(accessPolicyProvider),
           txn: txn,
+          reason: choice.reason,
+          note: choice.note,
         );
     _refreshReports(ref);
     if (context.mounted) {
@@ -237,6 +319,133 @@ Future<void> deleteTransaction(
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(e.reason)));
     }
+  }
+}
+
+/// Hasil sheet alasan hapus.
+class DeleteChoice {
+  const DeleteChoice(this.reason, this.note);
+  final DeleteReason reason;
+  final String? note;
+}
+
+/// Sheet pilih alasan hapus. Null bila dibatalkan. "Simpan" baru aktif setelah
+/// alasan dipilih; untuk `other` catatan wajib terisi.
+Future<DeleteChoice?> showDeleteReasonSheet(BuildContext context) {
+  return showModalBottomSheet<DeleteChoice>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) => const _DeleteReasonSheet(),
+  );
+}
+
+class _DeleteReasonSheet extends StatefulWidget {
+  const _DeleteReasonSheet();
+
+  @override
+  State<_DeleteReasonSheet> createState() => _DeleteReasonSheetState();
+}
+
+class _DeleteReasonSheetState extends State<_DeleteReasonSheet> {
+  final _note = TextEditingController();
+  DeleteReason? _reason;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  bool get _valid =>
+      _reason != null &&
+      (_reason != DeleteReason.other || _note.text.trim().isNotEmpty);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 0,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Kenapa dihapus?', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              'Transaksi tidak dihapus permanen, hanya ditandai terhapus.',
+              style: theme.textTheme.bodySmall,
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final r in DeleteReason.values)
+                    Semantics(
+                      inMutuallyExclusiveGroup: true,
+                      checked: _reason == r,
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        minVerticalPadding: 8,
+                        leading: Icon(_reason == r
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked),
+                        title: Text(r.label),
+                        onTap: () => setState(() => _reason = r),
+                      ),
+                    ),
+                  if (_reason == DeleteReason.other)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: TextField(
+                        controller: _note,
+                        onChanged: (_) => setState(() {}),
+                        maxLines: 2,
+                        decoration: const InputDecoration(
+                          labelText: 'Catatan (wajib)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Batal'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: _valid
+                        ? () {
+                            final n = _note.text.trim();
+                            Navigator.of(context).pop(DeleteChoice(
+                              _reason!,
+                              n.isEmpty ? null : n,
+                            ));
+                          }
+                        : null,
+                    child: const Text('Simpan'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

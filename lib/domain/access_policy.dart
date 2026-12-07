@@ -2,7 +2,9 @@ import '../data/database/app_database.dart';
 
 /// Hasil evaluasi hak akses satu aksi pada satu transaksi.
 class AccessDecision {
-  const AccessDecision.allow() : allowed = true, reason = null;
+  const AccessDecision.allow()
+      : allowed = true,
+        reason = null;
   const AccessDecision.deny(String this.reason) : allowed = false;
 
   final bool allowed;
@@ -42,7 +44,8 @@ class AccessPolicy {
   AccessDecision canView(Transaction t) {
     if (isAdmin) return const AccessDecision.allow();
     if (t.memberEmail == email) return const AccessDecision.allow();
-    return const AccessDecision.deny('Anggota hanya melihat transaksinya sendiri');
+    return const AccessDecision.deny(
+        'Anggota hanya melihat transaksinya sendiri');
   }
 
   AccessDecision canCreate() => const AccessDecision.allow();
@@ -63,7 +66,8 @@ class AccessPolicy {
       return const AccessDecision.deny(goalCorrectionReason);
     }
     if (t.memberEmail != email) {
-      return const AccessDecision.deny('Hanya transaksi sendiri yang bisa diedit');
+      return const AccessDecision.deny(
+          'Hanya transaksi sendiri yang bisa diedit');
     }
     final created = t.createdAt;
     final reference = now ?? DateTime.now();
@@ -87,11 +91,8 @@ class AccessPolicy {
   /// Hanya admin yang mengelola kategori & budget (D-03).
   AccessDecision canManageCategories() => isAdmin
       ? const AccessDecision.allow()
-      : const AccessDecision.deny('Hanya admin yang mengelola kategori & budget');
-
-  /// Setoran tujuan boleh dilakukan anggota karena itu transaksinya sendiri
-  /// (D-20); perubahan definisi tujuan tetap admin.
-  AccessDecision canDepositToGoal() => const AccessDecision.allow();
+      : const AccessDecision.deny(
+          'Hanya admin yang mengelola kategori & budget');
 
   AccessDecision canManageGoals() => isAdmin
       ? const AccessDecision.allow()

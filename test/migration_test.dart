@@ -111,7 +111,8 @@ void main() {
               "VALUES ('ibu@example.com','Ibu','member','active',1700000000,1700000000)",
     );
 
-    final catCols = version < 3 ? '(id, name, type)' : '(id, name, type, updated_at)';
+    final catCols =
+        version < 3 ? '(id, name, type)' : '(id, name, type, updated_at)';
     final catVals = version < 3
         ? "('cat_makan','Makan','out')"
         : "('cat_makan','Makan','out',1700000000)";
@@ -184,7 +185,12 @@ void main() {
 
     // D-32: kolom updated_at lama tidak boleh NULL setelah migrasi — NULL di
     // sini membuat mapping drift crash dan itulah bug upgrade yang dilaporkan.
-    for (final table in ['members', 'categories', 'budgets', 'config_parsers']) {
+    for (final table in [
+      'members',
+      'categories',
+      'budgets',
+      'config_parsers'
+    ]) {
       final nulls = await db
           .customSelect(
             'SELECT COUNT(*) AS c FROM $table WHERE updated_at IS NULL',
@@ -368,5 +374,135 @@ void main() {
     expect(byId['t-b']!.refNo, isNull);
     // Unik.
     expect(rows.map((t) => t.txnNo).toSet(), hasLength(3));
+  });
+
+  test('migration v6 → v7 adds pocket_moves, family_settings, delete columns',
+      () async {
+    final file = File('${dir.path}/v6.sqlite');
+    final db = raw.sqlite3.open(file.path);
+    db.execute('''
+      CREATE TABLE transactions (
+        id TEXT NOT NULL, date INTEGER NOT NULL, type TEXT NOT NULL,
+        amount REAL NOT NULL, category_id TEXT NULL,
+        account TEXT NOT NULL DEFAULT '', merchant TEXT NULL, note TEXT NULL,
+        member_email TEXT NOT NULL, source TEXT NOT NULL, goal_id TEXT NULL,
+        receipt_url TEXT NULL, raw_text TEXT NULL, ref_no TEXT NULL,
+        txn_no TEXT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id)
+      );
+      CREATE TABLE budgets (
+        id TEXT NOT NULL, month TEXT NOT NULL, category_id TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'budget',
+        limit_amount REAL NOT NULL DEFAULT 0,
+        allocated_amount REAL NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id)
+      );
+    ''');
+    db.execute(
+      "INSERT INTO transactions (id,date,type,amount,member_email,source,txn_no,created_at,updated_at) "
+      "VALUES ('t-lama',1763942400,'out',45800,'bapak@example.com','manual','NYT-251124-001',1763942400,1763942400)",
+    );
+    db.execute('PRAGMA user_version = 6');
+    db.close();
+
+    final app = AppDatabase(NativeDatabase(File(file.path)));
+    addTearDown(app.close);
+
+    final rows = await app.select(app.transactions).get();
+    expect(rows, hasLength(1), reason: 'baris lama tidak boleh hilang');
+    expect(rows.single.deleteReason, isNull);
+    expect(rows.single.deleteNote, isNull);
+
+    expect(await app.select(app.pocketMoves).get(), isEmpty);
+    expect(await app.select(app.familySettings).get(), isEmpty);
+
+    final now = DateTime.utc(2026, 12, 7);
+    await app.into(app.pocketMoves).insert(PocketMovesCompanion.insert(
+          id: 'm1',
+          date: now,
+          amount: 5000,
+          fromPocket: 'free',
+          toPocket: 'cat:makan',
+          memberEmail: 'bapak@example.com',
+          createdAt: now,
+          updatedAt: now,
+        ));
+    await app.into(app.familySettings).insert(FamilySettingsCompanion.insert(
+          key: 'k',
+          value: 'v',
+          updatedAt: now,
+        ));
+    for (final bad in [0.0, -1.0]) {
+      await expectLater(
+        app.into(app.pocketMoves).insert(PocketMovesCompanion.insert(
+              id: 'bad$bad',
+              date: now,
+              amount: bad,
+              fromPocket: 'free',
+              toPocket: 'cat:makan',
+              memberEmail: 'bapak@example.com',
+              createdAt: now,
+              updatedAt: now,
+            )),
+        throwsA(anything),
+        reason: 'CHECK (amount > 0) harus berlaku pada DB hasil upgrade',
+      );
+    }
+    final move = (await app.select(app.pocketMoves).get()).single;
+    expect(move.isDeleted, isFalse);
+    expect(move.note, isNull);
+    final back = pocketMoveFromMap(pocketMoveToMap(move));
+    expect(back.amount.value, 5000);
+    expect(back.fromPocket.value, 'free');
+    final setting = (await app.select(app.familySettings).get()).single;
+    expect(familySettingFromMap(familySettingToMap(setting)).value.value, 'v');
+  });
+
+  test('v7: DB baru menolak pocket_moves amount <= 0', () async {
+    final app = AppDatabase.memory();
+    addTearDown(app.close);
+    final now = DateTime.utc(2026, 12, 7);
+    for (final bad in [0.0, -1.0]) {
+      await expectLater(
+        app.into(app.pocketMoves).insert(PocketMovesCompanion.insert(
+              id: 'bad$bad',
+              date: now,
+              amount: bad,
+              fromPocket: 'free',
+              toPocket: 'cat:makan',
+              memberEmail: 'bapak@example.com',
+              createdAt: now,
+              updatedAt: now,
+            )),
+        throwsA(anything),
+      );
+    }
+  });
+
+  test('v7: mapper transaksi membawa delete_reason dan delete_note', () {
+    final now = DateTime.utc(2026, 12, 7);
+    final t = Transaction(
+      id: 'x',
+      date: now,
+      type: 'out',
+      amount: 1,
+      account: '',
+      memberEmail: 'a@b.c',
+      source: 'manual',
+      createdAt: now,
+      updatedAt: now,
+      isDeleted: true,
+      deleteReason: 'other',
+      deleteNote: 'salah',
+    );
+    final m = transactionToMap(t);
+    expect(m['delete_reason'], 'other');
+    expect(m['delete_note'], 'salah');
+    final back = transactionFromMap(m);
+    expect(back.deleteReason.value, 'other');
+    expect(back.deleteNote.value, 'salah');
   });
 }

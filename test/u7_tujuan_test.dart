@@ -5,7 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/domain/access_policy.dart';
-import 'package:nyatet/ui/providers.dart';
+import 'package:nyatet/domain/allocation_repository.dart';
+import 'package:nyatet/domain/report_service.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:nyatet/domain/pocket/pocket_id.dart';
+import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/ui/screens/goals_screen.dart';
 
 import 'helpers/screen_harness.dart';
@@ -41,13 +45,6 @@ Future<void> _seed(AppDatabase db) async {
       'g2', 'Liburan Lebaran', 15000000, DateTime(2027, 3, 1), [4500000]);
   await goal('g3', 'Sekolah Adik', 6000000, DateTime(2026, 10, 1), [8000000]);
   await goal('g4', 'Tabungan haji', 5000000, null, []);
-}
-
-class _DenyDeposit extends AccessPolicy {
-  const _DenyDeposit() : super(email: 'anak@example.com', role: 'member');
-
-  @override
-  AccessDecision canDepositToGoal() => const AccessDecision.deny('Tidak boleh');
 }
 
 void main() {
@@ -97,28 +94,14 @@ void main() {
     expect(y('Tabungan haji'), lessThan(y('Sekolah Adik')));
   });
 
-  testWidgetsScaled('Tujuan tercapai: ✓ tercapai tanpa tombol Setor',
+  testWidgetsScaled('Tujuan tercapai: ✓ tercapai, tanpa tombol Setor',
       (t, scale) async {
     await pumpScreen(t, const GoalsScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
     expect(find.text('✓ tercapai', skipOffstage: false), findsOneWidget);
-    expect(find.byKey(const Key('goal-deposit-g3'), skipOffstage: false),
+    expect(find.text('◆ Setor', skipOffstage: false), findsNothing);
+    expect(find.byKey(const Key('goal-deposit-g1'), skipOffstage: false),
         findsNothing);
-    // 3 tujuan belum tercapai → 3 tombol.
-    expect(find.text('◆ Setor', skipOffstage: false), findsNWidgets(3));
-  });
-
-  testWidgetsScaled('Role tanpa hak setor: tidak ada ◆ Setor',
-      (t, scale) async {
-    await pumpScreen(t, const GoalsScreen(),
-        textScale: scale,
-        seed: false,
-        seedExtra: _seed,
-        overrides: [
-          accessPolicyProvider.overrideWithValue(const _DenyDeposit()),
-        ]);
-    expect(find.text('◆ Setor'), findsNothing);
-    expect(find.text('Dana darurat'), findsOneWidget);
   });
 
   testWidgetsScaled('Ketuk kartu → detail tujuan → ketuk setoran → detail',
@@ -136,26 +119,6 @@ void main() {
     expect(find.textContaining('No. transaksi'), findsOneWidget);
   });
 
-  testWidgetsScaled('Riwayat detail segar setelah setor', (t, scale) async {
-    final h = await pumpScreen(t, const GoalsScreen(),
-        textScale: scale, seed: false, seedExtra: _seed);
-    await t.tap(find.text('Dana darurat'));
-    await settleScreen(t, h);
-    expect(find.textContaining('◆ Rp 123.000'), findsNothing);
-    await t.pageBack();
-    await settleScreen(t, h);
-
-    await t.tap(find.byKey(const Key('goal-deposit-g1')));
-    await settleScreen(t, h);
-    await t.enterText(find.byType(TextField), '123000');
-    await t.tap(find.text('Simpan setoran'));
-    await settleScreen(t, h);
-
-    await t.tap(find.text('Dana darurat'));
-    await settleScreen(t, h);
-    expect(find.textContaining('◆ Rp 123.000'), findsOneWidget);
-  });
-
   testWidgetsScaled('Wizard buat tujuan punya tenggat bulan', (t, scale) async {
     final h = await pumpScreen(t, const GoalsScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
@@ -171,5 +134,67 @@ void main() {
   testWidgetsScaled('Tujuan kosong: tidak overflow', (t, scale) async {
     await pumpScreen(t, const GoalsScreen(), textScale: scale, seed: false);
     expect(find.text('Belum ada tujuan'), findsOneWidget);
+  });
+
+  testWidgetsScaled('goal progress equals goal pocket balance',
+      (t, scale) async {
+    await pumpScreen(t, const GoalsScreen(), textScale: scale, seed: false,
+        seedExtra: (db) async {
+      await _seed(db);
+      final pockets = PocketRepository(db, FamilySettingsRepository(db));
+      // Total kas diketik sudah termasuk tabungan tujuan lama (6,2 jt).
+      await pockets.startCutover(
+        openingBalance: 10000000,
+        at: DateTime(2026, 11, 20),
+      );
+      await pockets.move(
+        policy: const AccessPolicy(
+            email: 'bapak@example.com', role: MemberRole.admin),
+        from: const Unallocated(),
+        to: const GoalPocket('g1'),
+        amount: 500000,
+      );
+    });
+    // Setoran lama g1 (6,2 jt) terbawa + 0,5 jt dibagi = 6,7 jt.
+    expect(find.text('Rp 6.700.000 / Rp 10.000.000'), findsOneWidget);
+  });
+
+  test('goal history lists legacy rows and out rows with the goal id',
+      () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await db.seedDefaultCategories();
+    await _seed(db);
+    final repo = TransactionRepository(db);
+    await repo.create(
+      date: DateTime(2026, 11, 15, 9),
+      type: TransactionType.outFlow,
+      amount: 300000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+      goalId: 'g1',
+    );
+    // Pengeluaran biasa tanpa goalId tidak ikut.
+    await repo.create(
+      date: DateTime(2026, 11, 16, 9),
+      type: TransactionType.outFlow,
+      amount: 1000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+    );
+    final settings = FamilySettingsRepository(db);
+    final alloc = AllocationRepository(
+        db, ReportService(db), PocketRepository(db, settings), settings);
+    const admin =
+        AccessPolicy(email: 'bapak@example.com', role: MemberRole.admin);
+    final rows = await alloc.goalTransactions(admin, 'g1');
+    expect(rows.first.amount, 300000);
+    expect(rows.map((t) => t.amount).toSet(), {300000, 2200000, 4000000});
+    expect(rows, hasLength(3));
+    expect(rows.first.type, TransactionType.outFlow);
+    // Anggota hanya melihat miliknya sendiri.
+    const anak =
+        AccessPolicy(email: 'anak@example.com', role: MemberRole.member);
+    expect(await alloc.goalTransactions(anak, 'g1'), isEmpty);
   });
 }

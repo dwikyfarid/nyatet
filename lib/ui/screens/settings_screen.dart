@@ -8,6 +8,7 @@ import '../../update/update_models.dart';
 import '../../update/update_service.dart';
 import '../providers.dart';
 import '../widgets/update_dialog.dart';
+import 'delete_reasons_screen.dart';
 
 /// Pengaturan (REL-03). Baris cek update hanya dirender pada build
 /// `sideload`; build `play` tidak pernah membaca layanan update sama sekali.
@@ -148,14 +149,35 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           // Hanya admin yang boleh mengubah; anak melihatnya nonaktif.
           SwitchListTile(
             secondary: const Icon(Icons.donut_small_outlined),
-            title: const Text('Tampilkan Alokasi untuk anak'),
-            value: ref.watch(showAllocationToChildProvider),
+            title: const Text('Tampilkan alokasi & saldo kantong untuk anak'),
+            value: ref.watch(showAllocationToChildProvider).value ?? false,
             onChanged: ref.watch(sessionProvider).isAdmin
-                ? (v) => ref
-                    .read(showAllocationToChildProvider.notifier)
-                    .set(v)
+                ? (v) async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await ref
+                          .read(showAllocationToChildProvider.notifier)
+                          .set(v);
+                    } catch (e) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Gagal menyimpan saklar: $e')),
+                      );
+                    }
+                  }
                 : null,
           ),
+          if (ref.watch(sessionProvider).isAdmin)
+            ListTile(
+              leading: const Icon(Icons.delete_sweep_outlined),
+              title: const Text('Alasan hapus'),
+              subtitle: const Text('Rekap transaksi yang dihapus'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DeleteReasonsScreen(),
+                ),
+              ),
+            ),
           const Divider(),
           // F9/F12: tautan kebijakan privasi & hapus data. URL dari satu
           // konstanta; dibuka lewat intent ACTION_VIEW ke browser. Kalau URL
@@ -215,7 +237,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 }
 
-
 /// Satu baris tautan legal (D-45). URL kosong → baris nonaktif dengan alasan;
 /// URL terisi → membuka browser lewat intent ACTION_VIEW.
 class _LegalRow extends ConsumerWidget {
@@ -236,7 +257,8 @@ class _LegalRow extends ConsumerWidget {
     return ListTile(
       leading: Icon(icon),
       title: Text(title),
-      subtitle: Text(state.enabled ? url : (state.reason ?? 'Halaman belum terbit')),
+      subtitle:
+          Text(state.enabled ? url : (state.reason ?? 'Halaman belum terbit')),
       trailing: state.enabled ? const Icon(Icons.open_in_new) : null,
       enabled: state.enabled,
       onTap: !state.enabled

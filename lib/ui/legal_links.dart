@@ -44,8 +44,8 @@ Future<bool> openLegalUrl(
 }) async {
   final state = LegalLinkState.resolve(url);
   if (!state.enabled) return false;
-  final launch = launcher ??
-      (u) => launchUrl(u, mode: LaunchMode.externalApplication);
+  final launch =
+      launcher ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication);
   try {
     return await launch(Uri.parse(url.trim()));
   } catch (_) {

@@ -85,7 +85,7 @@ void main() {
       source: TransactionSource.manual,
     );
 
-    await repo.softDelete(id, 'bapak@example.com');
+    await repo.softDelete(id, 'bapak@example.com', reasonCode: 'input_error');
 
     final tx = await db.transactionById(id);
     expect(tx!.isDeleted, true);
@@ -114,8 +114,8 @@ void main() {
       source: TransactionSource.manual,
     );
 
-    await repo.softDelete(id, 'ibu@example.com');
-    await repo.softDelete(id, 'ibu@example.com');
+    await repo.softDelete(id, 'ibu@example.com', reasonCode: 'input_error');
+    await repo.softDelete(id, 'ibu@example.com', reasonCode: 'input_error');
 
     final queue = await db.pendingSyncBatch();
     expect(queue, hasLength(2)); // create + satu delete
@@ -143,7 +143,8 @@ void main() {
     expect(transactionFromMap(mapped).refNo.value, 'INV-2026-001');
   });
 
-  test('F14: transaksi tanpa ref_no tetap NULL (bukan string kosong)', () async {
+  test('F14: transaksi tanpa ref_no tetap NULL (bukan string kosong)',
+      () async {
     final id = await repo.create(
       date: DateTime.utc(2026, 11, 25),
       type: TransactionType.outFlow,

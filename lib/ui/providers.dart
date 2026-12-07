@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,7 +15,14 @@ import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
 import '../domain/onboarding/onboarding_step.dart';
 import '../domain/budget_repository.dart';
+import '../domain/delete_reason.dart';
+import '../domain/edit_history.dart';
+import '../domain/income_average.dart';
 import '../domain/period_report.dart';
+import '../domain/pocket/family_settings_repository.dart';
+import '../domain/pocket/pocket_id.dart';
+import '../domain/pocket/pocket_ledger.dart';
+import '../domain/pocket/pocket_repository.dart';
 import '../domain/report_service.dart';
 import '../domain/search_service.dart';
 import '../domain/transaction_filters.dart';
@@ -38,6 +46,13 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   ref.onDispose(db.close);
   return db;
 });
+
+/// Riwayat edit satu transaksi (hanya bila sesi boleh melihatnya).
+final editHistoryProvider =
+    FutureProvider.autoDispose.family<List<HistoryEntry>, String>(
+  (ref, txnId) => EditHistory(ref.watch(databaseProvider))
+      .historyFor(txnId, policy: ref.watch(accessPolicyProvider)),
+);
 
 final transactionRepositoryProvider = Provider<TransactionRepository>(
   (ref) => TransactionRepository(ref.watch(databaseProvider)),
@@ -68,6 +83,7 @@ final transactionServiceProvider = Provider<TransactionService>(
   (ref) => TransactionService(
     ref.watch(databaseProvider),
     ref.watch(transactionRepositoryProvider),
+    ref.watch(pocketRepositoryProvider),
   ),
 );
 
@@ -151,8 +167,9 @@ final reportServiceProvider = Provider<ReportService>(
 final allocationRepositoryProvider = Provider<AllocationRepository>(
   (ref) => AllocationRepository(
     ref.watch(databaseProvider),
-    ref.watch(transactionRepositoryProvider),
     ref.watch(reportServiceProvider),
+    ref.watch(pocketRepositoryProvider),
+    ref.watch(familySettingsProvider),
   ),
 );
 
@@ -161,7 +178,208 @@ final budgetRepositoryProvider = Provider<BudgetRepository>(
   (ref) => BudgetRepository(
     ref.watch(databaseProvider),
     ref.watch(reportServiceProvider),
+    ref.watch(pocketRepositoryProvider),
   ),
+);
+
+/// Setelan keluarga (perkiraan pemasukan, saldo pembuka, cutover kantong).
+final familySettingsProvider = Provider<FamilySettingsRepository>(
+  (ref) => FamilySettingsRepository(ref.watch(databaseProvider)),
+);
+
+final pocketRepositoryProvider = Provider<PocketRepository>(
+  (ref) => PocketRepository(
+    ref.watch(databaseProvider),
+    ref.watch(familySettingsProvider),
+  ),
+);
+
+/// Saldo kas + kantong; disegarkan bersama [cashSummaryProvider].
+final pocketBalancesProvider = FutureProvider<PocketBalances>(
+  (ref) => ref.watch(pocketRepositoryProvider).balances(
+        ref.watch(accessPolicyProvider),
+      ),
+);
+
+/// Perkiraan pemasukan bulanan yang tersimpan; null bila belum diisi.
+final incomeEstimateProvider = FutureProvider<double?>(
+  (ref) => ref.watch(familySettingsProvider).incomeEstimate(),
+);
+
+/// Saran perkiraan pemasukan: median bulan penuh terakhir; null bila belum ada.
+final incomeAverageProvider = FutureProvider<double?>((ref) async {
+  // Sumber tak terfilter (kartu khusus admin; bukan hasil pencarian).
+  final rows = await ref.watch(transactionRepositoryProvider).listActive();
+  return medianMonthlyIncome(rows, ref.watch(nowProvider)());
+});
+
+/// Awal pemakaian kantong; null = keluarga belum menyelesaikan setup.
+final cutoverProvider = FutureProvider<DateTime?>(
+  (ref) => ref.watch(familySettingsProvider).cutover(),
+);
+
+/// Setoran tujuan lama (sebelum kantong) yang akan dibawa ke kantong tujuan
+/// saat setup; sudah termasuk dalam "Uang yang ada sekarang".
+final carriedGoalSavingsProvider = FutureProvider<double>((ref) async {
+  final carry = await ref.watch(pocketRepositoryProvider).carriedGoalSavings();
+  return carry.values.fold<double>(0, (a, b) => a + b);
+});
+
+/// Satu baris daftar kantong di Beranda.
+class PocketEntry {
+  const PocketEntry({
+    required this.id,
+    required this.name,
+    required this.balance,
+    required this.monthAllocation,
+  });
+
+  final PocketId id;
+  final String name;
+  final double balance;
+
+  /// Alokasi kategori / setoran bulanan tujuan untuk bulan terpilih.
+  final double monthAllocation;
+}
+
+/// Kantong aktif (1 kategori `out` aktif, 1 tujuan aktif) plus kantong
+/// nonaktif yang saldonya belum nol, urut kategori lalu tujuan.
+final pocketEntriesProvider = FutureProvider<List<PocketEntry>>((ref) async {
+  final db = ref.watch(databaseProvider);
+  final repo = ref.watch(pocketRepositoryProvider);
+  final balances = await ref.watch(pocketBalancesProvider.future);
+  final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
+  final cats = await (db.select(db.categories)
+        ..where((c) => c.type.equals(TransactionType.outFlow))
+        ..orderBy([(c) => OrderingTerm.asc(c.name)]))
+      .get();
+  final goals = await (db.select(db.goals)
+        ..where((g) => g.isDeleted.equals(false))
+        ..orderBy([(g) => OrderingTerm.asc(g.name)]))
+      .get();
+  final out = <PocketEntry>[];
+  final seen = <PocketId>{};
+  for (final c in cats) {
+    final id = CategoryPocket(c.id);
+    final bal = balances.byPocket[id] ?? 0;
+    if (!c.isActive && bal.abs() < 0.005) continue;
+    seen.add(id);
+    out.add(PocketEntry(
+      id: id,
+      name: c.name,
+      balance: bal,
+      monthAllocation: await repo.allocationFor(c.id, month),
+    ));
+  }
+  for (final g in goals) {
+    final id = GoalPocket(g.id);
+    final bal = balances.byPocket[id] ?? 0;
+    if (g.status != 'active' && bal.abs() < 0.005) continue;
+    seen.add(id);
+    out.add(PocketEntry(
+      id: id,
+      name: g.name,
+      balance: bal,
+      monthAllocation: g.status == 'active' ? g.monthlyAllocation : 0,
+    ));
+  }
+  for (final e in balances.byPocket.entries) {
+    if (seen.contains(e.key) || e.value.abs() < 0.005) continue;
+    out.add(PocketEntry(
+      id: e.key,
+      name: 'Tanpa kategori',
+      balance: e.value,
+      monthAllocation: 0,
+    ));
+  }
+  return out;
+});
+
+/// Satu baris riwayat kantong: transaksi atau pemindahan uang.
+class PocketActivity {
+  const PocketActivity.txn(Transaction this.txn) : move = null;
+  const PocketActivity.move(PocketMove this.move) : txn = null;
+
+  final Transaction? txn;
+  final PocketMove? move;
+
+  DateTime get when => txn?.date ?? move!.date;
+}
+
+/// Transaksi + pemindahan yang menyentuh satu kantong sejak awal pemakaian,
+/// terbaru di atas. Anggota hanya mendapat transaksinya sendiri
+/// ([AccessPolicy.canView]).
+final pocketActivityProvider = FutureProvider.autoDispose
+    .family<List<PocketActivity>, PocketId>((ref, id) async {
+  final db = ref.watch(databaseProvider);
+  final policy = ref.watch(accessPolicyProvider);
+  final cutover = await ref.watch(familySettingsProvider).cutover();
+  if (cutover == null) return const [];
+  final txns = await (db.select(db.transactions)
+        ..where((t) => t.isDeleted.equals(false)))
+      .get();
+  final moves = await (db.select(db.pocketMoves)
+        ..where((m) => m.isDeleted.equals(false)))
+      .get();
+  bool belongs(Transaction t) => switch (id) {
+        Unallocated() => t.type == TransactionType.inFlow,
+        GoalPocket(:final goalId) =>
+          t.type == TransactionType.outFlow && t.goalId == goalId,
+        CategoryPocket(:final categoryId) =>
+          t.type == TransactionType.outFlow &&
+              t.goalId == null &&
+              (t.categoryId ?? '') == categoryId,
+      };
+  final key = id.encode();
+  final rows = <PocketActivity>[
+    for (final t in txns)
+      if (countsSinceCutover(t, cutover) &&
+          belongs(t) &&
+          policy.canView(t).allowed)
+        PocketActivity.txn(t),
+    // Semua move dibuat sejak setup, jadi ikut tanpa saring tanggal (sama
+    // dengan computePockets).
+    for (final m in moves)
+      if (m.fromPocket == key || m.toPocket == key) PocketActivity.move(m),
+  ]..sort((a, b) => b.when.compareTo(a.when));
+  return rows;
+});
+
+/// Transaksi masuk/keluar sejak awal pemakaian kantong (dasar sheet Total
+/// kas): [count] semua transaksi, [top] hanya yang boleh dilihat peran ini,
+/// terbaru di atas.
+class TotalKasActivity {
+  const TotalKasActivity({required this.count, required this.top});
+
+  final int count;
+  final List<Transaction> top;
+}
+
+final totalKasActivityProvider = FutureProvider.autoDispose<TotalKasActivity>(
+  (ref) async {
+    final db = ref.watch(databaseProvider);
+    final policy = ref.watch(accessPolicyProvider);
+    final cutover = await ref.watch(familySettingsProvider).cutover();
+    if (cutover == null) return const TotalKasActivity(count: 0, top: []);
+    final rows = (await (db.select(db.transactions)
+              ..where((t) => t.isDeleted.equals(false))
+              ..where((t) => t.type
+                  .isIn([TransactionType.inFlow, TransactionType.outFlow])))
+            .get())
+        .where((t) => countsSinceCutover(t, cutover))
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    return TotalKasActivity(
+      count: rows.length,
+      top: [
+        for (final t in rows)
+          if (policy.canView(t).allowed) t,
+      ],
+    );
+  },
+  // Dibaca sekali saat sheet dibuka: gagal langsung dilaporkan (snackbar),
+  // tanpa menunggu percobaan ulang.
+  retry: (_, __) => null,
 );
 
 /// Kategori + budget + terpakai bulan berjalan (F7/L8).
@@ -189,6 +407,12 @@ final selectedMonthProvider = StateProvider<String>(
 List<ProviderOrFamily> get moneyProviders => [
       visibleTransactionsProvider,
       cashSummaryProvider,
+      pocketBalancesProvider,
+      pocketEntriesProvider,
+      pocketActivityProvider,
+      totalKasActivityProvider,
+      cutoverProvider,
+      showAllocationToChildProvider,
       unallocatedProvider,
       allocationRowsProvider,
       categorySpendProvider,
@@ -226,37 +450,49 @@ extension MoneyRefreshContainer on ProviderContainer {
 /// [allocationVisibleProvider]) indeks 2 tidak dipakai, indeks lain tetap.
 final homeTabProvider = StateProvider<int>((ref) => 0);
 
-/// Saklar admin: anak boleh melihat Alokasi (default nonaktif). Disimpan
-/// lokal di SharedPreferences.
-// TODO(sync): pindahkan ke pengaturan keluarga yang disinkronkan setelah
-// backend D-39 terbit; saat ini hanya per perangkat.
-class ShowAllocationToChildNotifier extends StateNotifier<bool> {
-  ShowAllocationToChildNotifier({bool? initial}) : super(initial ?? false) {
-    if (initial == null) _load();
-  }
-
+/// Saklar admin: anggota boleh melihat Alokasi & saldo kantong (default
+/// nonaktif). Disimpan di setelan keluarga yang tersinkron
+/// ([FamilySettingsRepository.showPocketsToMembersKey]), jadi berlaku di
+/// semua HP keluarga.
+class ShowAllocationToChildNotifier extends AsyncNotifier<bool> {
+  /// Kunci SharedPreferences lama (per HP); hanya dibaca untuk migrasi.
   static const prefsKey = 'show_allocation_to_child';
 
-  Future<void> _load() async {
+  @override
+  Future<bool> build() async {
+    final settings = ref.watch(familySettingsProvider);
+    final synced = await settings.showPocketsToMembers();
+    if (synced != null) return synced;
+    // Migrasi sekali: saklar lama per HP yang aktif dipindah ke setelan
+    // keluarga selama setelan keluarga belum ada.
+    bool? legacy;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final v = prefs.getBool(prefsKey);
-      if (v != null && mounted) state = v;
-    } catch (_) {
-      // Prefs tak terbaca: tetap pada default nonaktif.
+      legacy = (await SharedPreferences.getInstance()).getBool(prefsKey);
+    } catch (e) {
+      debugPrint('Saklar lama tak terbaca: $e');
     }
+    if (legacy != true) return false;
+    await settings.save(showPocketsToMembers: true);
+    return true;
   }
 
+  /// Ubah saklar dan simpan ke setelan keluarga (ikut antrean sinkron).
+  /// Gagal simpan: saklar kembali ke nilai sebelumnya lalu galat dilempar.
   Future<void> set(bool value) async {
-    state = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(prefsKey, value);
+    final previous = state;
+    state = AsyncData(value);
+    try {
+      await ref.read(familySettingsProvider).save(showPocketsToMembers: value);
+    } catch (_) {
+      state = previous;
+      rethrow;
+    }
   }
 }
 
 final showAllocationToChildProvider =
-    StateNotifierProvider<ShowAllocationToChildNotifier, bool>(
-  (ref) => ShowAllocationToChildNotifier(),
+    AsyncNotifierProvider<ShowAllocationToChildNotifier, bool>(
+  ShowAllocationToChildNotifier.new,
 );
 
 /// Apakah Alokasi tampil untuk role saat ini: admin selalu, anak hanya bila
@@ -264,7 +500,7 @@ final showAllocationToChildProvider =
 final allocationVisibleProvider = Provider<bool>(
   (ref) =>
       ref.watch(sessionProvider).isAdmin ||
-      ref.watch(showAllocationToChildProvider),
+      (ref.watch(showAllocationToChildProvider).value ?? false),
 );
 
 final cashSummaryProvider = FutureProvider<CashSummary>((ref) {
@@ -492,9 +728,21 @@ final periodRowsProvider = FutureProvider.autoDispose
 /// perlu memberi tahu siapa pun.
 final levelDrillScrollProvider = Provider<Map<Object, double>>((ref) => {});
 
-/// Sumber fakta langkah luar onboarding. Tahap 0 = flag lokal.
-final onboardingProbeProvider =
-    Provider<OnboardingProbe>((ref) => const LocalOnboardingProbe());
+/// Rekap alasan hapus per sumber (admin). Dimuat ulang tiap layar dibuka.
+final deleteReasonCountsProvider =
+    FutureProvider.autoDispose<Map<(DeleteReason, String), int>>(
+  (ref) => ref.watch(transactionServiceProvider).deleteReasonCounts(),
+);
+
+/// Sumber fakta langkah luar onboarding. Masuk/keluarga = flag lokal
+/// (tahap 0); setup kantong dibaca dari DB untuk sesi saat dicek.
+final onboardingProbeProvider = Provider<OnboardingProbe>((ref) {
+  final db = ref.watch(databaseProvider);
+  return LocalOnboardingProbe(
+    household: () =>
+        householdSetupDone(db, isAdmin: ref.read(sessionProvider).isAdmin),
+  );
+});
 
 /// Status jalur "tol" (login → keluarga → izin notifikasi → tutorial).
 final onboardingStatusProvider =

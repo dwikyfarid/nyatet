@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
-import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/data/seed/dev_seeder.dart';
 import 'package:nyatet/domain/access_policy.dart';
 import 'package:nyatet/domain/allocation_repository.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/domain/report_service.dart';
 
 void main() {
@@ -19,7 +20,8 @@ void main() {
     await db.close();
   });
 
-  test('seed Q-07: 200 transaksi, 2 bulan, 3 anggota, 3 tujuan, 1 bulan rencana',
+  test(
+      'seed Q-07: 200 transaksi, 2 bulan, 3 anggota, 3 tujuan, 1 bulan rencana',
       () async {
     final created = await DevSeeder(db).seedTransactions();
     expect(created, 200);
@@ -36,14 +38,15 @@ void main() {
 
     final goals = await db.select(db.goals).get();
     expect(goals, hasLength(3));
-    expect(txns.where((t) => t.type == TransactionType.goalDeposit),
-        isNotEmpty);
+    expect(
+        txns.where((t) => t.type == TransactionType.goalDeposit), isNotEmpty);
 
     final now = DateTime.now();
     final reports = ReportService(db);
     final admin =
         AccessPolicy(email: 'bapak@example.com', role: MemberRole.admin);
-    final thisMonth = await reports.summary(admin, DateTime(now.year, now.month));
+    final thisMonth =
+        await reports.summary(admin, DateTime(now.year, now.month));
     final lastMonth =
         await reports.summary(admin, DateTime(now.year, now.month - 1));
 
@@ -52,7 +55,11 @@ void main() {
     expect(lastMonth.masuk, 0);
 
     // Alokasi tersedia di dua bulan supaya QA bisa menguji label rencana.
-    final allocs = AllocationRepository(db, TransactionRepository(db), reports);
+    final allocs = AllocationRepository(
+        db,
+        reports,
+        PocketRepository(db, FamilySettingsRepository(db)),
+        FamilySettingsRepository(db));
     expect(await allocs.allocationsFor(_key(now)), isNotEmpty);
     expect(
       await allocs.allocationsFor(_key(DateTime(now.year, now.month - 1))),

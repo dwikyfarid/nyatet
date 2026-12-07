@@ -13,7 +13,7 @@ import '../v2/tokens.dart';
 import '../widgets/transaction_detail.dart';
 
 /// L5 — Tujuan dana (F10). Progres selalu persen + nominal + status eksplisit.
-/// Setoran boleh dilakukan anggota (D-20); pembuatan tujuan hanya admin.
+/// Pembuatan tujuan hanya admin; uang masuk lewat Bagi (kantong).
 class GoalsScreen extends ConsumerWidget {
   const GoalsScreen({super.key});
 
@@ -268,10 +268,7 @@ class _GoalCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
     final g = progress.goal;
-    final policy = ref.watch(accessPolicyProvider);
-    final canDeposit = policy.canDepositToGoal().allowed;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -284,83 +281,11 @@ class _GoalCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GoalHeader(progress: progress),
-              // Tujuan tercapai tidak menerima setoran lagi (SPEC v2 §3.5).
-              if (!progress.achieved && canDeposit) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonal(
-                    key: Key('goal-deposit-${g.id}'),
-                    style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48)),
-                    onPressed: () => _deposit(context, ref, progress),
-                    child: Text(
-                        '${typeMarker(TransactionType.goalDeposit)} Setor',
-                        style: theme.textTheme.labelLarge),
-                  ),
-                ),
-              ],
             ],
           ),
         ),
       ),
     );
-  }
-
-  Future<void> _deposit(
-    BuildContext context,
-    WidgetRef ref,
-    GoalProgress progress,
-  ) async {
-    final controller = TextEditingController();
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Setor ke ${progress.goal.name}'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          inputFormatters: [RupiahInputFormatter()],
-          decoration: const InputDecoration(
-            labelText: 'Nominal setoran',
-            prefixText: 'Rp ',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Simpan setoran'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    try {
-      await ref.read(allocationRepositoryProvider).deposit(
-            policy: ref.read(accessPolicyProvider),
-            goalId: progress.goal.id,
-            amount: parseRupiah(controller.text),
-          );
-      ref.refreshMoneyProviders();
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Setoran tersimpan — tercatat sebagai Disisihkan, bukan pengeluaran'),
-          ),
-        );
-      }
-    } on AllocationRuleViolation catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
-    }
   }
 }
 
@@ -438,7 +363,7 @@ class GoalHeader extends ConsumerWidget {
   }
 }
 
-/// Detail tujuan: kartu ringkas + riwayat setoran/penarikan. Ketuk baris →
+/// Detail tujuan: kartu ringkas + riwayat (termasuk pengeluaran dari kantong tujuan). Ketuk baris →
 /// Detail transaksi.
 class GoalDetailScreen extends ConsumerWidget {
   const GoalDetailScreen({super.key, required this.goalId});
@@ -471,7 +396,7 @@ class GoalDetailScreen extends ConsumerWidget {
                       const Center(child: CircularProgressIndicator()),
                   error: (e, _) => Text('Gagal memuat riwayat: $e'),
                   data: (rows) => rows.isEmpty
-                      ? const Text('Belum ada setoran')
+                      ? const Text('Belum ada riwayat')
                       : Column(
                           children: [
                             for (final txn in rows) _HistoryRow(txn: txn),

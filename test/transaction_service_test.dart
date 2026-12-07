@@ -1,7 +1,12 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/domain/access_policy.dart';
+import 'package:nyatet/domain/delete_reason.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:nyatet/domain/pocket/pocket_id.dart';
+import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/domain/transaction_service.dart';
 
 void main() {
@@ -11,13 +16,18 @@ void main() {
   late TransactionRepository repo;
   late TransactionService service;
 
-  final admin = AccessPolicy(email: 'bapak@example.com', role: MemberRole.admin);
+  final admin =
+      AccessPolicy(email: 'bapak@example.com', role: MemberRole.admin);
   final anak = AccessPolicy(email: 'anak@example.com', role: MemberRole.member);
 
   setUp(() {
     db = AppDatabase.memory();
     repo = TransactionRepository(db);
-    service = TransactionService(db, repo);
+    service = TransactionService(
+      db,
+      repo,
+      PocketRepository(db, FamilySettingsRepository(db)),
+    );
   });
 
   tearDown(() => db.close());
@@ -61,7 +71,8 @@ void main() {
     expect(txn!.memberEmail, 'ibu@example.com');
   });
 
-  test('anggota selalu mencatat atas namanya sendiri, walau mengirim email lain',
+  test(
+      'anggota selalu mencatat atas namanya sendiri, walau mengirim email lain',
       () async {
     final id = await service.createManual(
       policy: anak,
@@ -127,7 +138,7 @@ void main() {
     final txn = await db.transactionById(id);
 
     await expectLater(
-      service.delete(policy: anak, txn: txn!),
+      service.delete(policy: anak, txn: txn!, reason: DeleteReason.inputError),
       throwsA(isA<AccessDenied>()),
     );
     final after = await db.transactionById(id);
@@ -143,7 +154,8 @@ void main() {
     );
     final txn = await db.transactionById(id);
 
-    await service.delete(policy: admin, txn: txn!);
+    await service.delete(
+        policy: admin, txn: txn!, reason: DeleteReason.inputError);
 
     final after = await db.transactionById(id);
     expect(after!.isDeleted, isTrue);
@@ -205,7 +217,8 @@ void main() {
     );
   });
 
-  test('D-23: anggota boleh membuat setoran tujuan, tidak boleh mengubah/menghapus',
+  test(
+      'D-23: anggota boleh membuat setoran tujuan, tidak boleh mengubah/menghapus',
       () async {
     await db.into(db.goals).insert(
           GoalsCompanion.insert(
@@ -250,7 +263,8 @@ void main() {
 
     // 3) Anggota TIDAK boleh menghapusnya, alasannya bukan pesan role generik.
     await expectLater(
-      service.delete(policy: anak, txn: deposit),
+      service.delete(
+          policy: anak, txn: deposit, reason: DeleteReason.inputError),
       throwsA(
         isA<AccessDenied>().having(
           (e) => e.reason,
@@ -307,5 +321,115 @@ void main() {
         ),
       ),
     );
+  });
+
+  group('belanja dari kantong tujuan', () {
+    late PocketRepository pockets;
+
+    setUp(() async {
+      pockets = PocketRepository(db, FamilySettingsRepository(db));
+      await db.into(db.goals).insert(GoalsCompanion.insert(
+            id: 'g1',
+            name: 'Liburan',
+            targetAmount: 5000000,
+            dueDate: const Value(null),
+            monthlyAllocation: 0,
+            updatedAt: DateTime.utc(2026, 11, 1),
+          ));
+      await pockets.startCutover(
+        openingBalance: 5000000,
+        at: DateTime(2026, 12, 1),
+      );
+      await pockets.move(
+        policy: admin,
+        from: const Unallocated(),
+        to: const GoalPocket('g1'),
+        amount: 1000000,
+      );
+    });
+
+    Future<String> spend(AccessPolicy p, double amount) => service.createManual(
+          policy: p,
+          date: DateTime(2026, 12, 5),
+          type: TransactionType.outFlow,
+          amount: amount,
+          goalId: 'g1',
+        );
+
+    test('member cannot spend from goal pocket', () async {
+      await expectLater(spend(anak, 100000), throwsA(isA<AccessDenied>()));
+    });
+
+    test('admin can spend within goal pocket balance', () async {
+      final id = await spend(admin, 400000);
+      expect((await db.transactionById(id))!.goalId, 'g1');
+      final b = await pockets.balances(admin);
+      expect(b.byPocket[const GoalPocket('g1')], 600000);
+    });
+
+    test('new goal spend over balance rejected', () async {
+      await expectLater(spend(admin, 1000001), throwsA(isA<AccessDenied>()));
+    });
+
+    test('editing goal spend over balance allowed', () async {
+      final id = await spend(admin, 400000);
+      final txn = (await db.transactionById(id))!;
+      await service.updateManual(
+        policy: admin,
+        txn: txn,
+        date: txn.date,
+        type: txn.type,
+        amount: 1500000,
+      );
+      expect((await db.transactionById(id))!.amount, 1500000);
+      final b = await pockets.balances(admin);
+      expect(b.byPocket[const GoalPocket('g1')], -500000);
+    });
+
+    test('goalId only allowed on out transactions', () async {
+      await expectLater(
+        service.createManual(
+          policy: admin,
+          date: DateTime(2026, 12, 5),
+          type: TransactionType.inFlow,
+          amount: 1000,
+          goalId: 'g1',
+        ),
+        throwsA(isA<ArgumentError>().having((e) => e.message, 'message',
+            'Kantong tujuan hanya untuk pengeluaran')),
+      );
+      expect(await db.select(db.transactions).get(), isEmpty);
+    });
+
+    test('editing goal spend into income is rejected', () async {
+      final id = await spend(admin, 400000);
+      final txn = (await db.transactionById(id))!;
+      await expectLater(
+        service.updateManual(
+          policy: admin,
+          txn: txn,
+          date: txn.date,
+          type: TransactionType.inFlow,
+          amount: 400000,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect((await db.transactionById(id))!.type, TransactionType.outFlow);
+    });
+
+    test('member cannot edit goal spend', () async {
+      final id = await spend(admin, 400000);
+      final txn = (await db.transactionById(id))!;
+      await expectLater(
+        service.updateManual(
+          policy: anak,
+          txn: txn,
+          date: txn.date,
+          type: txn.type,
+          amount: 100,
+        ),
+        throwsA(isA<AccessDenied>()),
+      );
+    });
   });
 }

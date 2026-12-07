@@ -50,7 +50,8 @@ class _U1Gallery extends StatelessWidget {
           const SizedBox(height: 12),
           const NyatetOfflineBanner(),
           const SizedBox(height: 12),
-          NyatetErrorSection(message: 'Gagal memuat bagian ini', onRetry: () {}),
+          NyatetErrorSection(
+              message: 'Gagal memuat bagian ini', onRetry: () {}),
           const SizedBox(height: 12),
           const NyatetEmptyState(title: 'Belum ada transaksi'),
           const SizedBox(height: 12),
@@ -60,7 +61,8 @@ class _U1Gallery extends StatelessWidget {
               color: t.amberBg,
               borderRadius: BorderRadius.circular(t.radius),
             ),
-            child: Text('81% ▲ mendekati batas', style: TextStyle(color: t.amberText)),
+            child: Text('81% ▲ mendekati batas',
+                style: TextStyle(color: t.amberText)),
           ),
           const SizedBox(height: 8),
           Container(
@@ -69,7 +71,8 @@ class _U1Gallery extends StatelessWidget {
               color: t.redBg,
               borderRadius: BorderRadius.circular(t.radius),
             ),
-            child: Text('101% ▲ melewati batas', style: TextStyle(color: t.redText)),
+            child: Text('101% ▲ melewati batas',
+                style: TextStyle(color: t.redText)),
           ),
         ],
       ),
@@ -88,13 +91,13 @@ void main() {
       // disimpan untuk screenshot PR. CI Linux tidak membandingkan piksel.
       skip: Platform.isLinux,
       (tester) async {
-      tester.view.physicalSize = const Size(360 * 3, 760 * 3);
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(theme: theme, home: const _U1Gallery()),
-      );
-      await tester.pumpAndSettle();
+        tester.view.physicalSize = const Size(360 * 3, 760 * 3);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(theme: theme, home: const _U1Gallery()),
+        );
+        await tester.pumpAndSettle();
         await expectLater(
           find.byType(_U1Gallery),
           matchesGoldenFile('goldens/u1_$name.png'),

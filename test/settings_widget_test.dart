@@ -38,7 +38,8 @@ void main() {
     );
   }
 
-  UpdateService service(UpdateStore store, {NetworkProbe? network}) => UpdateService(
+  UpdateService service(UpdateStore store, {NetworkProbe? network}) =>
+      UpdateService(
         api: GitHubUpdateApi(
           client: MockClient((_) async => http.Response('{}', 404)),
         ),
@@ -77,7 +78,8 @@ void main() {
     expect(find.text('0.1.0 (1)'), findsOneWidget);
   });
 
-  testWidgets('F9/F12: Pengaturan menautkan privasi & hapus data dari konstanta',
+  testWidgets(
+      'F9/F12: Pengaturan menautkan privasi & hapus data dari konstanta',
       (tester) async {
     await tester.pumpWidget(
       app(updateEnabled: false, service: service(InMemoryUpdateStore())),

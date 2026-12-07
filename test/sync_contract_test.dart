@@ -6,6 +6,8 @@ import 'package:nyatet/data/sync/sync_engine.dart';
 import 'package:nyatet/data/sync/sync_transport.dart';
 import 'package:nyatet/domain/access_policy.dart';
 import 'package:nyatet/domain/allocation_repository.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/domain/report_service.dart';
 
 class _RecordingTransport implements SyncTransport {
@@ -48,14 +50,17 @@ void main() {
 
   final admin =
       AccessPolicy(email: 'bapak@example.com', role: MemberRole.admin);
-  final anak = AccessPolicy(email: 'anak@example.com', role: MemberRole.member);
 
   setUp(() async {
     db = AppDatabase.memory();
     await db.seedDefaultCategories();
     repo = TransactionRepository(db);
     reports = ReportService(db);
-    allocations = AllocationRepository(db, repo, reports);
+    allocations = AllocationRepository(
+        db,
+        reports,
+        PocketRepository(db, FamilySettingsRepository(db)),
+        FamilySettingsRepository(db));
     transport = _RecordingTransport();
     engine = SyncEngine(db, transport: transport);
   });
@@ -99,10 +104,11 @@ void main() {
       amount: 12000,
       source: TransactionSource.manual,
     );
-    await repo.softDelete(id, 'bapak@example.com');
+    await repo.softDelete(id, 'bapak@example.com', reasonCode: 'input_error');
 
     final queued = await db.pendingSyncBatch();
-    expect(queued.map((q) => q.action).toList(), ['create', 'update', 'delete']);
+    expect(
+        queued.map((q) => q.action).toList(), ['create', 'update', 'delete']);
     // Soft delete tidak pernah mengirim is_deleted untuk menimpa server.
     final deletePayload = queued.last.payload;
     expect(deletePayload, contains('"id"'));
@@ -133,33 +139,17 @@ void main() {
       monthlyAllocation: 500000,
     );
 
-    final depositId = await allocations.deposit(
-      policy: anak,
-      goalId: goalId,
+    final depositId = await repo.create(
+      date: DateTime(2026, 11, 10),
+      type: TransactionType.goalDeposit,
       amount: 100000,
+      memberEmail: 'anak@example.com',
+      source: TransactionSource.manual,
+      goalId: goalId,
     );
     final deposit = await db.transactionById(depositId);
     expect(deposit!.type, TransactionType.goalDeposit);
     expect(deposit.memberEmail, 'anak@example.com');
-
-    await expectLater(
-      allocations.withdraw(
-        policy: anak,
-        goalId: goalId,
-        amount: 50000,
-      ),
-      throwsA(isA<AllocationRuleViolation>()),
-    );
-
-    final withdrawn = await allocations.withdraw(
-      policy: admin,
-      goalId: goalId,
-      amount: 50000,
-    );
-    expect(
-      (await db.transactionById(withdrawn))!.type,
-      TransactionType.goalWithdrawal,
-    );
   });
 
   test('tulisan budgets & goals masuk antrean, dikirim lewat endpoint khusus',
@@ -170,12 +160,6 @@ void main() {
       monthKey: '2026-11',
       categoryId: cats.first.id,
       amount: 300000,
-    );
-    await allocations.setLimit(
-      policy: admin,
-      monthKey: '2026-11',
-      categoryId: cats.first.id,
-      amount: 500000,
     );
     await allocations.createGoal(
       policy: admin,
@@ -188,8 +172,9 @@ void main() {
     expect(queued.map((q) => q.targetTable).toSet(), {'budgets', 'goals'});
 
     // Enum budget disamakan dengan Sheet (D-22).
-    final types = (await db.select(db.budgets).get()).map((b) => b.type).toSet();
-    expect(types, {BudgetType.allocation, BudgetType.limit});
+    final types =
+        (await db.select(db.budgets).get()).map((b) => b.type).toSet();
+    expect(types, {BudgetType.allocation});
     expect(BudgetType.allocation, 'alokasi');
     expect(BudgetType.limit, 'budget');
 
@@ -224,8 +209,22 @@ void main() {
       monthlyAllocation: 0,
     );
 
-    await allocations.deposit(policy: admin, goalId: onTrack, amount: 1000000);
-    await allocations.deposit(policy: admin, goalId: done, amount: 1000000);
+    await repo.create(
+      date: DateTime(2026, 11, 10),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+      goalId: onTrack,
+    );
+    await repo.create(
+      date: DateTime(2026, 11, 10),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+      goalId: done,
+    );
 
     final list = await allocations.goalsWithProgress(admin);
     String labelFor(String id) =>

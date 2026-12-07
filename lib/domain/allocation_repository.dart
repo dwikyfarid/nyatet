@@ -3,10 +3,12 @@ import 'package:uuid/uuid.dart';
 
 import '../data/database/app_database.dart';
 import '../data/database/mappers.dart';
-import '../data/repository/transaction_repository.dart';
 import '../data/sync/sync_transport.dart';
 import 'access_policy.dart';
 import 'goal_math.dart';
+import 'pocket/family_settings_repository.dart';
+import 'pocket/pocket_id.dart';
+import 'pocket/pocket_repository.dart';
 import 'report_service.dart';
 
 /// Pelanggaran aturan alokasi/tujuan. Pesannya siap ditampilkan ke user.
@@ -77,13 +79,19 @@ class GoalProgress {
 }
 
 /// F10 — alokasi dana per kategori + tujuan dana, termasuk aturan validasi
-/// (D-15) dan setoran tujuan yang tercatat sebagai transaksi (D-20).
+/// (D-15) dan progres tujuan (saldo kantong tujuan).
 class AllocationRepository {
-  AllocationRepository(this._db, this._transactions, this._reports);
+  AllocationRepository(
+    this._db,
+    this._reports,
+    this._pockets,
+    this._settings,
+  );
 
   final AppDatabase _db;
-  final TransactionRepository _transactions;
   final ReportService _reports;
+  final PocketRepository _pockets;
+  final FamilySettingsRepository _settings;
 
   // ---------------------------------------------------------------------
   // Alokasi per kategori per bulan
@@ -100,8 +108,8 @@ class AllocationRepository {
 
   /// Simpan alokasi satu kategori. Aturan:
   /// - hanya admin (D-03),
-  /// - alokasi ≤ budget bila budget kategori itu diisi,
-  /// - total alokasi ≤ pemasukan bulan itu; bila pemasukan belum tercatat,
+  /// - total alokasi ≤ max(pemasukan tercatat bulan itu, perkiraan
+  ///   pemasukan); bila pemasukan belum tercatat,
   ///   alokasi boleh disimpan sebagai **rencana** (dikembalikan `planned=true`),
   /// - menurunkan alokasi kategori selalu boleh, walau total masih di atas
   ///   pemasukan/budget (supaya bisa kembali muat).
@@ -125,28 +133,12 @@ class AllocationRepository {
         .fold<double>(0, (sum, b) => sum + b.allocatedAmount);
     final lowering = amount < currentAmount;
 
-    final limitRow = await (_db.select(_db.budgets)
-          ..where(
-            (b) =>
-                b.month.equals(monthKey) &
-                b.categoryId.equals(categoryId) &
-                b.type.equals(BudgetType.limit),
-          ))
-        .getSingleOrNull();
-    if (limitRow != null && amount > limitRow.limitAmount && !lowering) {
-      throw AllocationRuleViolation(
-        'Alokasi melebihi budget kategori ini '
-        '(batas Rp ${GoalProgress._rp(limitRow.limitAmount)})',
-      );
-    }
-
     final otherTotal = existing
         .where((b) => b.categoryId != categoryId)
         .fold<double>(0, (sum, b) => sum + b.allocatedAmount);
     bool planned;
     try {
-      planned =
-          await _checkWithinIncome(policy, monthKey, otherTotal + amount);
+      planned = await _checkWithinIncome(policy, monthKey, otherTotal + amount);
     } on AllocationRuleViolation {
       if (!lowering) rethrow;
       planned = false;
@@ -183,18 +175,24 @@ class AllocationRepository {
 
   /// Aturan tunggal alokasi (D-15/D-19) untuk simpan dan salin: ditulis bila
   /// pemasukan bulan itu 0 (disimpan sebagai rencana, mengembalikan true) atau
-  /// total hasil ≤ pemasukan. Selain itu melempar [AllocationRuleViolation].
+  /// total hasil ≤ max(pemasukan, perkiraan pemasukan). Selain itu melempar
+  /// [AllocationRuleViolation].
   Future<bool> _checkWithinIncome(
     AccessPolicy policy,
     String monthKey,
     double resultingTotal,
   ) async {
-    final income =
+    final recorded =
         (await _reports.summary(policy, _monthFromKey(monthKey))).masuk;
-    if (income <= 0) return true;
-    if (resultingTotal > income) {
+    if (recorded <= 0) return true;
+    // Batas = yang lebih besar dari pemasukan tercatat dan perkiraan
+    // pemasukan keluarga, supaya awal bulan (gaji belum semua masuk) tidak
+    // menolak alokasi yang masih dalam perkiraan.
+    final estimate = await _settings.incomeEstimate() ?? 0;
+    final cap = recorded > estimate ? recorded : estimate;
+    if (resultingTotal > cap) {
       throw AllocationRuleViolation(
-        'alokasi lebih Rp ${GoalProgress._rp(resultingTotal - income)} '
+        'alokasi lebih Rp ${GoalProgress._rp(resultingTotal - cap)} '
         'dari pemasukan',
       );
     }
@@ -203,13 +201,11 @@ class AllocationRepository {
 
   /// U6: salin alokasi bulan [fromMonthKey] ke [toMonthKey]. Hanya kategori
   /// pengeluaran yang punya alokasi di bulan asal; alokasi lama kategori itu
-  /// di bulan tujuan ditimpa, kategori lain dibiarkan. Alokasi di atas budget
-  /// kategori (batas bulan tujuan) dilewati dan dihitung di `skipped`.
+  /// di bulan tujuan ditimpa, kategori lain dibiarkan.
   /// Aturan sama dengan [setAllocation]: bila total hasil > masuk bulan
   /// tujuan (dan masuk > 0), tidak ada yang ditulis dan dilempar
   /// [AllocationRuleViolation].
-  Future<({int copied, int skipped, double total, bool planned})>
-      copyAllocations({
+  Future<({int copied, double total, bool planned})> copyAllocations({
     required AccessPolicy policy,
     required String fromMonthKey,
     required String toMonthKey,
@@ -224,21 +220,12 @@ class AllocationRepository {
           ..where((c) => c.type.equals(TransactionType.outFlow)))
         .get();
     final outIds = {for (final c in categories) c.id};
-    final limits = await (_db.select(_db.budgets)
-          ..where(
-            (b) => b.month.equals(toMonthKey) & b.type.equals(BudgetType.limit),
-          ))
-        .get();
-    final limitOf = {for (final b in limits) b.categoryId: b.limitAmount};
     final target = await allocationsFor(toMonthKey);
     final targetOf = {for (final b in target) b.categoryId: b};
 
     final toCopy = [
       for (final s in source)
-        if (outIds.contains(s.categoryId) &&
-            !(limitOf[s.categoryId] != null &&
-                s.allocatedAmount > limitOf[s.categoryId]!))
-          s,
+        if (outIds.contains(s.categoryId)) s,
     ];
     final copiedIds = {for (final s in toCopy) s.categoryId};
     final resulting = toCopy.fold<double>(0, (a, b) => a + b.allocatedAmount) +
@@ -248,17 +235,11 @@ class AllocationRepository {
     final planned = await _checkWithinIncome(policy, toMonthKey, resulting);
 
     var copied = 0;
-    var skipped = 0;
     final saved = <String>[];
     final now = DateTime.now().toUtc();
     await _db.transaction(() async {
       for (final s in source) {
         if (!outIds.contains(s.categoryId)) continue;
-        final limit = limitOf[s.categoryId];
-        if (limit != null && s.allocatedAmount > limit) {
-          skipped++;
-          continue;
-        }
         final existing = targetOf[s.categoryId];
         if (existing == null) {
           final id = const Uuid().v4();
@@ -291,59 +272,7 @@ class AllocationRepository {
       await _enqueueBudget(id);
     }
     final total = await _reports.totalAllocation(toMonthKey);
-    return (copied: copied, skipped: skipped, total: total, planned: planned);
-  }
-
-  /// Simpan batas (budget) satu kategori — dipakai F7, tetap admin saja.
-  Future<void> setLimit({
-    required AccessPolicy policy,
-    required String monthKey,
-    required String categoryId,
-    required double amount,
-  }) async {
-    final decision = policy.canManageCategories();
-    if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
-    // D-34: budget/limit hanya untuk kategori pengeluaran — sama dengan
-    // aturan `budget.save` di backend.
-    final category = await (_db.select(_db.categories)
-          ..where((c) => c.id.equals(categoryId)))
-        .getSingleOrNull();
-    if (category == null) {
-      throw AllocationRuleViolation('Kategori tidak ditemukan');
-    }
-    if (category.type != TransactionType.outFlow) {
-      throw AllocationRuleViolation('Budget hanya untuk kategori pengeluaran');
-    }
-    final existing = await (_db.select(_db.budgets)
-          ..where(
-            (b) =>
-                b.month.equals(monthKey) &
-                b.categoryId.equals(categoryId) &
-                b.type.equals(BudgetType.limit),
-          ))
-        .getSingleOrNull();
-    final now = DateTime.now().toUtc();
-    late String budgetId;
-    if (existing == null) {
-      budgetId = const Uuid().v4();
-      await _db.into(_db.budgets).insert(
-            BudgetsCompanion.insert(
-              id: budgetId,
-              month: monthKey,
-              categoryId: categoryId,
-              type: const Value(BudgetType.limit),
-              limitAmount: Value(amount),
-              updatedAt: Value(now),
-            ),
-          );
-    } else {
-      budgetId = existing.id;
-      await (_db.update(_db.budgets)..where((b) => b.id.equals(budgetId)))
-          .write(
-        BudgetsCompanion(limitAmount: Value(amount), updatedAt: Value(now)),
-      );
-    }
-    await _enqueueBudget(budgetId);
+    return (copied: copied, total: total, planned: planned);
   }
 
   /// Antrekan satu baris budget ke endpoint `budget.save` (bukan sync.push).
@@ -374,8 +303,23 @@ class AllocationRepository {
             (g) => OrderingTerm.asc(g.name),
           ]))
         .get();
+    // Setelah cutover, terkumpul = saldo kantong tujuan; sebelum itu tetap
+    // dihitung dari baris goal_deposit/goal_withdrawal lama.
+    final balances = await _settings.cutover() == null
+        ? null
+        : await _pockets.balances(policy);
     final result = <GoalProgress>[];
     for (final g in goals) {
+      if (balances != null) {
+        result.add(
+          GoalProgress(
+            goal: g,
+            collected: balances.byPocket[GoalPocket(g.id)] ?? 0,
+            monthlyAllocation: g.monthlyAllocation,
+          ),
+        );
+        continue;
+      }
       final deposits = await (_db.select(_db.transactions)
             ..where(
               (t) =>
@@ -401,7 +345,8 @@ class AllocationRepository {
     return result;
   }
 
-  /// Riwayat setoran/penarikan satu tujuan, terbaru dulu, hanya transaksi yang
+  /// Riwayat satu tujuan: setoran/penarikan lama ditambah pengeluaran (`out`)
+  /// yang diambil dari kantong tujuan ini, terbaru dulu, hanya transaksi yang
   /// boleh dilihat [policy] (anggota hanya miliknya).
   Future<List<Transaction>> goalTransactions(
     AccessPolicy policy,
@@ -413,7 +358,8 @@ class AllocationRepository {
                 t.goalId.equals(goalId) &
                 t.isDeleted.equals(false) &
                 (t.type.equals(TransactionType.goalDeposit) |
-                    t.type.equals(TransactionType.goalWithdrawal)),
+                    t.type.equals(TransactionType.goalWithdrawal) |
+                    t.type.equals(TransactionType.outFlow)),
           )
           ..orderBy([(t) => OrderingTerm.desc(t.date)]))
         .get();
@@ -458,61 +404,6 @@ class AllocationRepository {
       );
     });
     return id;
-  }
-
-  /// Setor ke tujuan: dicatat sebagai transaksi `goal_deposit` milik penyetor
-  /// (D-20: anggota boleh), bukan sekadar angka.
-  Future<String> deposit({
-    required AccessPolicy policy,
-    required String goalId,
-    required double amount,
-    DateTime? date,
-  }) async {
-    // D-20/D-22: setoran boleh anggota (transaksinya sendiri), penarikan tidak.
-    final decision = policy.canDepositToGoal();
-    if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
-    if (amount <= 0) {
-      throw AllocationRuleViolation('Nominal setoran harus lebih dari nol');
-    }
-    final goal = await (_db.select(_db.goals)
-          ..where((g) => g.id.equals(goalId)))
-        .getSingleOrNull();
-    if (goal == null || goal.isDeleted) {
-      throw AllocationRuleViolation('Tujuan tidak ditemukan');
-    }
-    return _transactions.create(
-      date: date ?? DateTime.now(),
-      type: TransactionType.goalDeposit,
-      amount: amount,
-      memberEmail: policy.email,
-      source: TransactionSource.manual,
-      goalId: goalId,
-      note: 'Setoran tujuan ${goal.name}',
-    );
-  }
-
-  /// Penarikan dari tujuan: menambah keranjang `masuk`, mengurangi progres.
-  Future<String> withdraw({
-    required AccessPolicy policy,
-    required String goalId,
-    required double amount,
-    DateTime? date,
-  }) async {
-    // Penarikan mengubah dana tujuan keluarga, jadi admin saja (D-22).
-    final decision = policy.canManageGoals();
-    if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
-    if (amount <= 0) {
-      throw AllocationRuleViolation('Nominal penarikan harus lebih dari nol');
-    }
-    return _transactions.create(
-      date: date ?? DateTime.now(),
-      type: TransactionType.goalWithdrawal,
-      amount: amount,
-      memberEmail: policy.email,
-      source: TransactionSource.manual,
-      goalId: goalId,
-      note: 'Penarikan tujuan',
-    );
   }
 
   static DateTime _monthFromKey(String key) {

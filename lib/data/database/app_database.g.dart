@@ -92,6 +92,18 @@ class $TransactionsTable extends Transactions
   late final GeneratedColumn<String> txnNo = GeneratedColumn<String>(
       'txn_no', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _deleteReasonMeta =
+      const VerificationMeta('deleteReason');
+  @override
+  late final GeneratedColumn<String> deleteReason = GeneratedColumn<String>(
+      'delete_reason', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _deleteNoteMeta =
+      const VerificationMeta('deleteNote');
+  @override
+  late final GeneratedColumn<String> deleteNote = GeneratedColumn<String>(
+      'delete_note', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _createdAtMeta =
       const VerificationMeta('createdAt');
   @override
@@ -131,6 +143,8 @@ class $TransactionsTable extends Transactions
         rawText,
         refNo,
         txnNo,
+        deleteReason,
+        deleteNote,
         createdAt,
         updatedAt,
         isDeleted
@@ -222,6 +236,18 @@ class $TransactionsTable extends Transactions
       context.handle(
           _txnNoMeta, txnNo.isAcceptableOrUnknown(data['txn_no']!, _txnNoMeta));
     }
+    if (data.containsKey('delete_reason')) {
+      context.handle(
+          _deleteReasonMeta,
+          deleteReason.isAcceptableOrUnknown(
+              data['delete_reason']!, _deleteReasonMeta));
+    }
+    if (data.containsKey('delete_note')) {
+      context.handle(
+          _deleteNoteMeta,
+          deleteNote.isAcceptableOrUnknown(
+              data['delete_note']!, _deleteNoteMeta));
+    }
     if (data.containsKey('created_at')) {
       context.handle(_createdAtMeta,
           createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
@@ -277,6 +303,10 @@ class $TransactionsTable extends Transactions
           .read(DriftSqlType.string, data['${effectivePrefix}ref_no']),
       txnNo: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}txn_no']),
+      deleteReason: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}delete_reason']),
+      deleteNote: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}delete_note']),
       createdAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping
@@ -317,6 +347,13 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   /// dibuat sekali dan tidak berubah saat diedit. Nullable hanya agar
   /// ALTER TABLE aman; backfill + pembuatan selalu mengisinya.
   final String? txnNo;
+
+  /// v7: alasan hapus (kode: duplicate, misparse, own_transfer, cancelled,
+  /// not_family, input_error, other). NULL untuk baris aktif/lama.
+  final String? deleteReason;
+
+  /// v7: catatan hapus; wajib bila `deleteReason == 'other'`.
+  final String? deleteNote;
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool isDeleted;
@@ -336,6 +373,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       this.rawText,
       this.refNo,
       this.txnNo,
+      this.deleteReason,
+      this.deleteNote,
       required this.createdAt,
       required this.updatedAt,
       required this.isDeleted});
@@ -373,6 +412,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     if (!nullToAbsent || txnNo != null) {
       map['txn_no'] = Variable<String>(txnNo);
     }
+    if (!nullToAbsent || deleteReason != null) {
+      map['delete_reason'] = Variable<String>(deleteReason);
+    }
+    if (!nullToAbsent || deleteNote != null) {
+      map['delete_note'] = Variable<String>(deleteNote);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     map['is_deleted'] = Variable<bool>(isDeleted);
@@ -407,6 +452,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           refNo == null && nullToAbsent ? const Value.absent() : Value(refNo),
       txnNo:
           txnNo == null && nullToAbsent ? const Value.absent() : Value(txnNo),
+      deleteReason: deleteReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deleteReason),
+      deleteNote: deleteNote == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deleteNote),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       isDeleted: Value(isDeleted),
@@ -432,6 +483,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       rawText: serializer.fromJson<String?>(json['rawText']),
       refNo: serializer.fromJson<String?>(json['refNo']),
       txnNo: serializer.fromJson<String?>(json['txnNo']),
+      deleteReason: serializer.fromJson<String?>(json['deleteReason']),
+      deleteNote: serializer.fromJson<String?>(json['deleteNote']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       isDeleted: serializer.fromJson<bool>(json['isDeleted']),
@@ -456,6 +509,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'rawText': serializer.toJson<String?>(rawText),
       'refNo': serializer.toJson<String?>(refNo),
       'txnNo': serializer.toJson<String?>(txnNo),
+      'deleteReason': serializer.toJson<String?>(deleteReason),
+      'deleteNote': serializer.toJson<String?>(deleteNote),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'isDeleted': serializer.toJson<bool>(isDeleted),
@@ -478,6 +533,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           Value<String?> rawText = const Value.absent(),
           Value<String?> refNo = const Value.absent(),
           Value<String?> txnNo = const Value.absent(),
+          Value<String?> deleteReason = const Value.absent(),
+          Value<String?> deleteNote = const Value.absent(),
           DateTime? createdAt,
           DateTime? updatedAt,
           bool? isDeleted}) =>
@@ -497,6 +554,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
         rawText: rawText.present ? rawText.value : this.rawText,
         refNo: refNo.present ? refNo.value : this.refNo,
         txnNo: txnNo.present ? txnNo.value : this.txnNo,
+        deleteReason:
+            deleteReason.present ? deleteReason.value : this.deleteReason,
+        deleteNote: deleteNote.present ? deleteNote.value : this.deleteNote,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
         isDeleted: isDeleted ?? this.isDeleted,
@@ -521,6 +581,11 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       rawText: data.rawText.present ? data.rawText.value : this.rawText,
       refNo: data.refNo.present ? data.refNo.value : this.refNo,
       txnNo: data.txnNo.present ? data.txnNo.value : this.txnNo,
+      deleteReason: data.deleteReason.present
+          ? data.deleteReason.value
+          : this.deleteReason,
+      deleteNote:
+          data.deleteNote.present ? data.deleteNote.value : this.deleteNote,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
@@ -545,6 +610,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('rawText: $rawText, ')
           ..write('refNo: $refNo, ')
           ..write('txnNo: $txnNo, ')
+          ..write('deleteReason: $deleteReason, ')
+          ..write('deleteNote: $deleteNote, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('isDeleted: $isDeleted')
@@ -569,6 +636,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       rawText,
       refNo,
       txnNo,
+      deleteReason,
+      deleteNote,
       createdAt,
       updatedAt,
       isDeleted);
@@ -591,6 +660,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.rawText == this.rawText &&
           other.refNo == this.refNo &&
           other.txnNo == this.txnNo &&
+          other.deleteReason == this.deleteReason &&
+          other.deleteNote == this.deleteNote &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.isDeleted == this.isDeleted);
@@ -612,6 +683,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<String?> rawText;
   final Value<String?> refNo;
   final Value<String?> txnNo;
+  final Value<String?> deleteReason;
+  final Value<String?> deleteNote;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<bool> isDeleted;
@@ -632,6 +705,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.rawText = const Value.absent(),
     this.refNo = const Value.absent(),
     this.txnNo = const Value.absent(),
+    this.deleteReason = const Value.absent(),
+    this.deleteNote = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.isDeleted = const Value.absent(),
@@ -653,6 +728,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.rawText = const Value.absent(),
     this.refNo = const Value.absent(),
     this.txnNo = const Value.absent(),
+    this.deleteReason = const Value.absent(),
+    this.deleteNote = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.isDeleted = const Value.absent(),
@@ -681,6 +758,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<String>? rawText,
     Expression<String>? refNo,
     Expression<String>? txnNo,
+    Expression<String>? deleteReason,
+    Expression<String>? deleteNote,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<bool>? isDeleted,
@@ -702,6 +781,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (rawText != null) 'raw_text': rawText,
       if (refNo != null) 'ref_no': refNo,
       if (txnNo != null) 'txn_no': txnNo,
+      if (deleteReason != null) 'delete_reason': deleteReason,
+      if (deleteNote != null) 'delete_note': deleteNote,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (isDeleted != null) 'is_deleted': isDeleted,
@@ -725,6 +806,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       Value<String?>? rawText,
       Value<String?>? refNo,
       Value<String?>? txnNo,
+      Value<String?>? deleteReason,
+      Value<String?>? deleteNote,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
       Value<bool>? isDeleted,
@@ -745,6 +828,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       rawText: rawText ?? this.rawText,
       refNo: refNo ?? this.refNo,
       txnNo: txnNo ?? this.txnNo,
+      deleteReason: deleteReason ?? this.deleteReason,
+      deleteNote: deleteNote ?? this.deleteNote,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       isDeleted: isDeleted ?? this.isDeleted,
@@ -800,6 +885,12 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (txnNo.present) {
       map['txn_no'] = Variable<String>(txnNo.value);
     }
+    if (deleteReason.present) {
+      map['delete_reason'] = Variable<String>(deleteReason.value);
+    }
+    if (deleteNote.present) {
+      map['delete_note'] = Variable<String>(deleteNote.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -833,6 +924,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('rawText: $rawText, ')
           ..write('refNo: $refNo, ')
           ..write('txnNo: $txnNo, ')
+          ..write('deleteReason: $deleteReason, ')
+          ..write('deleteNote: $deleteNote, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('isDeleted: $isDeleted, ')
@@ -3949,6 +4042,745 @@ class AuditLogsCompanion extends UpdateCompanion<AuditLog> {
   }
 }
 
+class $PocketMovesTable extends PocketMoves
+    with TableInfo<$PocketMovesTable, PocketMove> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $PocketMovesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<DateTime> date = GeneratedColumn<DateTime>(
+      'date', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _amountMeta = const VerificationMeta('amount');
+  @override
+  late final GeneratedColumn<double> amount = GeneratedColumn<double>(
+      'amount', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL CHECK (amount > 0)');
+  static const VerificationMeta _fromPocketMeta =
+      const VerificationMeta('fromPocket');
+  @override
+  late final GeneratedColumn<String> fromPocket = GeneratedColumn<String>(
+      'from_pocket', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _toPocketMeta =
+      const VerificationMeta('toPocket');
+  @override
+  late final GeneratedColumn<String> toPocket = GeneratedColumn<String>(
+      'to_pocket', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _memberEmailMeta =
+      const VerificationMeta('memberEmail');
+  @override
+  late final GeneratedColumn<String> memberEmail = GeneratedColumn<String>(
+      'member_email', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+      'note', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _isDeletedMeta =
+      const VerificationMeta('isDeleted');
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+      'is_deleted', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_deleted" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  @override
+  List<GeneratedColumn> get $columns => [
+        id,
+        date,
+        amount,
+        fromPocket,
+        toPocket,
+        memberEmail,
+        note,
+        createdAt,
+        updatedAt,
+        isDeleted
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'pocket_moves';
+  @override
+  VerificationContext validateIntegrity(Insertable<PocketMove> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+          _dateMeta, date.isAcceptableOrUnknown(data['date']!, _dateMeta));
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('amount')) {
+      context.handle(_amountMeta,
+          amount.isAcceptableOrUnknown(data['amount']!, _amountMeta));
+    } else if (isInserting) {
+      context.missing(_amountMeta);
+    }
+    if (data.containsKey('from_pocket')) {
+      context.handle(
+          _fromPocketMeta,
+          fromPocket.isAcceptableOrUnknown(
+              data['from_pocket']!, _fromPocketMeta));
+    } else if (isInserting) {
+      context.missing(_fromPocketMeta);
+    }
+    if (data.containsKey('to_pocket')) {
+      context.handle(_toPocketMeta,
+          toPocket.isAcceptableOrUnknown(data['to_pocket']!, _toPocketMeta));
+    } else if (isInserting) {
+      context.missing(_toPocketMeta);
+    }
+    if (data.containsKey('member_email')) {
+      context.handle(
+          _memberEmailMeta,
+          memberEmail.isAcceptableOrUnknown(
+              data['member_email']!, _memberEmailMeta));
+    } else if (isInserting) {
+      context.missing(_memberEmailMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+          _noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(_isDeletedMeta,
+          isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PocketMove map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PocketMove(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      date: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}date'])!,
+      amount: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}amount'])!,
+      fromPocket: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}from_pocket'])!,
+      toPocket: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}to_pocket'])!,
+      memberEmail: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}member_email'])!,
+      note: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}note']),
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+      isDeleted: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_deleted'])!,
+    );
+  }
+
+  @override
+  $PocketMovesTable createAlias(String alias) {
+    return $PocketMovesTable(attachedDatabase, alias);
+  }
+}
+
+class PocketMove extends DataClass implements Insertable<PocketMove> {
+  final String id;
+  final DateTime date;
+  final double amount;
+  final String fromPocket;
+  final String toPocket;
+  final String memberEmail;
+  final String? note;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final bool isDeleted;
+  const PocketMove(
+      {required this.id,
+      required this.date,
+      required this.amount,
+      required this.fromPocket,
+      required this.toPocket,
+      required this.memberEmail,
+      this.note,
+      required this.createdAt,
+      required this.updatedAt,
+      required this.isDeleted});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['date'] = Variable<DateTime>(date);
+    map['amount'] = Variable<double>(amount);
+    map['from_pocket'] = Variable<String>(fromPocket);
+    map['to_pocket'] = Variable<String>(toPocket);
+    map['member_email'] = Variable<String>(memberEmail);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    map['is_deleted'] = Variable<bool>(isDeleted);
+    return map;
+  }
+
+  PocketMovesCompanion toCompanion(bool nullToAbsent) {
+    return PocketMovesCompanion(
+      id: Value(id),
+      date: Value(date),
+      amount: Value(amount),
+      fromPocket: Value(fromPocket),
+      toPocket: Value(toPocket),
+      memberEmail: Value(memberEmail),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      isDeleted: Value(isDeleted),
+    );
+  }
+
+  factory PocketMove.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PocketMove(
+      id: serializer.fromJson<String>(json['id']),
+      date: serializer.fromJson<DateTime>(json['date']),
+      amount: serializer.fromJson<double>(json['amount']),
+      fromPocket: serializer.fromJson<String>(json['fromPocket']),
+      toPocket: serializer.fromJson<String>(json['toPocket']),
+      memberEmail: serializer.fromJson<String>(json['memberEmail']),
+      note: serializer.fromJson<String?>(json['note']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'date': serializer.toJson<DateTime>(date),
+      'amount': serializer.toJson<double>(amount),
+      'fromPocket': serializer.toJson<String>(fromPocket),
+      'toPocket': serializer.toJson<String>(toPocket),
+      'memberEmail': serializer.toJson<String>(memberEmail),
+      'note': serializer.toJson<String?>(note),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
+    };
+  }
+
+  PocketMove copyWith(
+          {String? id,
+          DateTime? date,
+          double? amount,
+          String? fromPocket,
+          String? toPocket,
+          String? memberEmail,
+          Value<String?> note = const Value.absent(),
+          DateTime? createdAt,
+          DateTime? updatedAt,
+          bool? isDeleted}) =>
+      PocketMove(
+        id: id ?? this.id,
+        date: date ?? this.date,
+        amount: amount ?? this.amount,
+        fromPocket: fromPocket ?? this.fromPocket,
+        toPocket: toPocket ?? this.toPocket,
+        memberEmail: memberEmail ?? this.memberEmail,
+        note: note.present ? note.value : this.note,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        isDeleted: isDeleted ?? this.isDeleted,
+      );
+  PocketMove copyWithCompanion(PocketMovesCompanion data) {
+    return PocketMove(
+      id: data.id.present ? data.id.value : this.id,
+      date: data.date.present ? data.date.value : this.date,
+      amount: data.amount.present ? data.amount.value : this.amount,
+      fromPocket:
+          data.fromPocket.present ? data.fromPocket.value : this.fromPocket,
+      toPocket: data.toPocket.present ? data.toPocket.value : this.toPocket,
+      memberEmail:
+          data.memberEmail.present ? data.memberEmail.value : this.memberEmail,
+      note: data.note.present ? data.note.value : this.note,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PocketMove(')
+          ..write('id: $id, ')
+          ..write('date: $date, ')
+          ..write('amount: $amount, ')
+          ..write('fromPocket: $fromPocket, ')
+          ..write('toPocket: $toPocket, ')
+          ..write('memberEmail: $memberEmail, ')
+          ..write('note: $note, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, date, amount, fromPocket, toPocket,
+      memberEmail, note, createdAt, updatedAt, isDeleted);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PocketMove &&
+          other.id == this.id &&
+          other.date == this.date &&
+          other.amount == this.amount &&
+          other.fromPocket == this.fromPocket &&
+          other.toPocket == this.toPocket &&
+          other.memberEmail == this.memberEmail &&
+          other.note == this.note &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.isDeleted == this.isDeleted);
+}
+
+class PocketMovesCompanion extends UpdateCompanion<PocketMove> {
+  final Value<String> id;
+  final Value<DateTime> date;
+  final Value<double> amount;
+  final Value<String> fromPocket;
+  final Value<String> toPocket;
+  final Value<String> memberEmail;
+  final Value<String?> note;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<bool> isDeleted;
+  final Value<int> rowid;
+  const PocketMovesCompanion({
+    this.id = const Value.absent(),
+    this.date = const Value.absent(),
+    this.amount = const Value.absent(),
+    this.fromPocket = const Value.absent(),
+    this.toPocket = const Value.absent(),
+    this.memberEmail = const Value.absent(),
+    this.note = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.isDeleted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  PocketMovesCompanion.insert({
+    required String id,
+    required DateTime date,
+    required double amount,
+    required String fromPocket,
+    required String toPocket,
+    required String memberEmail,
+    this.note = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.isDeleted = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        date = Value(date),
+        amount = Value(amount),
+        fromPocket = Value(fromPocket),
+        toPocket = Value(toPocket),
+        memberEmail = Value(memberEmail),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<PocketMove> custom({
+    Expression<String>? id,
+    Expression<DateTime>? date,
+    Expression<double>? amount,
+    Expression<String>? fromPocket,
+    Expression<String>? toPocket,
+    Expression<String>? memberEmail,
+    Expression<String>? note,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<bool>? isDeleted,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (date != null) 'date': date,
+      if (amount != null) 'amount': amount,
+      if (fromPocket != null) 'from_pocket': fromPocket,
+      if (toPocket != null) 'to_pocket': toPocket,
+      if (memberEmail != null) 'member_email': memberEmail,
+      if (note != null) 'note': note,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (isDeleted != null) 'is_deleted': isDeleted,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  PocketMovesCompanion copyWith(
+      {Value<String>? id,
+      Value<DateTime>? date,
+      Value<double>? amount,
+      Value<String>? fromPocket,
+      Value<String>? toPocket,
+      Value<String>? memberEmail,
+      Value<String?>? note,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? updatedAt,
+      Value<bool>? isDeleted,
+      Value<int>? rowid}) {
+    return PocketMovesCompanion(
+      id: id ?? this.id,
+      date: date ?? this.date,
+      amount: amount ?? this.amount,
+      fromPocket: fromPocket ?? this.fromPocket,
+      toPocket: toPocket ?? this.toPocket,
+      memberEmail: memberEmail ?? this.memberEmail,
+      note: note ?? this.note,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      isDeleted: isDeleted ?? this.isDeleted,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<DateTime>(date.value);
+    }
+    if (amount.present) {
+      map['amount'] = Variable<double>(amount.value);
+    }
+    if (fromPocket.present) {
+      map['from_pocket'] = Variable<String>(fromPocket.value);
+    }
+    if (toPocket.present) {
+      map['to_pocket'] = Variable<String>(toPocket.value);
+    }
+    if (memberEmail.present) {
+      map['member_email'] = Variable<String>(memberEmail.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PocketMovesCompanion(')
+          ..write('id: $id, ')
+          ..write('date: $date, ')
+          ..write('amount: $amount, ')
+          ..write('fromPocket: $fromPocket, ')
+          ..write('toPocket: $toPocket, ')
+          ..write('memberEmail: $memberEmail, ')
+          ..write('note: $note, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('isDeleted: $isDeleted, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FamilySettingsTable extends FamilySettings
+    with TableInfo<$FamilySettingsTable, FamilySetting> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FamilySettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+      'key', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+      'value', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns => [key, value, updatedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'family_settings';
+  @override
+  VerificationContext validateIntegrity(Insertable<FamilySetting> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+          _keyMeta, key.isAcceptableOrUnknown(data['key']!, _keyMeta));
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+          _valueMeta, value.isAcceptableOrUnknown(data['value']!, _valueMeta));
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  FamilySetting map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FamilySetting(
+      key: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}key'])!,
+      value: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}value'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $FamilySettingsTable createAlias(String alias) {
+    return $FamilySettingsTable(attachedDatabase, alias);
+  }
+}
+
+class FamilySetting extends DataClass implements Insertable<FamilySetting> {
+  final String key;
+  final String value;
+  final DateTime updatedAt;
+  const FamilySetting(
+      {required this.key, required this.value, required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  FamilySettingsCompanion toCompanion(bool nullToAbsent) {
+    return FamilySettingsCompanion(
+      key: Value(key),
+      value: Value(value),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory FamilySetting.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FamilySetting(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  FamilySetting copyWith({String? key, String? value, DateTime? updatedAt}) =>
+      FamilySetting(
+        key: key ?? this.key,
+        value: value ?? this.value,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  FamilySetting copyWithCompanion(FamilySettingsCompanion data) {
+    return FamilySetting(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FamilySetting(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FamilySetting &&
+          other.key == this.key &&
+          other.value == this.value &&
+          other.updatedAt == this.updatedAt);
+}
+
+class FamilySettingsCompanion extends UpdateCompanion<FamilySetting> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const FamilySettingsCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FamilySettingsCompanion.insert({
+    required String key,
+    required String value,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  })  : key = Value(key),
+        value = Value(value),
+        updatedAt = Value(updatedAt);
+  static Insertable<FamilySetting> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FamilySettingsCompanion copyWith(
+      {Value<String>? key,
+      Value<String>? value,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return FamilySettingsCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FamilySettingsCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SyncQueueTable extends SyncQueue
     with TableInfo<$SyncQueueTable, SyncQueueData> {
   @override
@@ -4573,6 +5405,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $TransactionDraftsTable(this);
   late final $ConfigParsersTable configParsers = $ConfigParsersTable(this);
   late final $AuditLogsTable auditLogs = $AuditLogsTable(this);
+  late final $PocketMovesTable pocketMoves = $PocketMovesTable(this);
+  late final $FamilySettingsTable familySettings = $FamilySettingsTable(this);
   late final $SyncQueueTable syncQueue = $SyncQueueTable(this);
   late final $SyncMetaTable syncMeta = $SyncMetaTable(this);
   @override
@@ -4588,6 +5422,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         transactionDrafts,
         configParsers,
         auditLogs,
+        pocketMoves,
+        familySettings,
         syncQueue,
         syncMeta
       ];
@@ -4610,6 +5446,8 @@ typedef $$TransactionsTableCreateCompanionBuilder = TransactionsCompanion
   Value<String?> rawText,
   Value<String?> refNo,
   Value<String?> txnNo,
+  Value<String?> deleteReason,
+  Value<String?> deleteNote,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<bool> isDeleted,
@@ -4632,6 +5470,8 @@ typedef $$TransactionsTableUpdateCompanionBuilder = TransactionsCompanion
   Value<String?> rawText,
   Value<String?> refNo,
   Value<String?> txnNo,
+  Value<String?> deleteReason,
+  Value<String?> deleteNote,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<bool> isDeleted,
@@ -4691,6 +5531,12 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get txnNo => $composableBuilder(
       column: $table.txnNo, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get deleteReason => $composableBuilder(
+      column: $table.deleteReason, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get deleteNote => $composableBuilder(
+      column: $table.deleteNote, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnFilters(column));
@@ -4756,6 +5602,13 @@ class $$TransactionsTableOrderingComposer
   ColumnOrderings<String> get txnNo => $composableBuilder(
       column: $table.txnNo, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get deleteReason => $composableBuilder(
+      column: $table.deleteReason,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get deleteNote => $composableBuilder(
+      column: $table.deleteNote, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
       column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 
@@ -4820,6 +5673,12 @@ class $$TransactionsTableAnnotationComposer
   GeneratedColumn<String> get txnNo =>
       $composableBuilder(column: $table.txnNo, builder: (column) => column);
 
+  GeneratedColumn<String> get deleteReason => $composableBuilder(
+      column: $table.deleteReason, builder: (column) => column);
+
+  GeneratedColumn<String> get deleteNote => $composableBuilder(
+      column: $table.deleteNote, builder: (column) => column);
+
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
@@ -4871,6 +5730,8 @@ class $$TransactionsTableTableManager extends RootTableManager<
             Value<String?> rawText = const Value.absent(),
             Value<String?> refNo = const Value.absent(),
             Value<String?> txnNo = const Value.absent(),
+            Value<String?> deleteReason = const Value.absent(),
+            Value<String?> deleteNote = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<bool> isDeleted = const Value.absent(),
@@ -4892,6 +5753,8 @@ class $$TransactionsTableTableManager extends RootTableManager<
             rawText: rawText,
             refNo: refNo,
             txnNo: txnNo,
+            deleteReason: deleteReason,
+            deleteNote: deleteNote,
             createdAt: createdAt,
             updatedAt: updatedAt,
             isDeleted: isDeleted,
@@ -4913,6 +5776,8 @@ class $$TransactionsTableTableManager extends RootTableManager<
             Value<String?> rawText = const Value.absent(),
             Value<String?> refNo = const Value.absent(),
             Value<String?> txnNo = const Value.absent(),
+            Value<String?> deleteReason = const Value.absent(),
+            Value<String?> deleteNote = const Value.absent(),
             required DateTime createdAt,
             required DateTime updatedAt,
             Value<bool> isDeleted = const Value.absent(),
@@ -4934,6 +5799,8 @@ class $$TransactionsTableTableManager extends RootTableManager<
             rawText: rawText,
             refNo: refNo,
             txnNo: txnNo,
+            deleteReason: deleteReason,
+            deleteNote: deleteNote,
             createdAt: createdAt,
             updatedAt: updatedAt,
             isDeleted: isDeleted,
@@ -6517,6 +7384,400 @@ typedef $$AuditLogsTableProcessedTableManager = ProcessedTableManager<
     (AuditLog, BaseReferences<_$AppDatabase, $AuditLogsTable, AuditLog>),
     AuditLog,
     PrefetchHooks Function()>;
+typedef $$PocketMovesTableCreateCompanionBuilder = PocketMovesCompanion
+    Function({
+  required String id,
+  required DateTime date,
+  required double amount,
+  required String fromPocket,
+  required String toPocket,
+  required String memberEmail,
+  Value<String?> note,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<bool> isDeleted,
+  Value<int> rowid,
+});
+typedef $$PocketMovesTableUpdateCompanionBuilder = PocketMovesCompanion
+    Function({
+  Value<String> id,
+  Value<DateTime> date,
+  Value<double> amount,
+  Value<String> fromPocket,
+  Value<String> toPocket,
+  Value<String> memberEmail,
+  Value<String?> note,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<bool> isDeleted,
+  Value<int> rowid,
+});
+
+class $$PocketMovesTableFilterComposer
+    extends Composer<_$AppDatabase, $PocketMovesTable> {
+  $$PocketMovesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get date => $composableBuilder(
+      column: $table.date, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get amount => $composableBuilder(
+      column: $table.amount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get fromPocket => $composableBuilder(
+      column: $table.fromPocket, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get toPocket => $composableBuilder(
+      column: $table.toPocket, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get memberEmail => $composableBuilder(
+      column: $table.memberEmail, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnFilters(column));
+}
+
+class $$PocketMovesTableOrderingComposer
+    extends Composer<_$AppDatabase, $PocketMovesTable> {
+  $$PocketMovesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get date => $composableBuilder(
+      column: $table.date, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get amount => $composableBuilder(
+      column: $table.amount, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get fromPocket => $composableBuilder(
+      column: $table.fromPocket, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get toPocket => $composableBuilder(
+      column: $table.toPocket, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get memberEmail => $composableBuilder(
+      column: $table.memberEmail, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+      column: $table.isDeleted, builder: (column) => ColumnOrderings(column));
+}
+
+class $$PocketMovesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $PocketMovesTable> {
+  $$PocketMovesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<double> get amount =>
+      $composableBuilder(column: $table.amount, builder: (column) => column);
+
+  GeneratedColumn<String> get fromPocket => $composableBuilder(
+      column: $table.fromPocket, builder: (column) => column);
+
+  GeneratedColumn<String> get toPocket =>
+      $composableBuilder(column: $table.toPocket, builder: (column) => column);
+
+  GeneratedColumn<String> get memberEmail => $composableBuilder(
+      column: $table.memberEmail, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
+}
+
+class $$PocketMovesTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $PocketMovesTable,
+    PocketMove,
+    $$PocketMovesTableFilterComposer,
+    $$PocketMovesTableOrderingComposer,
+    $$PocketMovesTableAnnotationComposer,
+    $$PocketMovesTableCreateCompanionBuilder,
+    $$PocketMovesTableUpdateCompanionBuilder,
+    (PocketMove, BaseReferences<_$AppDatabase, $PocketMovesTable, PocketMove>),
+    PocketMove,
+    PrefetchHooks Function()> {
+  $$PocketMovesTableTableManager(_$AppDatabase db, $PocketMovesTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$PocketMovesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$PocketMovesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$PocketMovesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<DateTime> date = const Value.absent(),
+            Value<double> amount = const Value.absent(),
+            Value<String> fromPocket = const Value.absent(),
+            Value<String> toPocket = const Value.absent(),
+            Value<String> memberEmail = const Value.absent(),
+            Value<String?> note = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<bool> isDeleted = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PocketMovesCompanion(
+            id: id,
+            date: date,
+            amount: amount,
+            fromPocket: fromPocket,
+            toPocket: toPocket,
+            memberEmail: memberEmail,
+            note: note,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            isDeleted: isDeleted,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required DateTime date,
+            required double amount,
+            required String fromPocket,
+            required String toPocket,
+            required String memberEmail,
+            Value<String?> note = const Value.absent(),
+            required DateTime createdAt,
+            required DateTime updatedAt,
+            Value<bool> isDeleted = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              PocketMovesCompanion.insert(
+            id: id,
+            date: date,
+            amount: amount,
+            fromPocket: fromPocket,
+            toPocket: toPocket,
+            memberEmail: memberEmail,
+            note: note,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            isDeleted: isDeleted,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$PocketMovesTable, PocketMove>(table),
+                    BaseReferences<_$AppDatabase, $PocketMovesTable,
+                        PocketMove>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$PocketMovesTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $PocketMovesTable,
+    PocketMove,
+    $$PocketMovesTableFilterComposer,
+    $$PocketMovesTableOrderingComposer,
+    $$PocketMovesTableAnnotationComposer,
+    $$PocketMovesTableCreateCompanionBuilder,
+    $$PocketMovesTableUpdateCompanionBuilder,
+    (PocketMove, BaseReferences<_$AppDatabase, $PocketMovesTable, PocketMove>),
+    PocketMove,
+    PrefetchHooks Function()>;
+typedef $$FamilySettingsTableCreateCompanionBuilder = FamilySettingsCompanion
+    Function({
+  required String key,
+  required String value,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$FamilySettingsTableUpdateCompanionBuilder = FamilySettingsCompanion
+    Function({
+  Value<String> key,
+  Value<String> value,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+class $$FamilySettingsTableFilterComposer
+    extends Composer<_$AppDatabase, $FamilySettingsTable> {
+  $$FamilySettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$FamilySettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $FamilySettingsTable> {
+  $$FamilySettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+      column: $table.key, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get value => $composableBuilder(
+      column: $table.value, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$FamilySettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $FamilySettingsTable> {
+  $$FamilySettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$FamilySettingsTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $FamilySettingsTable,
+    FamilySetting,
+    $$FamilySettingsTableFilterComposer,
+    $$FamilySettingsTableOrderingComposer,
+    $$FamilySettingsTableAnnotationComposer,
+    $$FamilySettingsTableCreateCompanionBuilder,
+    $$FamilySettingsTableUpdateCompanionBuilder,
+    (
+      FamilySetting,
+      BaseReferences<_$AppDatabase, $FamilySettingsTable, FamilySetting>
+    ),
+    FamilySetting,
+    PrefetchHooks Function()> {
+  $$FamilySettingsTableTableManager(
+      _$AppDatabase db, $FamilySettingsTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$FamilySettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FamilySettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FamilySettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FamilySettingsCompanion(
+            key: key,
+            value: value,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String key,
+            required String value,
+            required DateTime updatedAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              FamilySettingsCompanion.insert(
+            key: key,
+            value: value,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$FamilySettingsTable, FamilySetting>(table),
+                    BaseReferences<_$AppDatabase, $FamilySettingsTable,
+                        FamilySetting>(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$FamilySettingsTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $FamilySettingsTable,
+    FamilySetting,
+    $$FamilySettingsTableFilterComposer,
+    $$FamilySettingsTableOrderingComposer,
+    $$FamilySettingsTableAnnotationComposer,
+    $$FamilySettingsTableCreateCompanionBuilder,
+    $$FamilySettingsTableUpdateCompanionBuilder,
+    (
+      FamilySetting,
+      BaseReferences<_$AppDatabase, $FamilySettingsTable, FamilySetting>
+    ),
+    FamilySetting,
+    PrefetchHooks Function()>;
 typedef $$SyncQueueTableCreateCompanionBuilder = SyncQueueCompanion Function({
   required String id,
   required String targetTable,
@@ -6881,6 +8142,10 @@ class $AppDatabaseManager {
       $$ConfigParsersTableTableManager(_db, _db.configParsers);
   $$AuditLogsTableTableManager get auditLogs =>
       $$AuditLogsTableTableManager(_db, _db.auditLogs);
+  $$PocketMovesTableTableManager get pocketMoves =>
+      $$PocketMovesTableTableManager(_db, _db.pocketMoves);
+  $$FamilySettingsTableTableManager get familySettings =>
+      $$FamilySettingsTableTableManager(_db, _db.familySettings);
   $$SyncQueueTableTableManager get syncQueue =>
       $$SyncQueueTableTableManager(_db, _db.syncQueue);
   $$SyncMetaTableTableManager get syncMeta =>

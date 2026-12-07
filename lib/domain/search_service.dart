@@ -85,7 +85,9 @@ class SearchService {
       ..limit(perGroupLimit);
 
     final memberQuery = _db.select(_db.members)
-      ..where((m) => m.status.equals('removed').not() & (_contains(m.name, like) | _contains(m.email, like)))
+      ..where((m) =>
+          m.status.equals('removed').not() &
+          (_contains(m.name, like) | _contains(m.email, like)))
       ..orderBy([(m) => OrderingTerm.asc(m.name)])
       ..limit(perGroupLimit);
 

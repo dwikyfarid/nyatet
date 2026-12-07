@@ -45,13 +45,23 @@ class DevSeeder {
     final now = _clock();
     final thisMonth = DateTime(now.year, now.month);
     final lastMonth = DateTime(now.year, now.month - 1);
-    final lastDayThisMonth =
-        now.day < 28 ? (now.day < 1 ? 1 : now.day) : 28;
+    final lastDayThisMonth = now.day < 28 ? (now.day < 1 ? 1 : now.day) : 28;
 
     const merchants = [
-      'GoFood', 'Indomaret', 'Alfamart', 'Grab', 'Pertamina',
-      'Tokopedia', 'Shopee', 'Apotek K-24', 'PLN', 'Telkomsel',
-      'Warteg Bahari', 'Kopi Kenangan', 'Bioskop XXI', 'SPP Sekolah',
+      'GoFood',
+      'Indomaret',
+      'Alfamart',
+      'Grab',
+      'Pertamina',
+      'Tokopedia',
+      'Shopee',
+      'Apotek K-24',
+      'PLN',
+      'Telkomsel',
+      'Warteg Bahari',
+      'Kopi Kenangan',
+      'Bioskop XXI',
+      'SPP Sekolah',
     ];
     const sources = [
       TransactionSource.manual,
@@ -72,7 +82,9 @@ class DevSeeder {
       String? note,
       String? goalId,
     }) {
-      final at = DateTime(date.year, date.month, date.day, 7 + (date.day % 13), 15).toUtc();
+      final at =
+          DateTime(date.year, date.month, date.day, 7 + (date.day % 13), 15)
+              .toUtc();
       return TransactionsCompanion.insert(
         id: const Uuid().v4(),
         date: date,
@@ -188,7 +200,8 @@ class DevSeeder {
 
   /// Tiga tujuan: satu on-track, satu kurang (tanpa alokasi bulanan), satu
   /// tercapai — masing-masing dengan setoran nyata.
-  Future<({String school, String emergency, String holiday})> _seedGoals() async {
+  Future<({String school, String emergency, String holiday})>
+      _seedGoals() async {
     final now = _clock().toUtc();
     final school = const Uuid().v4();
     final emergency = const Uuid().v4();
@@ -230,8 +243,7 @@ class DevSeeder {
     required DateTime lastMonth,
     required List<Category> categories,
   }) async {
-    String key(DateTime d) =>
-        '${d.year}-${d.month.toString().padLeft(2, '0')}';
+    String key(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
     final now = _clock().toUtc();
     final rows = <BudgetsCompanion>[];
     // Lima kategori teratas dapat alokasi rencana.
@@ -254,19 +266,6 @@ class DevSeeder {
           categoryId: c.id,
           type: const Value(BudgetType.allocation),
           allocatedAmount: Value(750000.0 + i * 150000),
-          updatedAt: Value(now),
-        ),
-      );
-    }
-    // Budget (batas) hanya bulan ini untuk tiga kategori pertama.
-    for (var i = 0; i < 3 && i < categories.length; i++) {
-      rows.add(
-        BudgetsCompanion.insert(
-          id: const Uuid().v4(),
-          month: key(thisMonth),
-          categoryId: categories[i].id,
-          type: const Value(BudgetType.limit),
-          limitAmount: Value(1500000.0 + i * 500000),
           updatedAt: Value(now),
         ),
       );

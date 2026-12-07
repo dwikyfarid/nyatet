@@ -55,7 +55,8 @@ void main() {
 
   test('D-45: URL bukan http/https → disabled', () {
     expect(LegalLinkState.resolve('/privasi').action, LegalLinkAction.disabled);
-    expect(LegalLinkState.resolve('ftp://x/y').action, LegalLinkAction.disabled);
+    expect(
+        LegalLinkState.resolve('ftp://x/y').action, LegalLinkAction.disabled);
   });
 
   test('D-45: URL terisi → openBrowser dan launcher dipanggil dengan URI itu',

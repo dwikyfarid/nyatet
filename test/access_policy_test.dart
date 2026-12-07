@@ -95,14 +95,14 @@ void main() {
       expect(policy.canDelete(_txn()).reason, contains('tidak bisa menghapus'));
     });
 
-    test('tidak boleh mengelola kategori/tujuan, tapi boleh setor tujuan', () {
+    test('tidak boleh mengelola kategori/tujuan', () {
       expect(policy.canManageCategories().allowed, isFalse);
       expect(policy.canManageGoals().allowed, isFalse);
-      expect(policy.canDepositToGoal().allowed, isTrue);
     });
   });
 
-  test('D-23: anggota tidak bisa mengedit/menghapus setoran atau penarikan tujuan',
+  test(
+      'D-23: anggota tidak bisa mengedit/menghapus setoran atau penarikan tujuan',
       () {
     final policy = AccessPolicy(
       email: 'anak@example.com',
