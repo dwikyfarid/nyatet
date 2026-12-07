@@ -13,6 +13,7 @@ import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
 import '../domain/budget_repository.dart';
 import '../domain/delete_reason.dart';
+import '../domain/edit_history.dart';
 import '../domain/period_report.dart';
 import '../domain/pocket/family_settings_repository.dart';
 import '../domain/pocket/pocket_ledger.dart';
@@ -40,6 +41,13 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   ref.onDispose(db.close);
   return db;
 });
+
+/// Riwayat edit satu transaksi (hanya bila sesi boleh melihatnya).
+final editHistoryProvider =
+    FutureProvider.autoDispose.family<List<HistoryEntry>, String>(
+  (ref, txnId) => EditHistory(ref.watch(databaseProvider))
+      .historyFor(txnId, policy: ref.watch(accessPolicyProvider)),
+);
 
 final transactionRepositoryProvider = Provider<TransactionRepository>(
   (ref) => TransactionRepository(ref.watch(databaseProvider)),

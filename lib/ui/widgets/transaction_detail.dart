@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
 import '../../domain/delete_reason.dart';
+import '../../domain/edit_history.dart';
 import '../../domain/transaction_service.dart';
 import '../format.dart';
 import '../providers.dart';
@@ -23,8 +24,9 @@ Future<void> showTransactionDetail(
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (ctx) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -115,11 +117,106 @@ Future<void> showTransactionDetail(
                   ],
                 ),
               ),
+            if (policy.canView(txn).allowed) ...[
+              const SizedBox(height: 16),
+              _RiwayatSection(txnId: txn.id),
+            ],
           ],
         ),
       ),
     ),
   );
+}
+
+/// Bagian "Riwayat": memuat audit log transaksi. Tersembunyi bila kosong.
+class _RiwayatSection extends ConsumerWidget {
+  const _RiwayatSection({required this.txnId});
+  final String txnId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final entries = ref.watch(editHistoryProvider(txnId)).value;
+    if (entries == null || entries.isEmpty) return const SizedBox.shrink();
+    final names = ref.watch(memberNamesProvider).value ?? const {};
+    return HistoryList(entries: entries, memberNames: names);
+  }
+}
+
+/// `7 Des 2026 15:03` (hari tanpa nol di depan).
+String _stamp(DateTime ts) {
+  final l = ts.toLocal();
+  final hh = l.hour.toString().padLeft(2, '0');
+  final mm = l.minute.toString().padLeft(2, '0');
+  return '${l.day} ${kBulanPendek[l.month - 1]} ${l.year} $hh:$mm';
+}
+
+/// Daftar riwayat edit: nilai lama dicoret, nilai baru di sebelahnya.
+class HistoryList extends StatelessWidget {
+  const HistoryList({
+    super.key,
+    required this.entries,
+    this.memberNames = const {},
+  });
+
+  final List<HistoryEntry> entries;
+  final Map<String, String> memberNames;
+
+  static String _aksi(String a) => switch (a) {
+        'create' => 'Dibuat',
+        'update' => 'Diubah',
+        'delete' => 'Dihapus',
+        'pocket_move' => 'Pindah kantong',
+        _ => a,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Riwayat', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 8),
+        for (final e in entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${_stamp(e.ts)} · ${memberLabel(memberNames, e.memberEmail)}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                Text(_aksi(e.action), style: theme.textTheme.bodyMedium),
+                for (final c in e.changes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text.rich(TextSpan(children: [
+                      TextSpan(text: '${c.label}: '),
+                      TextSpan(
+                        text: c.before ?? '(kosong)',
+                        style: const TextStyle(
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                      const TextSpan(text: '  '),
+                      TextSpan(
+                        text: c.after ?? '(kosong)',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ])),
+                  ),
+                if (e.deleteReasonLabel != null)
+                  Text(
+                    'Alasan: ${e.deleteReasonLabel}'
+                    '${e.deleteNote != null ? ' — ${e.deleteNote}' : ''}',
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 Future<void> editTransaction(
