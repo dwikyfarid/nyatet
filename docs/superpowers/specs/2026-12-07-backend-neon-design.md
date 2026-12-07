@@ -1,6 +1,6 @@
 # Backend Nyatet di Neon — desain
 
-Tanggal: 7 Des 2026 · Status: usulan, menunggu persetujuan Dwiky
+Tanggal: 7 Des 2026 · Status: disetujui Dwiky ("oke lanjutkan"); project Neon sudah dibuat
 
 ## Keputusan
 - Dwiky (7 Des): backend = **Neon Postgres**, bukan Supabase. Menggantikan bagian
@@ -43,11 +43,20 @@ Postgres (skema nyatet, RLS per keluarga + peran)
 - `NeonSyncTransport` menggantikan `NoopSyncTransport` dengan kontrak `SyncTransport` yang sama
   (push transaksi, pushMaster, pull delta sejak `serverTime`).
 
+## Project Neon (sudah dibuat 7 Des)
+- Project `nyatet` (id `soft-butterfly-48924697`), region Singapura, Postgres 17, database `nyatet`, branch `main`.
+- Neon Auth: `https://ep-fragrant-lab-bi2myoq7.neonauth.c-5.ap-southeast-1.aws.neon.tech/nyatet/auth`
+- Data API: `https://ep-fragrant-lab-bi2myoq7.apirest.c-5.ap-southeast-1.aws.neon.tech/nyatet/rest/v1`
+- Skema + RLS + RPC: `backend/neon/migrations/0001_init.sql` (sudah dijalankan).
+  Uji peran: `backend/neon/tests/rls_test.sql`, 24/24 lulus dan semua data uji di-rollback.
+- Google saat ini memakai kredensial bersama Neon (hanya untuk uji). Untuk rilis perlu Client ID milik sendiri.
+
 ## Skema (ringkas)
+Tabel ada di skema `public` (yang diekspos Data API); fungsi bantu di skema `app` (tidak diekspos).
 Semua tabel punya `id uuid`, `family_id uuid`, `updated_at timestamptz` (diisi trigger
 server), dan `is_deleted` bila datanya bisa dihapus.
 - `families(id, name, created_by, created_at)`
-- `members(id, family_id, user_id → neon_auth.user, email, name, role admin|member, status)`
+- `members(id, family_id, user_id → neon_auth."user", email, name, role admin|member, status)`
   dengan `unique(user_id)`: 1 akun = 1 keluarga.
 - `invites(code char(6), family_id, created_by, expires_at, used_by, used_at)`
 - `transactions`, `categories`, `budgets`, `goals`, `audit_log`: kolom sama dengan tabel drift
@@ -70,10 +79,11 @@ RPC: `create_family(name)`, `create_invite()` (admin, 6 huruf, 7 hari, sekali pa
 `join_family(code)`, `leave_family()`, `delete_my_account()` (F12).
 
 ## Yang perlu disiapkan Dwiky
-1. Buat akun Neon (gratis), 1 project `nyatet`, region Singapura (`aws-ap-southeast-1`).
-2. Aktifkan Neon Auth dan Data API di branch `main`, lalu isi Google OAuth Client ID.
-3. OAuth Client ID Android (SHA-1) + Web di Google Cloud. Ini sudah tercatat di tahap 2 rencana lama.
-4. Beri saya connection string (lewat secret, bukan chat) supaya migrasi dan uji SQL bisa dijalankan.
+1. ~~Akun + project Neon~~ (selesai, lewat konektor Neon).
+2. Google Cloud: OAuth Client ID **Web** (untuk Neon Auth, isi client ID + secret di konsol Neon
+   → Auth → Google) dan **Android** (package `id.nyatet…` + SHA-1 keystore). Di app,
+   `google_sign_in` memakai Web client ID sebagai `serverClientId` supaya ID token cocok dengan Neon Auth.
+3. Setelah Google sendiri aktif: matikan login email/password di Neon Auth (app hanya pakai Google).
 
 ## Tahap (menggantikan tahap 1–3 rencana 5 Des)
 1. **Spike login** (paling berisiko): uji Google ID token → Neon Auth → JWT → Data API dari Flutter.
