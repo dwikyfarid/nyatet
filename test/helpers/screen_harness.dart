@@ -115,6 +115,7 @@ Future<HarnessHandle> pumpScreen(
   Map<String, Object> prefs = const {},
   bool wrapInScaffold = false,
   bool onboardingGate = false,
+  bool neonBackend = false,
   Future<void> Function(AppDatabase db)? seedExtra,
 }) async {
   t.view.physicalSize = size * 3;
@@ -151,7 +152,7 @@ Future<HarnessHandle> pumpScreen(
         // Gerbang tol mati kecuali `onboardingGate: true` (tes gerbang).
         onboardingGateEnabledProvider.overrideWithValue(onboardingGate),
         // Tanpa jaringan: langkah Masuk/Keluarga dari flag lokal.
-        neonBackendEnabledProvider.overrideWithValue(false),
+        neonBackendEnabledProvider.overrideWithValue(neonBackend),
         if (session != null) sessionProvider.overrideWith((ref) => session),
         ...overrides,
       ],

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/onboarding/onboarding_store.dart';
 import '../../domain/onboarding/onboarding_step.dart';
 import '../providers.dart';
+import 'family_step.dart';
+import 'sign_in_step.dart';
 
 /// Membuka layar "Akses notifikasi" Android. Tahap 0: belum ada jembatan
 /// native, jadi tanpa aksi; tahap baca notifikasi mengganti provider ini.
@@ -36,8 +38,11 @@ class StepScreen extends ConsumerWidget {
       final real = ref.watch(householdSetupScreenProvider);
       if (real != null) return real;
     }
+    if (ref.watch(neonBackendEnabledProvider)) {
+      if (step == OnboardingStep.signIn) return const SignInStep();
+      if (step == OnboardingStep.family) return const FamilyStep();
+    }
     final ctrl = ref.read(onboardingStatusProvider.notifier);
-    final theme = Theme.of(context);
     final (body, actions) = switch (step) {
       OnboardingStep.signIn => (
           'Masuk dengan akun Google untuk menyimpan catatan keluarga.',
@@ -99,26 +104,7 @@ class StepScreen extends ConsumerWidget {
           ],
         ),
     };
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Langkah ${stepNumber(step)} dari $kStepCount',
-                  style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              Text(stepTitle(step), style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 16),
-              Text(body, style: theme.textTheme.bodyLarge),
-              const SizedBox(height: 32),
-              for (final a in actions) ...[a, const SizedBox(height: 12)],
-            ],
-          ),
-        ),
-      ),
-    );
+    return StepScaffold(step: step, body: body, actions: actions);
   }
 
   Future<void> _confirmManual(BuildContext context, WidgetRef ref) async {
@@ -151,5 +137,49 @@ class StepScreen extends ConsumerWidget {
       await openSettings();
       await ctrl.refresh();
     }
+  }
+}
+
+/// Kerangka layar langkah: "Langkah N dari M", judul, teks, aksi.
+class StepScaffold extends StatelessWidget {
+  const StepScaffold({
+    super.key,
+    required this.step,
+    required this.body,
+    required this.actions,
+    this.content,
+  });
+
+  final OnboardingStep step;
+  final String body;
+  final List<Widget> actions;
+
+  /// Isian tambahan (mis. formulir) di antara teks dan aksi.
+  final Widget? content;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Langkah ${stepNumber(step)} dari $kStepCount',
+                  style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
+              Text(stepTitle(step), style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 16),
+              Text(body, style: theme.textTheme.bodyLarge),
+              const SizedBox(height: 24),
+              if (content != null) ...[content!, const SizedBox(height: 24)],
+              for (final a in actions) ...[a, const SizedBox(height: 12)],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
