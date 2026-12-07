@@ -128,16 +128,16 @@ class NeonAuthClient {
     }
     final session = await store.read();
     if (session == null) throw const AuthExpired();
-    final res = await _http.get(_u('token'),
-        headers: {'cookie': '$kSessionCookie=$session'});
+    final res = await _http
+        .get(_u('token'), headers: {'cookie': '$kSessionCookie=$session'});
     if (res.statusCode == 401 || res.statusCode == 403) {
       await store.clear();
       _jwt = null;
       throw const AuthExpired();
     }
     if (res.statusCode != 200) throw AuthRejected(res.statusCode, res.body);
-    final token = (jsonDecode(res.body) as Map<String, dynamic>)['token']
-        as String;
+    final token =
+        (jsonDecode(res.body) as Map<String, dynamic>)['token'] as String;
     final expSec = _claims(token)?['exp'];
     _jwt = token;
     _jwtExp = expSec is int
@@ -163,8 +163,8 @@ class NeonAuthClient {
 
   static String? _sessionFromSetCookie(String? header) {
     if (header == null) return null;
-    final m = RegExp('${RegExp.escape(kSessionCookie)}=([^;,]+)')
-        .firstMatch(header);
+    final m =
+        RegExp('${RegExp.escape(kSessionCookie)}=([^;,]+)').firstMatch(header);
     return m?.group(1);
   }
 }
