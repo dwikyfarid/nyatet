@@ -11,10 +11,15 @@ import '../providers.dart';
 final openNotificationSettingsProvider =
     Provider<Future<void> Function()>((ref) => () async {});
 
+/// Isi langkah setup kantong. Slot: layar aslinya dibuat di thread kantong
+/// (ganti provider ini); bawaan = tombol tiruan tahap 0.
+final householdSetupScreenProvider = Provider<Widget?>((ref) => null);
+
 /// Judul langkah (dipakai juga oleh gerbang catat: "Selesaikan dulu: …").
 String stepTitle(OnboardingStep step) => switch (step) {
       OnboardingStep.signIn => 'Masuk',
       OnboardingStep.family => 'Keluarga',
+      OnboardingStep.householdSetup => 'Tujuan & kantong',
       OnboardingStep.notificationAccess => 'Catat otomatis',
       OnboardingStep.tutorial => 'Cara pakai',
     };
@@ -27,6 +32,10 @@ class StepScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (step == OnboardingStep.householdSetup) {
+      final real = ref.watch(householdSetupScreenProvider);
+      if (real != null) return real;
+    }
     final ctrl = ref.read(onboardingStatusProvider.notifier);
     final theme = Theme.of(context);
     final (body, actions) = switch (step) {
@@ -49,6 +58,17 @@ class StepScreen extends ConsumerWidget {
             OutlinedButton(
               onPressed: () => ctrl.markLocal(LocalOnboardingProbe.familyKey),
               child: const Text('Gabung dengan kode'),
+            ),
+          ],
+        ),
+      OnboardingStep.householdSetup => (
+          'Isi perkiraan pemasukan dan uang sekarang, buat satu tujuan, '
+              'lalu bagi alokasi ke kantong.',
+          [
+            FilledButton(
+              onPressed: () =>
+                  ctrl.markLocal(LocalOnboardingProbe.householdKey),
+              child: const Text('Mulai atur'),
             ),
           ],
         ),
@@ -86,7 +106,7 @@ class StepScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Langkah ${stepNumber(step)} dari 4',
+              Text('Langkah ${stepNumber(step)} dari $kStepCount',
                   style: theme.textTheme.labelLarge),
               const SizedBox(height: 8),
               Text(stepTitle(step), style: theme.textTheme.headlineSmall),

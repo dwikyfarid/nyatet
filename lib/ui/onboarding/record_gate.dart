@@ -44,7 +44,8 @@ Future<bool> ensureReadyToRecord(BuildContext context) async {
               Text('Selesaikan dulu: ${stepTitle(step)}',
                   style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 8),
-              Text('Langkah ${stepNumber(step)} dari 4 belum selesai.'),
+              Text(
+                  'Langkah ${stepNumber(step)} dari $kStepCount belum selesai.'),
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: () => Navigator.pop(context, true),

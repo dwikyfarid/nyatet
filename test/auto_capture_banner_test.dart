@@ -14,6 +14,8 @@ class _Probe implements OnboardingProbe {
   @override
   Future<bool> hasFamily() async => true;
   @override
+  Future<bool> hasHouseholdSetup() async => true;
+  @override
   Future<bool> hasNotificationAccess() async => notif;
 }
 

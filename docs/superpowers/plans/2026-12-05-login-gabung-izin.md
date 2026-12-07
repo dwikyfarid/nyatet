@@ -21,6 +21,8 @@
 - Copy bahasa Indonesia, gaya cockpit v2 (SPEC-UI-v2 §1). Uji layar wajib lolos `screen_harness` (360dp, skala teks 1.0/1.3).
 - Menu pengujian tidak boleh ada di build rilis (D-47).
 
+> **Tambahan 7 Des 2026:** langkah `householdSetup` (setup kantong, hanya admin; anggota dianggap selesai) disisipkan setelah `family`, sebelum `notificationAccess` — dari desain `docs/superpowers/specs/2026-12-07-kantong-design.md` (branch `claude/project-thread-pjku8j`). Gerbang jadi 5 langkah. Kontrak: `OnboardingProbe.hasHouseholdSetup()` (dihitung dari data), slot layar `householdSetupScreenProvider` (null = tombol tiruan).
+
 ## Strategi & urutan tahap
 
 Tiap tahap = 1 PR, bisa diuji sendiri, maks 2 PR terbuka (D-69).

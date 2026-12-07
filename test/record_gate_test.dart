@@ -10,14 +10,21 @@ import 'package:nyatet/ui/providers.dart';
 import 'helpers/screen_harness.dart';
 
 class FakeProbe implements OnboardingProbe {
-  FakeProbe({this.signedIn = true, this.family = true, this.notif = true});
+  FakeProbe(
+      {this.signedIn = true,
+      this.family = true,
+      this.household = true,
+      this.notif = true});
   bool signedIn;
   bool family;
+  bool household;
   bool notif;
   @override
   Future<bool> isSignedIn() async => signedIn;
   @override
   Future<bool> hasFamily() async => family;
+  @override
+  Future<bool> hasHouseholdSetup() async => household;
   @override
   Future<bool> hasNotificationAccess() async => notif;
 }
@@ -76,6 +83,7 @@ void main() {
           OnboardingStore.tutorialKey: true,
           OnboardingStore.declinedKey: true,
           LocalOnboardingProbe.signedInKey: true,
+          LocalOnboardingProbe.householdKey: true,
         },
         overrides: [
           onboardingProbeProvider
@@ -85,7 +93,7 @@ void main() {
     await settleScreen(t, h);
     await t.tap(find.text('Lanjutkan'));
     await settleScreen(t, h);
-    expect(find.text('Langkah 2 dari 4'), findsOneWidget);
+    expect(find.text('Langkah 2 dari 5'), findsOneWidget);
     await t.tap(find.text('Buat buku keluarga baru'));
     await settleScreen(t, h);
     expect(find.text('CATAT'), findsOneWidget);
@@ -141,7 +149,7 @@ void main() {
     expect(find.text('Selesaikan dulu: Catat otomatis'), findsOneWidget);
     await t.tap(find.text('Lanjutkan'));
     await settleScreen(t, h);
-    expect(find.text('Langkah 3 dari 4'), findsOneWidget);
+    expect(find.text('Langkah 4 dari 5'), findsOneWidget);
     probe.notif = true;
     await t.tap(find.text('Buka Pengaturan'));
     await settleScreen(t, h);

@@ -10,11 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 class FakeProbe implements OnboardingProbe {
   bool signedIn = false;
   bool family = false;
+  bool household = false;
   bool notif = false;
   @override
   Future<bool> isSignedIn() async => signedIn;
   @override
   Future<bool> hasFamily() async => family;
+  @override
+  Future<bool> hasHouseholdSetup() async => household;
   @override
   Future<bool> hasNotificationAccess() async => notif;
 }
@@ -32,6 +35,7 @@ void main() {
     final probe = FakeProbe()
       ..signedIn = true
       ..family = true
+      ..household = true
       ..notif = true;
     final store = OnboardingStore(probe);
     expect(
@@ -56,13 +60,15 @@ void main() {
     const p = LocalOnboardingProbe();
     expect(await p.isSignedIn(), isTrue);
     expect(await p.hasFamily(), isTrue);
+    expect(await p.hasHouseholdSetup(), isFalse);
     expect(await p.hasNotificationAccess(), isFalse);
   });
 
   test('controller: tolak izin & tutorial memajukan langkah', () async {
     final probe = FakeProbe()
       ..signedIn = true
-      ..family = true;
+      ..family = true
+      ..household = true;
     final c = ProviderContainer(
         overrides: [onboardingProbeProvider.overrideWithValue(probe)]);
     addTearDown(c.dispose);

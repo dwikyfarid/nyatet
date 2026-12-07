@@ -13,6 +13,11 @@ abstract interface class OnboardingProbe {
   /// Whether pengguna sudah tergabung di satu buku keluarga.
   Future<bool> hasFamily();
 
+  /// Whether setup kantong selesai: dihitung dari data (≥1 tujuan aktif,
+  /// ≥1 alokasi > 0, perkiraan pemasukan + saldo awal terisi). Anggota
+  /// (bukan admin) selalu `true`.
+  Future<bool> hasHouseholdSetup();
+
   /// Whether akses notifikasi Android sedang menyala.
   Future<bool> hasNotificationAccess();
 }
@@ -23,6 +28,7 @@ class LocalOnboardingProbe implements OnboardingProbe {
 
   static const signedInKey = 'onb.signedIn';
   static const familyKey = 'onb.family';
+  static const householdKey = 'onb.household';
 
   @override
   Future<bool> isSignedIn() async =>
@@ -31,6 +37,10 @@ class LocalOnboardingProbe implements OnboardingProbe {
   @override
   Future<bool> hasFamily() async =>
       (await SharedPreferences.getInstance()).getBool(familyKey) ?? false;
+
+  @override
+  Future<bool> hasHouseholdSetup() async =>
+      (await SharedPreferences.getInstance()).getBool(householdKey) ?? false;
 
   @override
   Future<bool> hasNotificationAccess() async => false;
@@ -52,6 +62,7 @@ class OnboardingStore {
     final done = <OnboardingStep>{
       if (await probe.isSignedIn()) OnboardingStep.signIn,
       if (await probe.hasFamily()) OnboardingStep.family,
+      if (await probe.hasHouseholdSetup()) OnboardingStep.householdSetup,
       if (await probe.hasNotificationAccess())
         OnboardingStep.notificationAccess,
       if (prefs.getBool(tutorialKey) ?? false) OnboardingStep.tutorial,

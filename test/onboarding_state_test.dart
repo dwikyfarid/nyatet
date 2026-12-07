@@ -10,10 +10,19 @@ void main() {
         isNull);
   });
 
+  test('setup kantong setelah keluarga, sebelum izin notifikasi', () {
+    expect(
+        nextStep(const OnboardingStatus(
+            done: {OnboardingStep.signIn, OnboardingStep.family})),
+        OnboardingStep.householdSetup);
+  });
+
   test('izin ditolak = boleh lanjut, catat otomatis mati', () {
-    const s = OnboardingStatus(
-        done: {OnboardingStep.signIn, OnboardingStep.family},
-        notificationDeclined: true);
+    const s = OnboardingStatus(done: {
+      OnboardingStep.signIn,
+      OnboardingStep.family,
+      OnboardingStep.householdSetup
+    }, notificationDeclined: true);
     expect(nextStep(s), OnboardingStep.tutorial);
     expect(autoCaptureOff(s), isTrue);
   });
@@ -23,6 +32,7 @@ void main() {
     const s = OnboardingStatus(done: {
       OnboardingStep.signIn,
       OnboardingStep.family,
+      OnboardingStep.householdSetup,
       OnboardingStep.tutorial,
     });
     expect(nextStep(s), OnboardingStep.notificationAccess);
@@ -33,6 +43,8 @@ void main() {
 
   test('nomor langkah', () {
     expect(stepNumber(OnboardingStep.signIn), 1);
-    expect(stepNumber(OnboardingStep.tutorial), 4);
+    expect(stepNumber(OnboardingStep.householdSetup), 3);
+    expect(stepNumber(OnboardingStep.tutorial), 5);
+    expect(kStepCount, 5);
   });
 }

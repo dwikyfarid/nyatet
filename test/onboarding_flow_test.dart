@@ -8,14 +8,21 @@ import 'package:nyatet/ui/providers.dart';
 import 'helpers/screen_harness.dart';
 
 class FakeProbe implements OnboardingProbe {
-  FakeProbe({this.signedIn = false, this.family = false, this.notif = false});
+  FakeProbe(
+      {this.signedIn = false,
+      this.family = false,
+      this.household = false,
+      this.notif = false});
   bool signedIn;
   bool family;
+  bool household;
   bool notif;
   @override
   Future<bool> isSignedIn() async => signedIn;
   @override
   Future<bool> hasFamily() async => family;
+  @override
+  Future<bool> hasHouseholdSetup() async => household;
   @override
   Future<bool> hasNotificationAccess() async => notif;
 }
@@ -32,7 +39,7 @@ void main() {
         seed: false,
         onboardingGate: true,
         overrides: [onboardingProbeProvider.overrideWithValue(FakeProbe())]);
-    expect(find.text('Langkah 1 dari 4'), findsOneWidget);
+    expect(find.text('Langkah 1 dari 5'), findsOneWidget);
     expect(find.text('HOME'), findsNothing);
   });
 
@@ -44,7 +51,7 @@ void main() {
         overrides: [
           onboardingProbeProvider.overrideWithValue(FakeProbe(signedIn: true))
         ]);
-    expect(find.text('Langkah 2 dari 4'), findsOneWidget);
+    expect(find.text('Langkah 2 dari 5'), findsOneWidget);
     expect(find.text('Nanti saja'), findsNothing);
   });
 
@@ -55,11 +62,11 @@ void main() {
         seed: false,
         onboardingGate: true,
         overrides: [
-          onboardingProbeProvider
-              .overrideWithValue(FakeProbe(signedIn: true, family: true))
+          onboardingProbeProvider.overrideWithValue(
+              FakeProbe(signedIn: true, family: true, household: true))
         ]);
     expect(find.text('Catat otomatis'), findsOneWidget);
-    expect(find.text('Langkah 3 dari 4'), findsOneWidget);
+    expect(find.text('Langkah 4 dari 5'), findsOneWidget);
     expect(find.text('Buka Pengaturan'), findsOneWidget);
     expect(find.text('Nanti saja'), findsNothing);
     await t.tap(find.text('Catat manual saja'));
@@ -71,7 +78,7 @@ void main() {
   });
 
   testWidgets('izin menyala lalu app resumed → tutorial', (t) async {
-    final probe = FakeProbe(signedIn: true, family: true);
+    final probe = FakeProbe(signedIn: true, family: true, household: true);
     final h = await pumpScreen(t, const OnboardingFlow(child: _home),
         seed: false,
         onboardingGate: true,
@@ -92,8 +99,8 @@ void main() {
           OnboardingStore.tutorialKey: true
         },
         overrides: [
-          onboardingProbeProvider.overrideWithValue(
-              FakeProbe(signedIn: true, family: true, notif: true))
+          onboardingProbeProvider.overrideWithValue(FakeProbe(
+              signedIn: true, family: true, household: true, notif: true))
         ]);
     expect(find.text('HOME'), findsOneWidget);
   });
@@ -107,5 +114,20 @@ void main() {
           onboardingProbeProvider.overrideWithValue(FakeProbe()),
         ]);
     expect(find.text('HOME'), findsOneWidget);
+  });
+
+  testWidgetsScaled('admin baru: setelah keluarga → langkah setup kantong',
+      (t, scale) async {
+    await pumpScreen(t, const OnboardingFlow(child: _home),
+        textScale: scale,
+        seed: false,
+        onboardingGate: true,
+        overrides: [
+          onboardingProbeProvider
+              .overrideWithValue(FakeProbe(signedIn: true, family: true))
+        ]);
+    expect(find.text('Langkah 3 dari 5'), findsOneWidget);
+    expect(find.text('Tujuan & kantong'), findsOneWidget);
+    expect(find.text('Nanti saja'), findsNothing);
   });
 }

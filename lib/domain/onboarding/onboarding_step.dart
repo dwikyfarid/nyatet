@@ -3,7 +3,19 @@
 library;
 
 /// Langkah onboarding, urutan enum = urutan tol.
-enum OnboardingStep { signIn, family, notificationAccess, tutorial }
+enum OnboardingStep {
+  signIn,
+  family,
+
+  /// Admin: perkiraan pemasukan + saldo awal, ≥1 tujuan, ≥1 alokasi > 0
+  /// (desain kantong 2026-12-07). Anggota dianggap selesai.
+  householdSetup,
+  notificationAccess,
+  tutorial,
+}
+
+/// Jumlah langkah tol (untuk "Langkah N dari [kStepCount]").
+final int kStepCount = OnboardingStep.values.length;
 
 /// Status langkah saat ini.
 class OnboardingStatus {
@@ -46,5 +58,5 @@ OnboardingStep? nextStep(OnboardingStatus s) {
 bool autoCaptureOff(OnboardingStatus s) =>
     !s.done.contains(OnboardingStep.notificationAccess);
 
-/// Nomor langkah 1..4 untuk indikator "Langkah N dari 4".
+/// Nomor langkah 1..[kStepCount] untuk indikator "Langkah N dari M".
 int stepNumber(OnboardingStep s) => s.index + 1;
