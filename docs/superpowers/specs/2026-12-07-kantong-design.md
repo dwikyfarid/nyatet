@@ -58,7 +58,7 @@ Usulan Claude yang belum dibantah Dwiky (anggap berlaku, boleh dikoreksi):
 - Draf dari notifikasi dan OCR: alurnya sama, kantong = kategori yang dipilih saat konfirmasi.
 
 ## Alur layar
-- **Setup awal (langkah gerbang onboarding).** Setelah keluarga dibuat, admin mengisi perkiraan pemasukan + uang sekarang, membuat ≥1 tujuan, dan mengisi alokasi ≥1 kantong. Status selesai dihitung dari data (ada ≥1 tujuan aktif dan ≥1 alokasi > 0), bukan bendera. Anggota melewati langkah ini. Gerbang ada di rencana thread login (`OnboardingStep`, `ensureReadyToRecord`, plan `docs/superpowers/plans/2026-12-05-login-gabung-izin.md` di branch `claude/project-thread-3q42a9`). Posisi langkah: setelah Keluarga, sebelum Izin notifikasi (usulan; disepakati dengan thread login).
+- **Setup awal (langkah gerbang onboarding).** Setelah keluarga dibuat, admin mengisi perkiraan pemasukan + uang sekarang, membuat ≥1 tujuan, dan mengisi alokasi ≥1 kantong. Status selesai dihitung dari data (ada ≥1 tujuan aktif dan ≥1 alokasi > 0), bukan bendera. Anggota melewati langkah ini. Gerbang = tahap 0 dari thread login (PR #29) (`OnboardingStep`, `ensureReadyToRecord`, plan `docs/superpowers/plans/2026-12-05-login-gabung-izin.md` di branch `claude/project-thread-3q42a9`). Posisi langkah: setelah Keluarga, sebelum Izin notifikasi (usulan; disepakati dengan thread login).
 - **Beranda = layer 1 + 2.** Atas: Total kas. Di bawahnya baris Belum dibagi (merah bila > 0, ketuk → layar Bagi), lalu daftar kantong dengan saldo (merah bila minus, amber bila sisa ≤ 20% alokasi bulan ini). Ketuk kantong → layer 3.
 - **Layer 3 = daftar transaksi kantong itu** (masuk/keluar dan bagi), memakai daftar transaksi yang sudah ada dengan filter kantong.
 - **Layar Bagi.** Terbuka otomatis setelah menyimpan pemasukan, dan dari baris Belum dibagi. Isian awal = alokasi tiap kantong, dipotong bila uangnya tidak cukup. Bisa juga memindah antar-kantong (menutup kantong minus).
@@ -77,7 +77,7 @@ Usulan Claude yang belum dibantah Dwiky (anggap berlaku, boleh dikoreksi):
 
 ## Keputusan Dwiky lanjutan (7 Des 2026)
 10. **Hanya admin yang membagi** uang ke kantong. Pemasukan anggota tetap masuk Belum dibagi sampai admin membagi; layar Bagi tidak terbuka otomatis untuk anggota (anggota melihat "menunggu dibagi admin").
-11. **Anggota melihat saldo kantong lewat setelan global** yang dinyalakan/dimatikan admin. Saat menyala: anggota melihat Total kas + saldo kantong, bukan rincian transaksi orang lain. Default mati (usulan Claude, sesuai D-03).
+11. **Anggota melihat saldo kantong lewat setelan global** yang dinyalakan/dimatikan admin. Saat menyala: anggota melihat Total kas + saldo kantong, bukan rincian transaksi orang lain. Default mati (usulan Claude, sesuai D-03). Memperluas sakelar admin yang sudah ada "Tampilkan Alokasi untuk anak" (keputusan 3 Des), bukan sakelar baru.
 12. **Setup hari pertama:** admin mengetik **perkiraan pemasukan per bulan** dan **uang yang ada sekarang** (masuk ke Belum dibagi sebagai saldo pembuka). Perkiraan pemasukan dipakai sebagai patokan isi alokasi.
 13. **Rata-rata pemasukan dihitung app** dari transaksi: median pemasukan per bulan dari 3 bulan penuh terakhir (hitungan sederhana di HP, bukan ML, karena data per keluarga sedikit dan angkanya harus bisa dijelaskan saat diketuk). Muncul sebagai saran setelah ≥1 bulan penuh riwayat; admin bisa terima, ubah, atau abaikan.
 14. **Alasan hapus transaksi.** Setiap hapus (soft delete) memilih satu alasan, disimpan di transaksi dan audit_log, lalu dihitung per alasan untuk bahan perbaikan:
