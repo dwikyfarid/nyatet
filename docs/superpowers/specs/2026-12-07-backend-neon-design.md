@@ -81,7 +81,7 @@ RPC: `create_family(name)`, `create_invite()` (admin, 6 huruf, 7 hari, sekali pa
 ## Yang perlu disiapkan Dwiky
 1. ~~Akun + project Neon~~ (selesai, lewat konektor Neon).
 2. Google Cloud: OAuth Client ID **Web** (untuk Neon Auth, isi client ID + secret di konsol Neon
-   → Auth → Google) dan **Android** (package `id.nyatet…` + SHA-1 keystore). Di app,
+   → Auth → Google) dan **Android** (package `com.nyatet.nyatet` + SHA-1 keystore). Di app,
    `google_sign_in` memakai Web client ID sebagai `serverClientId` supaya ID token cocok dengan Neon Auth.
 3. Setelah Google sendiri aktif: matikan login email/password di Neon Auth (app hanya pakai Google).
 
