@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../data/database/app_database.dart';
+import '../../domain/allocation_repository.dart';
 import '../../domain/transaction_service.dart';
+import '../format.dart';
 import '../providers.dart';
 import '../v2/date_field.dart';
 import '../v2/state_views.dart';
@@ -25,6 +27,8 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   String _amount = '';
   String _type = TransactionType.outFlow;
   String? _categoryId;
+  bool _fromGoal = false;
+  String? _goalId;
   DateTime _date = DateTime.now();
   String _memberEmail = '';
   final _noteController = TextEditingController();
@@ -85,6 +89,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       setState(() => _error = 'Nominal wajib diisi');
       return;
     }
+    if (_showGoalPocket && _fromGoal && _goalId == null) {
+      setState(() => _error = 'Pilih tujuan dulu');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -97,6 +105,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
             type: _type,
             amount: _value,
             categoryId: _categoryId,
+            goalId: _showGoalPocket && _fromGoal ? _goalId : null,
             memberEmail: _memberEmail.isEmpty ? policy.email : _memberEmail,
             note: _noteController.text.trim().isEmpty
                 ? null
@@ -123,6 +132,11 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     } on AccessDenied catch (e) {
       setState(() {
         _error = e.reason;
+        _saving = false;
+      });
+    } on AllocationRuleViolation catch (e) {
+      setState(() {
+        _error = e.message;
         _saving = false;
       });
     } catch (e) {
@@ -179,9 +193,59 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     }
   }
 
+  Widget _goalPocketSection() {
+    final goals = [
+      for (final p in ref.watch(goalsProvider).value ?? const <GoalProgress>[])
+        if (p.goal.status == 'active') p,
+    ];
+    if (goals.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SwitchListTile(
+          key: const Key('catat-dari-tujuan'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Dari kantong tujuan'),
+          value: _fromGoal,
+          onChanged: (v) => setState(() {
+            _fromGoal = v;
+            if (!v) _goalId = null;
+          }),
+        ),
+        if (_fromGoal)
+          DropdownButtonFormField<String>(
+            key: const Key('catat-pilih-tujuan'),
+            isExpanded: true,
+            initialValue: _goalId,
+            decoration: const InputDecoration(
+              labelText: 'Pilih tujuan',
+              border: OutlineInputBorder(),
+            ),
+            items: [
+              for (final p in goals)
+                DropdownMenuItem(
+                  value: p.goal.id,
+                  child: Text(
+                    '${p.goal.name} · ${formatRupiah(p.collected)}',
+                  ),
+                ),
+            ],
+            onChanged: (v) => setState(() => _goalId = v),
+          ),
+      ],
+    );
+  }
+
+  /// "Dari kantong tujuan": hanya admin, Keluar, dan kantong sudah dimulai.
+  bool get _showGoalPocket =>
+      _type == TransactionType.outFlow &&
+      ref.read(sessionProvider).isAdmin &&
+      ref.read(cutoverProvider).value != null;
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
+    ref.watch(cutoverProvider);
     if (_memberEmail.isEmpty) _memberEmail = session.email;
     final categories = ref.watch(categoriesProvider);
 
@@ -239,9 +303,12 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                       _type = v.first;
                       // Kategori jenis lain tidak berlaku lagi.
                       _categoryId = null;
+                      _fromGoal = false;
+                      _goalId = null;
                     }),
                   ),
                 ),
+                if (_showGoalPocket) _goalPocketSection(),
                 // Transfer antar-rekening sendiri tidak berkategori.
                 if (_type != TransactionType.transfer) ...[
                   const SizedBox(height: 12),

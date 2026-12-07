@@ -161,12 +161,6 @@ void main() {
       categoryId: cats.first.id,
       amount: 300000,
     );
-    await allocations.setLimit(
-      policy: admin,
-      monthKey: '2026-11',
-      categoryId: cats.first.id,
-      amount: 500000,
-    );
     await allocations.createGoal(
       policy: admin,
       name: 'Dana Sekolah',
@@ -180,7 +174,7 @@ void main() {
     // Enum budget disamakan dengan Sheet (D-22).
     final types =
         (await db.select(db.budgets).get()).map((b) => b.type).toSet();
-    expect(types, {BudgetType.allocation, BudgetType.limit});
+    expect(types, {BudgetType.allocation});
     expect(BudgetType.allocation, 'alokasi');
     expect(BudgetType.limit, 'budget');
 

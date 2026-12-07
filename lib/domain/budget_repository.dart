@@ -10,61 +10,48 @@ import 'pocket/pocket_id.dart';
 import 'pocket/pocket_repository.dart';
 import 'report_service.dart';
 
-/// Ambang peringatan budget (F7): hijau <80%, amber ≥80%, merah ≥100%.
-enum BudgetLevel { aman, waspada, lewat }
-
-/// Satu baris L8: budget (batas) satu kategori pada satu bulan, dibandingkan
-/// dengan **terpakai saja** (D-17: setoran tujuan tidak memakan budget).
+/// Satu baris L8: alokasi satu kategori pada satu bulan, dibandingkan dengan
+/// **terpakai saja** (D-17: setoran tujuan tidak memakan alokasi). Peringatan
+/// amber/merah berasal dari saldo kantong kategori ([balance]).
 class CategoryBudgetStatus {
   const CategoryBudgetStatus({
     required this.category,
-    required this.limit,
+    required this.allocation,
     required this.spent,
+    this.balance,
   });
 
   final Category category;
-  final double limit;
 
-  /// Hanya kategori pengeluaran yang punya budget (D-34).
+  /// Alokasi bulan ini (0 = belum ada).
+  final double allocation;
+
+  /// Saldo kantong kategori; null bila kantong belum dimulai.
+  final double? balance;
+
+  /// Hanya kategori pengeluaran yang punya alokasi/kantong (D-34).
   bool get isExpense => category.type == TransactionType.outFlow;
 
   /// Konsumsi (`type = out`) kategori ini pada bulan berjalan.
   final double spent;
 
-  double get ratio => limit <= 0 ? 0 : spent / limit;
+  double get ratio => allocation <= 0 ? 0 : spent / allocation;
 
-  bool get hasBudget => isExpense && limit > 0;
-
-  BudgetLevel get level {
-    if (!hasBudget) return BudgetLevel.aman;
-    if (ratio >= 1) return BudgetLevel.lewat;
-    if (ratio >= 0.8) return BudgetLevel.waspada;
-    return BudgetLevel.aman;
-  }
+  bool get hasAllocation => isExpense && allocation > 0;
 
   /// Selalu teks persen + panah (UX-01: warna tidak boleh jadi satu-satunya
-  /// penanda). D-11 mengunci arti panah: ▲ = masuk, ▼ = keluar. Baris budget
-  /// adalah kategori pengeluaran, jadi panahnya selalu ▼; tingkat bahaya
-  /// ditulis sebagai teks ("mendekati batas"/"melewati batas") + warna.
+  /// penanda). D-11: ▼ = keluar; baris ini selalu kategori pengeluaran.
   String get percentLabel {
-    if (!isExpense) return 'tanpa budget';
-    if (!hasBudget) return 'belum ada budget';
+    if (!isExpense) return 'tanpa alokasi';
+    if (!hasAllocation) return 'belum ada alokasi';
     final pct = (ratio * 100).round();
     return '$pct% ▼';
   }
 
-  String get levelLabel => !isExpense
-      ? 'masuk · tanpa budget'
-      : switch (level) {
-          BudgetLevel.aman => 'aman',
-          BudgetLevel.waspada => 'mendekati batas',
-          BudgetLevel.lewat => 'melewati batas',
-        };
-
-  String get spentLabel => '${rupiah(spent)} / ${rupiah(limit)}';
+  String get spentLabel => '${rupiah(spent)} / ${rupiah(allocation)}';
 }
 
-/// F7 — kategori & budget bulanan. Semua tulisan admin saja; perhitungan
+/// F7 — kategori & alokasi bulanan. Semua tulisan admin saja; perhitungan
 /// "terpakai" memakai [ReportService] keranjang `terpakai` sehingga setoran
 /// tujuan tidak pernah ikut (D-17).
 class BudgetRepository {
@@ -88,14 +75,19 @@ class BudgetRepository {
       categoriesQuery.where((c) => c.isActive.equals(true));
     }
     final categories = await categoriesQuery.get();
-    final limits = await (_db.select(_db.budgets)
+    final allocations = await (_db.select(_db.budgets)
           ..where(
-            (b) => b.month.equals(monthKey) & b.type.equals(BudgetType.limit),
+            (b) =>
+                b.month.equals(monthKey) & b.type.equals(BudgetType.allocation),
           ))
         .get();
-    final limitByCategory = {
-      for (final b in limits) b.categoryId: b.limitAmount,
+    final allocationByCategory = {
+      for (final b in allocations) b.categoryId: b.allocatedAmount,
     };
+    final balances = await _pockets?.balances(policy);
+    // Kantong belum dimulai (cutover belum diset) = semua nol, tanpa saldo.
+    final hasPockets = balances != null &&
+        (balances.byPocket.isNotEmpty || balances.totalKas != 0);
 
     // Hanya keranjang `terpakai` — bukan out + goal_deposit.
     final rows = await _reports.listBasket(policy, month, Basket.terpakai);
@@ -109,9 +101,12 @@ class BudgetRepository {
       for (final c in categories)
         CategoryBudgetStatus(
           category: c,
-          limit: c.type == TransactionType.outFlow
-              ? (limitByCategory[c.id] ?? 0)
+          allocation: c.type == TransactionType.outFlow
+              ? (allocationByCategory[c.id] ?? 0)
               : 0,
+          balance: hasPockets && c.type == TransactionType.outFlow
+              ? (balances.byPocket[CategoryPocket(c.id)] ?? 0)
+              : null,
           // Kategori masuk tidak punya budget; angka "terpakai" tetap 0
           // karena keranjang terpakai hanya berisi `out`.
           spent: spentByCategory[c.id] ?? 0,

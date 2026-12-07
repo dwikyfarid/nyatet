@@ -363,7 +363,7 @@ class GoalHeader extends ConsumerWidget {
   }
 }
 
-/// Detail tujuan: kartu ringkas + riwayat setoran/penarikan. Ketuk baris →
+/// Detail tujuan: kartu ringkas + riwayat (termasuk pengeluaran dari kantong tujuan). Ketuk baris →
 /// Detail transaksi.
 class GoalDetailScreen extends ConsumerWidget {
   const GoalDetailScreen({super.key, required this.goalId});
@@ -396,7 +396,7 @@ class GoalDetailScreen extends ConsumerWidget {
                       const Center(child: CircularProgressIndicator()),
                   error: (e, _) => Text('Gagal memuat riwayat: $e'),
                   data: (rows) => rows.isEmpty
-                      ? const Text('Belum ada setoran')
+                      ? const Text('Belum ada riwayat')
                       : Column(
                           children: [
                             for (final txn in rows) _HistoryRow(txn: txn),

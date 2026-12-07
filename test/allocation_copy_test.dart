@@ -75,7 +75,7 @@ void main() {
       fromMonthKey: '2026-10',
       toMonthKey: '2026-11',
     );
-    expect((r.copied, r.skipped, r.total, r.planned), (2, 0, 2200000.0, false));
+    expect((r.copied, r.total, r.planned), (2, 2200000.0, false));
     final nov = await amounts('2026-11');
     expect(nov[ids['Makan']], 1000000);
     expect(nov[ids['Transport']], 500000);
@@ -85,7 +85,7 @@ void main() {
     expect(queue.where((q) => q.targetTable == 'budgets').length, 2);
   });
 
-  test('kategori masuk tidak disalin; di atas budget bulan tujuan dilewati',
+  test('kategori masuk tidak disalin; baris budget lama tidak membatasi',
       () async {
     await put('2026-10', 'Gaji', 400000);
     await put('2026-10', 'Makan', 1000000);
@@ -97,9 +97,10 @@ void main() {
       fromMonthKey: '2026-10',
       toMonthKey: '2026-11',
     );
-    expect((r.copied, r.skipped), (1, 1));
+    expect(r.copied, 2);
     final nov = await amounts('2026-11');
-    expect(nov.keys, [ids['Makan']]);
+    expect(nov.keys.toSet(), {ids['Makan'], ids['Transport']});
+    expect(nov[ids['Transport']], 500000);
   });
 
   test('total melebihi masuk: ditolak, tidak ada yang ditulis', () async {

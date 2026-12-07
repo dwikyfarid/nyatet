@@ -180,25 +180,27 @@ void main() {
     expect(await allocations.allocationsFor('2026-11'), hasLength(1));
   });
 
-  test('F10: alokasi tidak boleh melebihi budget kategori', () async {
+  test('F10: baris budget lama tidak lagi membatasi alokasi', () async {
     await add(type: TransactionType.inFlow, amount: 5000000);
     final cats = await db.select(db.categories).get();
-    await allocations.setLimit(
+    await db.into(db.budgets).insert(
+          BudgetsCompanion.insert(
+            id: 'legacy-limit',
+            month: '2026-11',
+            categoryId: cats[0].id,
+            type: const Value(BudgetType.limit),
+            limitAmount: const Value(400000),
+          ),
+        );
+
+    await allocations.setAllocation(
       policy: admin,
       monthKey: '2026-11',
       categoryId: cats[0].id,
-      amount: 400000,
+      amount: 500000,
     );
-
-    await expectLater(
-      allocations.setAllocation(
-        policy: admin,
-        monthKey: '2026-11',
-        categoryId: cats[0].id,
-        amount: 500000,
-      ),
-      throwsA(isA<AllocationRuleViolation>()),
-    );
+    expect((await allocations.allocationsFor('2026-11')).single.allocatedAmount,
+        500000);
   });
 
   test('F10: belum dialokasikan = pemasukan - total alokasi', () async {

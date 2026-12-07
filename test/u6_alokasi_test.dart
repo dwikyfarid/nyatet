@@ -76,7 +76,7 @@ void main() {
         textScale: scale, seed: false, seedExtra: _seed);
 
     expect(find.text('Nov 2026 ▾'), findsOneWidget);
-    expect(find.byTooltip('Kategori & budget'), findsOneWidget);
+    expect(find.byTooltip('Kategori'), findsOneWidget);
     expect(find.text('Salin dari Okt 2026'), findsOneWidget);
 
     // Kategori masuk (Gaji) tidak muncul.
@@ -360,7 +360,7 @@ void main() {
       session: const Session(email: 'anak@example.com', role: 'member'),
     );
     expect(find.byKey(const Key('alokasi-salin')), findsNothing);
-    expect(find.byTooltip('Kategori & budget'), findsNothing);
+    expect(find.byTooltip('Kategori'), findsNothing);
     expect(find.text('Hanya admin yang bisa mengubah alokasi'), findsOneWidget);
     final id = await _catId(h, t, 'Makan');
     await t.longPress(find.byKey(Key('alokasi-row-$id')));

@@ -85,7 +85,7 @@ void main() {
     await pumpScreen(t, const SettingsScreen(), textScale: s);
   });
 
-  testWidgetsScaled('Kategori & budget', (t, s) async {
+  testWidgetsScaled('Kategori', (t, s) async {
     await pumpScreen(t, const BudgetScreen(), textScale: s);
   });
 

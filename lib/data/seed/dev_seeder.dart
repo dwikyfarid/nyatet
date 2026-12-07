@@ -270,19 +270,6 @@ class DevSeeder {
         ),
       );
     }
-    // Budget (batas) hanya bulan ini untuk tiga kategori pertama.
-    for (var i = 0; i < 3 && i < categories.length; i++) {
-      rows.add(
-        BudgetsCompanion.insert(
-          id: const Uuid().v4(),
-          month: key(thisMonth),
-          categoryId: categories[i].id,
-          type: const Value(BudgetType.limit),
-          limitAmount: Value(1500000.0 + i * 500000),
-          updatedAt: Value(now),
-        ),
-      );
-    }
     await _db.batch((b) => b.insertAll(_db.budgets, rows));
   }
 }

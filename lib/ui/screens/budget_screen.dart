@@ -5,21 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/allocation_repository.dart';
 import '../../domain/budget_repository.dart';
+import '../../domain/pocket/pocket_id.dart';
 import '../format.dart';
 import '../providers.dart';
+import '../widgets/pocket_tile.dart';
 import 'cockpit_screen.dart' show monthLabel;
 
-/// Pesan simpan budget (UX-16): selalu berisi angka yang berguna.
-String budgetSavedMessage(String category, double spent, double limit) {
-  final pct = limit <= 0 ? 0 : (spent / limit * 100).round();
-  return 'Budget $category disimpan — terpakai '
-      '${formatRupiah(spent)} dari ${formatRupiah(limit)} ($pct%)';
-}
-
-/// L8 — Kategori & Budget (F7), khusus admin.
-/// Daftar kategori + budget bulan berjalan (limit), indikator amber ≥80% /
-/// merah ≥100%, selalu dengan teks persen + panah (UX-01). Budget hanya
-/// mengukur "terpakai"; setoran tujuan tidak dihitung (D-17).
+/// L8 — Kategori (F7), khusus admin.
+/// Daftar kategori + alokasi bulan berjalan dibanding terpakai (D-48), selalu
+/// dengan teks persen + panah (UX-01). Amber/merah berasal dari saldo kantong
+/// kategori ([pocketStatus]); setoran tujuan tidak dihitung (D-17).
 class BudgetScreen extends ConsumerStatefulWidget {
   const BudgetScreen({super.key});
 
@@ -46,7 +41,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kategori & Budget'),
+        title: const Text('Kategori'),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -62,7 +57,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
       ),
       body: rows.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Gagal memuat budget: $e')),
+        error: (e, _) => Center(child: Text('Gagal memuat kategori: $e')),
         data: (list) {
           final filtered = list
               .where(
@@ -112,8 +107,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                   padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text(
-                        'Hanya admin yang bisa mengelola kategori & budget'),
+                    child: Text('Hanya admin yang bisa mengelola kategori'),
                   ),
                 ),
               Expanded(
@@ -134,8 +128,6 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                             redBg: _redBg,
                             greenText: _greenText,
                             greenBg: _greenBg,
-                            onSetBudget:
-                                row.isExpense ? () => _setBudget(row) : null,
                             onEditCategory: () =>
                                 _editCategory(context, row.category),
                             onDeactivate: () => _deactivate(row.category),
@@ -148,63 +140,6 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
         },
       ),
     );
-  }
-
-  Future<void> _setBudget(CategoryBudgetStatus row) async {
-    final controller = TextEditingController(
-      text:
-          row.limit > 0 ? formatRupiah(row.limit).replaceFirst('Rp ', '') : '',
-    );
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Budget ${row.category.name}'),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          inputFormatters: [RupiahInputFormatter()],
-          decoration: const InputDecoration(
-            labelText: 'Batas bulanan',
-            prefixText: 'Rp ',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Simpan budget'),
-          ),
-        ],
-      ),
-    );
-    if (saved != true || !mounted) return;
-
-    try {
-      await ref.read(allocationRepositoryProvider).setLimit(
-            policy: ref.read(accessPolicyProvider),
-            monthKey: ref.read(selectedMonthProvider),
-            categoryId: row.category.id,
-            amount: parseRupiah(controller.text),
-          );
-      ref.refreshMoneyProviders();
-      if (!mounted) return;
-      // UX-16: umpan balik berisi angka berguna, bukan sekadar "tersimpan".
-      final limit = parseRupiah(controller.text);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            budgetSavedMessage(row.category.name, row.spent, limit),
-          ),
-        ),
-      );
-    } on AllocationRuleViolation catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
-    }
   }
 
   Future<void> _editCategory(BuildContext context, Category? existing) async {
@@ -323,7 +258,6 @@ class _BudgetRow extends StatelessWidget {
     required this.redBg,
     required this.greenText,
     required this.greenBg,
-    required this.onSetBudget,
     required this.onEditCategory,
     required this.onDeactivate,
   });
@@ -336,17 +270,30 @@ class _BudgetRow extends StatelessWidget {
   final Color redBg;
   final Color greenText;
   final Color greenBg;
-  final VoidCallback? onSetBudget;
   final VoidCallback onEditCategory;
   final VoidCallback onDeactivate;
 
   @override
   Widget build(BuildContext context) {
-    final (fg, bg) = switch (status.level) {
-      BudgetLevel.lewat => (redText, redBg),
-      BudgetLevel.waspada => (amberText, amberBg),
-      BudgetLevel.aman => (greenText, greenBg),
+    final pocket = status.balance == null || !status.isExpense
+        ? PocketStatus.aman
+        : pocketStatus(
+            id: CategoryPocket(status.category.id),
+            balance: status.balance!,
+            monthAllocation: status.allocation,
+          );
+    final (fg, bg) = switch (pocket) {
+      PocketStatus.minus => (redText, redBg),
+      PocketStatus.hampirHabis => (amberText, amberBg),
+      PocketStatus.aman => (greenText, greenBg),
     };
+    final levelLabel = !status.isExpense
+        ? 'masuk · tanpa alokasi'
+        : switch (pocket) {
+            PocketStatus.minus => 'kantong minus',
+            PocketStatus.hampirHabis => 'kantong hampir habis',
+            PocketStatus.aman => 'aman',
+          };
     final ratio = status.ratio.clamp(0, 1).toDouble();
 
     return ListTile(
@@ -387,9 +334,9 @@ class _BudgetRow extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            status.hasBudget
-                ? '${status.spentLabel} · ${status.levelLabel}'
-                : 'Belum ada budget · terpakai ${status.spentLabel.split(' / ').first}',
+            status.hasAllocation
+                ? '${status.spentLabel} · $levelLabel'
+                : 'Belum ada alokasi · terpakai ${formatRupiah(status.spent)}',
           ),
         ],
       ),
@@ -397,23 +344,17 @@ class _BudgetRow extends StatelessWidget {
           ? PopupMenuButton<String>(
               tooltip: 'Aksi kategori',
               onSelected: (v) {
-                if (v == 'budget') onSetBudget?.call();
                 if (v == 'edit') onEditCategory();
                 if (v == 'off') onDeactivate();
               },
               itemBuilder: (_) => [
-                if (onSetBudget != null)
-                  const PopupMenuItem(
-                    value: 'budget',
-                    child: Text('Atur budget'),
-                  ),
                 const PopupMenuItem(
                     value: 'edit', child: Text('Ubah kategori')),
                 const PopupMenuItem(value: 'off', child: Text('Nonaktifkan')),
               ],
             )
           : null,
-      onTap: isAdmin ? onSetBudget : null,
+      onTap: isAdmin ? onEditCategory : null,
     );
   }
 }

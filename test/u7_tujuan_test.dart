@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/domain/access_policy.dart';
+import 'package:nyatet/domain/allocation_repository.dart';
+import 'package:nyatet/domain/report_service.dart';
 import 'package:nyatet/domain/pocket/family_settings_repository.dart';
 import 'package:nyatet/domain/pocket/pocket_id.dart';
 import 'package:nyatet/domain/pocket/pocket_repository.dart';
@@ -154,5 +156,44 @@ void main() {
     });
     // Setoran lama g1 (6,2 jt) terbawa + 0,5 jt dibagi = 6,7 jt.
     expect(find.text('Rp 6.700.000 / Rp 10.000.000'), findsOneWidget);
+  });
+
+  test('goal history lists legacy rows and out rows with the goal id',
+      () async {
+    final db = AppDatabase.memory();
+    addTearDown(db.close);
+    await db.seedDefaultCategories();
+    await _seed(db);
+    final repo = TransactionRepository(db);
+    await repo.create(
+      date: DateTime(2026, 11, 15, 9),
+      type: TransactionType.outFlow,
+      amount: 300000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+      goalId: 'g1',
+    );
+    // Pengeluaran biasa tanpa goalId tidak ikut.
+    await repo.create(
+      date: DateTime(2026, 11, 16, 9),
+      type: TransactionType.outFlow,
+      amount: 1000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+    );
+    final settings = FamilySettingsRepository(db);
+    final alloc = AllocationRepository(
+        db, ReportService(db), PocketRepository(db, settings), settings);
+    const admin =
+        AccessPolicy(email: 'bapak@example.com', role: MemberRole.admin);
+    final rows = await alloc.goalTransactions(admin, 'g1');
+    expect(rows.first.amount, 300000);
+    expect(rows.map((t) => t.amount).toSet(), {300000, 2200000, 4000000});
+    expect(rows, hasLength(3));
+    expect(rows.first.type, TransactionType.outFlow);
+    // Anggota hanya melihat miliknya sendiri.
+    const anak =
+        AccessPolicy(email: 'anak@example.com', role: MemberRole.member);
+    expect(await alloc.goalTransactions(anak, 'g1'), isEmpty);
   });
 }

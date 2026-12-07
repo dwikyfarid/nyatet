@@ -14,6 +14,7 @@ import '../domain/allocation_repository.dart';
 import '../domain/budget_repository.dart';
 import '../domain/delete_reason.dart';
 import '../domain/edit_history.dart';
+import '../domain/income_average.dart';
 import '../domain/period_report.dart';
 import '../domain/pocket/family_settings_repository.dart';
 import '../domain/pocket/pocket_id.dart';
@@ -196,6 +197,17 @@ final pocketBalancesProvider = FutureProvider<PocketBalances>(
         ref.watch(accessPolicyProvider),
       ),
 );
+
+/// Perkiraan pemasukan bulanan yang tersimpan; null bila belum diisi.
+final incomeEstimateProvider = FutureProvider<double?>(
+  (ref) => ref.watch(familySettingsProvider).incomeEstimate(),
+);
+
+/// Saran perkiraan pemasukan: median bulan penuh terakhir; null bila belum ada.
+final incomeAverageProvider = FutureProvider<double?>((ref) async {
+  final rows = await ref.watch(visibleTransactionsProvider.future);
+  return medianMonthlyIncome(rows, ref.watch(nowProvider)());
+});
 
 /// Awal pemakaian kantong; null = keluarga belum menyelesaikan setup.
 final cutoverProvider = FutureProvider<DateTime?>(
