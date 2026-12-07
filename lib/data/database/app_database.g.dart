@@ -4062,7 +4062,9 @@ class $PocketMovesTable extends PocketMoves
   @override
   late final GeneratedColumn<double> amount = GeneratedColumn<double>(
       'amount', aliasedName, false,
-      type: DriftSqlType.double, requiredDuringInsert: true);
+      type: DriftSqlType.double,
+      requiredDuringInsert: true,
+      $customConstraints: 'NOT NULL CHECK (amount > 0)');
   static const VerificationMeta _fromPocketMeta =
       const VerificationMeta('fromPocket');
   @override

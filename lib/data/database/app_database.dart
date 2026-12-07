@@ -240,7 +240,8 @@ class SyncQueue extends Table {
 class PocketMoves extends Table {
   TextColumn get id => text()();
   DateTimeColumn get date => dateTime()();
-  RealColumn get amount => real()();
+  RealColumn get amount =>
+      real().customConstraint('NOT NULL CHECK (amount > 0)')();
   TextColumn get fromPocket => text()();
   TextColumn get toPocket => text()();
   TextColumn get memberEmail => text()();
@@ -251,9 +252,6 @@ class PocketMoves extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
-
-  @override
-  List<String> get customConstraints => ['CHECK (amount > 0)'];
 }
 
 /// v7: pengaturan keluarga (key/value) yang ikut tersinkron.

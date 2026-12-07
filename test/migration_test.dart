@@ -429,6 +429,22 @@ void main() {
           value: 'v',
           updatedAt: now,
         ));
+    for (final bad in [0.0, -1.0]) {
+      await expectLater(
+        app.into(app.pocketMoves).insert(PocketMovesCompanion.insert(
+              id: 'bad$bad',
+              date: now,
+              amount: bad,
+              fromPocket: 'free',
+              toPocket: 'cat:makan',
+              memberEmail: 'bapak@example.com',
+              createdAt: now,
+              updatedAt: now,
+            )),
+        throwsA(anything),
+        reason: 'CHECK (amount > 0) harus berlaku pada DB hasil upgrade',
+      );
+    }
     final move = (await app.select(app.pocketMoves).get()).single;
     expect(move.isDeleted, isFalse);
     expect(move.note, isNull);
@@ -437,6 +453,27 @@ void main() {
     expect(back.fromPocket.value, 'free');
     final setting = (await app.select(app.familySettings).get()).single;
     expect(familySettingFromMap(familySettingToMap(setting)).value.value, 'v');
+  });
+
+  test('v7: DB baru menolak pocket_moves amount <= 0', () async {
+    final app = AppDatabase.memory();
+    addTearDown(app.close);
+    final now = DateTime.utc(2026, 12, 7);
+    for (final bad in [0.0, -1.0]) {
+      await expectLater(
+        app.into(app.pocketMoves).insert(PocketMovesCompanion.insert(
+              id: 'bad$bad',
+              date: now,
+              amount: bad,
+              fromPocket: 'free',
+              toPocket: 'cat:makan',
+              memberEmail: 'bapak@example.com',
+              createdAt: now,
+              updatedAt: now,
+            )),
+        throwsA(anything),
+      );
+    }
   });
 
   test('v7: mapper transaksi membawa delete_reason dan delete_note', () {
