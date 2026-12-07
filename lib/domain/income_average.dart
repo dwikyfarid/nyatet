@@ -4,7 +4,7 @@ import '../data/database/app_database.dart';
 /// terakhir yang punya data. Bulan penuh = bulan sebelum bulan [now]; bulan
 /// berjalan tidak ikut. Null bila belum ada satu pun bulan penuh dengan
 /// pemasukan. Transaksi terhapus diabaikan. Bulan genap: rata-rata dua nilai
-/// tengah.
+/// tengah. Hasil dibulatkan ke rupiah utuh.
 double? medianMonthlyIncome(Iterable<Transaction> txns, DateTime now) {
   final localNow = now.toLocal();
   final currentIndex = localNow.year * 12 + localNow.month;
@@ -23,7 +23,7 @@ double? medianMonthlyIncome(Iterable<Transaction> txns, DateTime now) {
       .toList()
     ..sort();
   final mid = latest.length ~/ 2;
-  return latest.length.isOdd
-      ? latest[mid]
-      : (latest[mid - 1] + latest[mid]) / 2;
+  final median =
+      latest.length.isOdd ? latest[mid] : (latest[mid - 1] + latest[mid]) / 2;
+  return median.roundToDouble();
 }

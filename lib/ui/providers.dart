@@ -205,7 +205,8 @@ final incomeEstimateProvider = FutureProvider<double?>(
 
 /// Saran perkiraan pemasukan: median bulan penuh terakhir; null bila belum ada.
 final incomeAverageProvider = FutureProvider<double?>((ref) async {
-  final rows = await ref.watch(visibleTransactionsProvider.future);
+  // Sumber tak terfilter (kartu khusus admin; bukan hasil pencarian).
+  final rows = await ref.watch(transactionRepositoryProvider).listActive();
   return medianMonthlyIncome(rows, ref.watch(nowProvider)());
 });
 

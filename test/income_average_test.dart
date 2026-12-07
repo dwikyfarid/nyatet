@@ -6,6 +6,7 @@ import 'package:nyatet/domain/pocket/family_settings_repository.dart';
 import 'package:nyatet/ui/screens/allocation_screen.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/domain/income_average.dart';
+import 'package:nyatet/ui/providers.dart';
 import 'helpers/screen_harness.dart';
 
 Transaction _t(DateTime date, double amount,
@@ -57,6 +58,14 @@ void main() {
     );
   });
 
+  test('even count with .5 median rounds to whole rupiah', () {
+    final txns = [
+      _t(DateTime(2026, 10, 5), 1000001),
+      _t(DateTime(2026, 11, 5), 2000000),
+    ];
+    expect(medianMonthlyIncome(txns, now), 1500001);
+  });
+
   test('null without a full month', () {
     expect(medianMonthlyIncome(const [], now), isNull);
     expect(
@@ -100,6 +109,26 @@ void main() {
         await t.runAsync(() => FamilySettingsRepository(h.db).incomeEstimate());
     expect(saved, 6000000);
     expect(find.text('Rata-rata pemasukan Rp 6.000.000'), findsNothing);
+  });
+
+  testWidgetsScaled('active search query does not change the suggestion',
+      (t, scale) async {
+    final h = await pumpScreen(t, const AllocationScreen(),
+        textScale: scale, seed: false, seedExtra: (db) async {
+      final repo = TransactionRepository(db);
+      for (final (m, amt) in [(9, 5000000.0), (10, 7000000.0)]) {
+        await repo.create(
+          date: DateTime(2026, m, 5),
+          type: TransactionType.inFlow,
+          amount: amt,
+          memberEmail: 'bapak@example.com',
+          source: TransactionSource.manual,
+        );
+      }
+    });
+    h.container.read(searchQueryProvider.notifier).state = 'tidak-ada-cocok';
+    await settleScreen(t, h);
+    expect(find.text('Rata-rata pemasukan Rp 6.000.000'), findsOneWidget);
   });
 
   testWidgetsScaled('no suggestion without a full month', (t, scale) async {
