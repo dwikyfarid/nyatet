@@ -299,7 +299,7 @@ void main() {
     expect(b.unallocated, 5000000);
   });
 
-  test('startCutover ignores goal rows on or after cutover date', () async {
+  test('startCutover carries goal rows dated after cutover date too', () async {
     await addGoal('g1');
     await txns.create(
       date: DateTime(2026, 11, 1),
@@ -322,9 +322,10 @@ void main() {
       at: DateTime(2026, 12, 1),
     );
     final b = await pockets.balances(admin);
-    expect(b.byPocket[g1], 1000000);
+    expect(b.byPocket[g1], 1700000);
     expect(b.unallocated, 5000000);
-    expect(await settings.openingBalance(), 6000000);
+    expect(b.totalKas, 6700000);
+    expect(await settings.openingBalance(), 6700000);
   });
 
   test('settings round-trip and enqueue sync', () async {

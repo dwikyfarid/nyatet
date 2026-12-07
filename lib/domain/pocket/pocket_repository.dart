@@ -207,7 +207,6 @@ class PocketRepository {
                 (t) =>
                     t.goalId.equals(g.id) &
                     t.isDeleted.equals(false) &
-                    t.date.isSmallerThanValue(at) &
                     (t.type.equals(TransactionType.goalDeposit) |
                         t.type.equals(TransactionType.goalWithdrawal)),
               ))
