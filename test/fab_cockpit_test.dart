@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/home_shell.dart';
+import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'helpers/screen_harness.dart';
 
@@ -24,7 +25,10 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
+        overrides: [
+        // Gerbang tol diuji di record_gate_test.
+        onboardingGateEnabledProvider.overrideWithValue(false), databaseProvider.overrideWithValue(db),
+      ],
         child: const MaterialApp(
           home: Scaffold(body: SafeArea(child: HomeShell())),
         ),

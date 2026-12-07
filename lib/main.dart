@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import 'data/sync/sync_scheduler.dart';
 import 'home_shell.dart';
+import 'ui/onboarding/onboarding_flow.dart';
 import 'ui/v2/tokens.dart';
 import 'ui/providers.dart';
 import 'ui/widgets/update_dialog.dart';
@@ -100,7 +101,8 @@ class _NyatetAppState extends ConsumerState<NyatetApp> {
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
       theme: NyatetTheme.light(),
-      home: const _Shell(),
+      // Jalur tol: masuk → keluarga → izin notifikasi → tutorial → app.
+      home: const OnboardingFlow(child: _Shell()),
     );
   }
 }

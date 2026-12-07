@@ -7,6 +7,7 @@ import '../../domain/allocation_repository.dart';
 import '../../domain/report_service.dart';
 import '../format.dart';
 import '../../home_shell.dart';
+import '../onboarding/auto_capture_banner.dart';
 import '../providers.dart';
 import 'dashboard_screen.dart';
 import 'global_search_screen.dart';
@@ -123,6 +124,8 @@ class CockpitScreen extends ConsumerWidget {
           // setelah pemilih bulan memakai target ketuk 48dp (F8/D-18).
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 72),
           children: [
+            // Izin notifikasi ditolak/dicabut: satu baris, ketuk → Pengaturan.
+            const AutoCaptureBanner(),
             ...switch (cutover) {
               // Sebelum setup kantong: cockpit lama tanpa perubahan.
               AsyncData(value: null) => legacy,

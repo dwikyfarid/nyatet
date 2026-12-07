@@ -7,10 +7,12 @@ import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
 import '../config/dev_tools.dart';
 import '../data/database/app_database.dart';
+import '../data/onboarding/onboarding_store.dart';
 import '../data/repository/draft_repository.dart';
 import '../data/repository/transaction_repository.dart';
 import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
+import '../domain/onboarding/onboarding_step.dart';
 import '../domain/budget_repository.dart';
 import '../domain/delete_reason.dart';
 import '../domain/edit_history.dart';
@@ -704,3 +706,41 @@ final deleteReasonCountsProvider =
     FutureProvider.autoDispose<Map<(DeleteReason, String), int>>(
   (ref) => ref.watch(transactionServiceProvider).deleteReasonCounts(),
 );
+
+/// Sumber fakta langkah luar onboarding. Tahap 0 = flag lokal.
+final onboardingProbeProvider =
+    Provider<OnboardingProbe>((ref) => const LocalOnboardingProbe());
+
+/// Status jalur "tol" (login → keluarga → izin notifikasi → tutorial).
+final onboardingStatusProvider =
+    AsyncNotifierProvider<OnboardingController, OnboardingStatus>(
+  OnboardingController.new,
+);
+
+class OnboardingController extends AsyncNotifier<OnboardingStatus> {
+  OnboardingStore get _store =>
+      OnboardingStore(ref.read(onboardingProbeProvider));
+
+  @override
+  Future<OnboardingStatus> build() => _store.load();
+
+  /// Baca ulang (mis. setelah kembali dari Pengaturan Android).
+  Future<void> refresh() async => state = AsyncData(await _store.load());
+
+  Future<void> completeTutorial() async {
+    await _store.markTutorialDone();
+    await refresh();
+  }
+
+  /// Pengguna memilih "Tetap manual" pada langkah izin notifikasi.
+  Future<void> declineNotification() async {
+    await _store.setNotificationDeclined(true);
+    await refresh();
+  }
+
+  /// Hanya layar tiruan tahap 0 (masuk/keluarga belum ada backend).
+  Future<void> markLocal(String prefsKey) async {
+    await (await SharedPreferences.getInstance()).setBool(prefsKey, true);
+    await refresh();
+  }
+}

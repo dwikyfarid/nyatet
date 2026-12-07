@@ -38,6 +38,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nyatet/data/database/app_database.dart';
+import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
 import 'package:nyatet/data/seed/dev_seeder.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/v2/tokens.dart';
@@ -113,6 +114,7 @@ Future<HarnessHandle> pumpScreen(
   Session? session,
   Map<String, Object> prefs = const {},
   bool wrapInScaffold = false,
+  bool onboardingGate = false,
   Future<void> Function(AppDatabase db)? seedExtra,
 }) async {
   t.view.physicalSize = size * 3;
@@ -146,6 +148,8 @@ Future<HarnessHandle> pumpScreen(
         // Tanpa cek pembaruan (jaringan/plugin); seperti flavor Play.
         updateEnabledProvider.overrideWithValue(false),
         nowProvider.overrideWithValue(() => kHarnessNow),
+        // Gerbang tol mati kecuali `onboardingGate: true` (tes gerbang).
+        onboardingGateEnabledProvider.overrideWithValue(onboardingGate),
         if (session != null) sessionProvider.overrideWith((ref) => session),
         ...overrides,
       ],

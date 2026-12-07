@@ -6,6 +6,7 @@ import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/seed/dev_seeder.dart';
 import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/format.dart';
+import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
 import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/draft_queue_screen.dart';
 import 'package:nyatet/ui/v2/tokens.dart';
@@ -34,6 +35,8 @@ Future<(ProviderContainer, AppDatabase)> _boot(
       overrides: [
         databaseProvider.overrideWithValue(db),
         devToolsEnabledProvider.overrideWithValue(devTools),
+        // Gerbang tol diuji di record_gate_test.
+        onboardingGateEnabledProvider.overrideWithValue(false),
       ],
       child: MaterialApp(
         theme: NyatetTheme.light(),
