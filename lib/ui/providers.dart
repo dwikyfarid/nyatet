@@ -7,8 +7,14 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
 import '../config/dev_tools.dart';
+import '../config/neon_config.dart';
 import '../data/database/app_database.dart';
+import '../data/onboarding/neon_onboarding_probe.dart';
 import '../data/onboarding/onboarding_store.dart';
+import '../data/remote/data_api_client.dart';
+import '../data/remote/family_service.dart';
+import '../data/remote/google_id_token.dart';
+import '../data/remote/neon_auth_client.dart';
 import '../data/repository/draft_repository.dart';
 import '../data/repository/transaction_repository.dart';
 import '../domain/access_policy.dart';
@@ -734,13 +740,47 @@ final deleteReasonCountsProvider =
   (ref) => ref.watch(transactionServiceProvider).deleteReasonCounts(),
 );
 
-/// Sumber fakta langkah luar onboarding. Masuk/keluarga = flag lokal
-/// (tahap 0); setup kantong dibaca dari DB untuk sesi saat dicek.
+/// Pakai backend Neon untuk langkah Masuk/Keluarga. Tes layar menimpanya
+/// `false` (probe lokal berbasis flag, tanpa jaringan).
+final neonBackendEnabledProvider = Provider<bool>((ref) => true);
+
+/// Klien Neon Auth (sesi di secure storage).
+final neonAuthProvider = Provider<NeonAuthClient>((ref) => NeonAuthClient(
+      authBase: kNeonAuthBase,
+      store: const SecureSessionTokenStore(),
+    ));
+
+/// Klien Neon Data API dengan JWT dari [neonAuthProvider].
+final dataApiProvider = Provider<DataApiClient>((ref) => DataApiClient(
+      base: kNeonDataApiBase,
+      accessToken: ref.watch(neonAuthProvider).accessToken,
+    ));
+
+final familyServiceProvider =
+    Provider<FamilyService>((ref) => FamilyService(ref.watch(dataApiProvider)));
+
+/// ID token Google (google_sign_in); tes menimpanya.
+final googleIdTokenSourceProvider =
+    Provider<GoogleIdTokenSource>((ref) => PluginGoogleIdTokenSource());
+
+/// Sumber fakta langkah luar onboarding: sesi + keluarga dari Neon, setup
+/// kantong dari DB lokal. Keanggotaan dari server mengisi [sessionProvider].
 final onboardingProbeProvider = Provider<OnboardingProbe>((ref) {
   final db = ref.watch(databaseProvider);
-  return LocalOnboardingProbe(
-    household: () =>
-        householdSetupDone(db, isAdmin: ref.read(sessionProvider).isAdmin),
+  Future<bool> household() =>
+      householdSetupDone(db, isAdmin: ref.read(sessionProvider).isAdmin);
+  if (!ref.watch(neonBackendEnabledProvider)) {
+    return LocalOnboardingProbe(household: household);
+  }
+  return NeonOnboardingProbe(
+    auth: ref.watch(neonAuthProvider),
+    family: ref.watch(familyServiceProvider),
+    household: household,
+    onMembership: (m) {
+      if (m == null) return;
+      ref.read(sessionProvider.notifier).state =
+          Session(email: m.email, role: m.role, name: m.name);
+    },
   );
 });
 

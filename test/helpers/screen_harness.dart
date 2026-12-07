@@ -150,6 +150,8 @@ Future<HarnessHandle> pumpScreen(
         nowProvider.overrideWithValue(() => kHarnessNow),
         // Gerbang tol mati kecuali `onboardingGate: true` (tes gerbang).
         onboardingGateEnabledProvider.overrideWithValue(onboardingGate),
+        // Tanpa jaringan: langkah Masuk/Keluarga dari flag lokal.
+        neonBackendEnabledProvider.overrideWithValue(false),
         if (session != null) sessionProvider.overrideWith((ref) => session),
         ...overrides,
       ],
