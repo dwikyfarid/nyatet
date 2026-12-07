@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
 import '../format.dart';
+import '../onboarding/record_gate.dart';
 import '../providers.dart';
 import '../widgets/category_selector.dart';
 
@@ -217,6 +218,8 @@ class _DraftCard extends ConsumerWidget {
   }
 
   Future<void> _save(BuildContext context, WidgetRef ref) async {
+    if (!await ensureReadyToRecord(context)) return;
+    if (!context.mounted) return;
     final session = ref.read(sessionProvider);
     final id = await ref
         .read(draftRepositoryProvider)
@@ -236,6 +239,8 @@ class _DraftCard extends ConsumerWidget {
   }
 
   Future<void> _changeCategory(BuildContext context, WidgetRef ref) async {
+    if (!await ensureReadyToRecord(context)) return;
+    if (!context.mounted) return;
     final categoryId = await pickCategory(context, ref);
     if (categoryId == null) return;
     await ref.read(draftRepositoryProvider).setCategory(draft.id, categoryId);
