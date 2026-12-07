@@ -34,8 +34,12 @@ class _InviteMemberTileState extends ConsumerState<InviteMemberTile> {
     final share = ref.read(shareTextProvider);
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
-    final result = await service.createInvite();
-    if (mounted) setState(() => _busy = false);
+    final InviteResult result;
+    try {
+      result = await service.createInvite();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     final code = result.code;
     if (code == null) {
       messenger.showSnackBar(SnackBar(

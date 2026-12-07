@@ -96,4 +96,11 @@ void main() {
         token: () async => throw const AuthExpired());
     expect(await out.createFamily('A', 'B'), FamilyFailure.signedOut);
   });
+
+  test('balasan bukan JSON (portal) → unknown, bukan exception', () async {
+    final s = svc((_) async => http.Response('<html>', 200));
+    expect((await s.createInvite()).failure, FamilyFailure.unknown);
+    final s2 = svc((_) async => http.Response('<html>', 502));
+    expect(await s2.createFamily('A', 'B'), FamilyFailure.unknown);
+  });
 }

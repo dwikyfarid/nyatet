@@ -105,6 +105,9 @@ class FamilyService {
         '28000' => FamilyFailure.signedOut,
         _ => FamilyFailure.unknown,
       };
+    } on Object {
+      // Balasan tak terduga (HTML portal, JSON rusak, TLS): jangan lempar.
+      return FamilyFailure.unknown;
     }
   }
 }

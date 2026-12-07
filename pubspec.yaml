@@ -37,6 +37,7 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   sqlite3: ^3.9.2
+  fake_async: ^1.3.3
 
 flutter:
   uses-material-design: true

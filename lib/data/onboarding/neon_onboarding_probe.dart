@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../remote/family_service.dart';
@@ -57,8 +56,9 @@ class NeonOnboardingProbe implements OnboardingProbe {
     } on AuthExpired {
       await cache.write(null);
       return false;
-    } on http.ClientException {
-      return true; // Offline: percayai sesi tersimpan.
+    } on Object {
+      // Offline, server galat, portal: percayai sesi tersimpan.
+      return true;
     }
   }
 
@@ -68,10 +68,11 @@ class NeonOnboardingProbe implements OnboardingProbe {
     try {
       m = await family.myMembership();
       await cache.write(m);
-    } on http.ClientException {
-      m = await cache.read();
     } on AuthExpired {
       m = null;
+    } on Object {
+      // Offline/server galat: pakai keanggotaan terakhir yang diketahui.
+      m = await cache.read();
     }
     onMembership?.call(m);
     return m != null;

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/onboarding/neon_onboarding_probe.dart';
 import '../../data/remote/family_service.dart';
 import '../../domain/onboarding/onboarding_step.dart';
 import '../providers.dart';
@@ -61,32 +62,41 @@ class _FamilyStepState extends ConsumerState<FamilyStep> {
   Future<void> _submit() async {
     final service = ref.read(familyServiceProvider);
     final ctrl = ref.read(onboardingStatusProvider.notifier);
+    final auth = ref.read(neonAuthProvider);
     setState(() {
       _busy = true;
       _error = null;
     });
-    final failure = _mode == _Mode.create
-        ? await service.createFamily(_first.text, _name.text)
-        : await service.joinFamily(_first.text, _name.text);
-    if (failure == FamilyFailure.signedOut) {
-      await ref.read(neonAuthProvider).signOut();
+    FamilyFailure? failure = FamilyFailure.unknown;
+    try {
+      failure = _mode == _Mode.create
+          ? await service.createFamily(_first.text, _name.text)
+          : await service.joinFamily(_first.text, _name.text);
+      if (failure == FamilyFailure.signedOut) {
+        await auth.signOut();
+        await MembershipCache().write(null);
+      }
+      if (failure == null ||
+          failure == FamilyFailure.alreadyInFamily ||
+          failure == FamilyFailure.signedOut) {
+        await ctrl.refresh();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = failure == null ? null : familyFailureMessage(failure);
+        });
+      }
     }
-    if (failure == null ||
-        failure == FamilyFailure.alreadyInFamily ||
-        failure == FamilyFailure.signedOut) {
-      await ctrl.refresh();
-    }
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _error = failure == null ? null : familyFailureMessage(failure);
-    });
   }
 
   Future<void> _switchAccount() async {
     final ctrl = ref.read(onboardingStatusProvider.notifier);
     await ref.read(googleIdTokenSourceProvider).signOut();
     await ref.read(neonAuthProvider).signOut();
+    // Keanggotaan akun lama tidak boleh dipakai akun berikutnya saat offline.
+    await MembershipCache().write(null);
     await ctrl.refresh();
   }
 

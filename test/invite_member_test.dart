@@ -25,6 +25,7 @@ void main() {
         textScale: scale,
         seed: false,
         neonBackend: true,
+        onboardingGate: true,
         session:
             const Session(email: 'a@b.c', role: MemberRole.admin, name: 'Ayah'),
         overrides: [
@@ -52,6 +53,7 @@ void main() {
     final h = await pumpScreen(t, const SettingsScreen(),
         seed: false,
         neonBackend: true,
+        onboardingGate: true,
         session:
             const Session(email: 'a@b.c', role: MemberRole.admin, name: 'Ayah'),
         overrides: [
@@ -63,5 +65,16 @@ void main() {
     await settleScreen(t, h);
     expect(shared, isEmpty);
     expect(find.text('Tidak ada internet. Coba lagi.'), findsOneWidget);
+  });
+
+  testWidgets('gerbang mati (rilis tanpa login) → tidak ada Undang anggota',
+      (t) async {
+    await pumpScreen(t, const SettingsScreen(),
+        seed: false,
+        neonBackend: true,
+        onboardingGate: false,
+        session: const Session(
+            email: 'a@b.c', role: MemberRole.admin, name: 'Ayah'));
+    expect(find.text('Undang anggota'), findsNothing);
   });
 }

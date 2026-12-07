@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'neon_auth_client.dart' show withTimeout;
+
 /// Galat dari Neon Data API (PostgREST): [code] = SQLSTATE/kode PostgREST.
 class DataApiException implements Exception {
   const DataApiException(this.status, this.code, this.message);
@@ -40,15 +42,16 @@ class DataApiClient {
 
   /// `POST /rpc/<fn>`; hasil JSON yang sudah di-decode.
   Future<Object?> rpc(String fn, [Map<String, Object?> args = const {}]) async {
-    final res = await _http.post(_u('rpc/$fn'),
-        headers: await _headers(), body: jsonEncode(args));
+    final res = await withTimeout(_http.post(_u('rpc/$fn'),
+        headers: await _headers(), body: jsonEncode(args)));
     return _decode(res);
   }
 
   /// `GET /<table>?<query>` (filter PostgREST, mis. `{'id': 'eq.1'}`).
   Future<List<Map<String, dynamic>>> select(
       String table, Map<String, String> query) async {
-    final res = await _http.get(_u(table, query), headers: await _headers());
+    final res = await withTimeout(
+        _http.get(_u(table, query), headers: await _headers()));
     return (_decode(res) as List).cast<Map<String, dynamic>>();
   }
 

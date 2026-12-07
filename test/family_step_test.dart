@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:nyatet/data/onboarding/neon_onboarding_probe.dart';
 import 'package:nyatet/data/onboarding/onboarding_store.dart';
 import 'package:nyatet/data/remote/data_api_client.dart';
 import 'package:nyatet/data/remote/family_service.dart';
@@ -168,5 +169,17 @@ void main() {
     final btn =
         t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Buat'));
     expect(btn.onPressed, isNull);
+  });
+
+  testWidgets('Ganti akun Google → keanggotaan tersimpan dihapus', (t) async {
+    final probe = FakeProbe()..signedIn = true;
+    final h = await pump(t, probe, server: serverWith({}));
+    await t.runAsync(() => MembershipCache().write(const Membership(
+        familyId: 'f0', role: 'admin', name: 'Lama', email: 'x@y.z')));
+    probe.signedIn = false;
+    await t.tap(find.text('Ganti akun Google'));
+    await settleScreen(t, h);
+    expect(await t.runAsync(() => MembershipCache().read()), isNull);
+    expect(find.text('Langkah 1 dari 5'), findsOneWidget);
   });
 }

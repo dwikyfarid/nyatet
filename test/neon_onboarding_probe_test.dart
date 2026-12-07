@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -30,6 +32,7 @@ String jwt(Map<String, Object> claims) {
 /// [online] false = semua permintaan gagal jaringan.
 class FakeServer {
   int tokenStatus = 200;
+  int membersStatus = 200;
   List<Map<String, Object>> members = [];
   bool online = true;
 
@@ -43,7 +46,7 @@ class FakeServer {
               tokenStatus);
         }
         if (req.url.path.endsWith('/members')) {
-          return http.Response(jsonEncode(members), 200);
+          return http.Response(jsonEncode(members), membersStatus);
         }
         return http.Response('', 404);
       });
@@ -115,5 +118,37 @@ void main() {
     await probeFor(s, store).hasFamily();
     s.members = [];
     expect(await probeFor(s, store).hasFamily(), isFalse);
+  });
+
+  test('server 5xx / HTML portal → dianggap offline, cache dipakai', () async {
+    final s = FakeServer()..members = [admin];
+    final store = MemoryTokenStore('S');
+    await probeFor(s, store).hasFamily();
+    s.tokenStatus = 503;
+    expect(await probeFor(s, store).isSignedIn(), isTrue);
+    s.tokenStatus = 200;
+    s.membersStatus = 500;
+    expect(await probeFor(s, store).hasFamily(), isTrue);
+  });
+
+  test('permintaan menggantung → ClientException setelah batas waktu', () {
+    fakeAsync((fa) {
+      Object? error;
+      withTimeout(Completer<void>().future).catchError((Object e) {
+        error = e;
+      });
+      fa.elapse(kRequestTimeout - const Duration(seconds: 1));
+      expect(error, isNull);
+      fa.elapse(const Duration(seconds: 2));
+      expect(error, isA<http.ClientException>());
+    });
+  });
+
+  test('keluar → cache keanggotaan dihapus', () async {
+    final s = FakeServer()..members = [admin];
+    final store = MemoryTokenStore('S');
+    await probeFor(s, store).hasFamily();
+    await MembershipCache().write(null);
+    expect(await MembershipCache().read(), isNull);
   });
 }

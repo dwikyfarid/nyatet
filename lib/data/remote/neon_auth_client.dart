@@ -52,6 +52,13 @@ class AuthRejected implements Exception {
   String toString() => 'AuthRejected($status): $body';
 }
 
+/// Batas waktu satu permintaan jaringan; lewat dari ini = dianggap offline.
+const kRequestTimeout = Duration(seconds: 15);
+
+/// Tambahkan [kRequestTimeout]; habis waktu → [http.ClientException].
+Future<T> withTimeout<T>(Future<T> f) => f.timeout(kRequestTimeout,
+    onTimeout: () => throw http.ClientException('timeout'));
+
 /// Subjek (`sub`, id pengguna Neon Auth) dari JWT tanpa verifikasi.
 String? jwtSubject(String jwt) => _claims(jwt)?['sub'] as String?;
 
@@ -91,14 +98,14 @@ class NeonAuthClient {
 
   /// Masuk dengan ID token Google (dari google_sign_in).
   Future<AuthUser> signInWithGoogle(String idToken) async {
-    final res = await _http.post(
+    final res = await withTimeout(_http.post(
       _u('sign-in/social'),
       headers: {'content-type': 'application/json'},
       body: jsonEncode({
         'provider': 'google',
         'idToken': {'token': idToken},
       }),
-    );
+    ));
     final session = _sessionFromSetCookie(res.headers['set-cookie']);
     if (res.statusCode != 200 || session == null) {
       throw AuthRejected(res.statusCode, res.body);
@@ -151,8 +158,8 @@ class NeonAuthClient {
     final session = await store.read();
     if (session != null) {
       try {
-        await _http.post(_u('sign-out'),
-            headers: {'cookie': '$kSessionCookie=$session'});
+        await withTimeout(_http.post(_u('sign-out'),
+            headers: {'cookie': '$kSessionCookie=$session'}));
       } on Exception {
         // Offline: token lokal tetap dihapus; sesi server habis sendiri.
       }
