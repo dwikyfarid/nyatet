@@ -10,6 +10,7 @@ import '../providers.dart';
 import '../v2/date_field.dart';
 import '../v2/state_views.dart';
 import 'receipt_scan_screen.dart';
+import 'split_screen.dart';
 
 /// U3 — Catat (D-18/D-66): keypad sendiri, grid kategori 4×2, area field
 /// bisa digulir, keypad + Simpan freeze. Target ketuk ≥48dp.
@@ -103,7 +104,18 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           );
       ref.refreshMoneyProviders();
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      // Admin yang mencatat pemasukan langsung diajak membagi uangnya, kecuali
+      // kantong belum dimulai (cutover belum diset).
+      final navigator = Navigator.of(context);
+      final openSplitAfter = _type == TransactionType.inFlow &&
+          policy.isAdmin &&
+          await ref.read(familySettingsProvider).cutover() != null;
+      if (!mounted) return;
+      if (openSplitAfter) {
+        await openSplit(context, ref);
+        if (!mounted) return;
+      }
+      navigator.pop(true);
     } on AccessDenied catch (e) {
       setState(() {
         _error = e.reason;
