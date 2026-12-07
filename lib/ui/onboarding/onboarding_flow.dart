@@ -8,10 +8,18 @@ import '../providers.dart';
 import 'record_gate.dart';
 import 'step_screens.dart';
 
-/// Apakah jalur tol aktif. Sementara hanya build non-rilis: langkah Masuk
-/// dan Keluarga masih tiruan sampai login Supabase (tahap 2) terbit, dan
-/// build rilis tidak boleh memuat tombol tiruan.
-final onboardingGateEnabledProvider = Provider<bool>((ref) => !kReleaseMode);
+/// Apakah jalur tol aktif: selalu di build non-rilis; di build rilis hanya
+/// bila dibangun dengan `--dart-define=ONBOARDING=true`. Login Google masih
+/// mode Testing (hanya akun penguji), jadi rilis publik belum boleh dikunci.
+final onboardingGateEnabledProvider =
+    Provider<bool>((ref) => resolveOnboardingGate(releaseMode: kReleaseMode));
+
+/// Aturan [onboardingGateEnabledProvider] (terpisah supaya teruji).
+bool resolveOnboardingGate({
+  required bool releaseMode,
+  bool flag = const bool.fromEnvironment('ONBOARDING'),
+}) =>
+    !releaseMode || flag;
 
 /// Satu pintu masuk jalur tol: tampilkan langkah pertama yang belum beres,
 /// dan [child] (aplikasi) hanya bila semua beres.
