@@ -16,6 +16,7 @@ import '../domain/delete_reason.dart';
 import '../domain/edit_history.dart';
 import '../domain/period_report.dart';
 import '../domain/pocket/family_settings_repository.dart';
+import '../domain/pocket/pocket_id.dart';
 import '../domain/pocket/pocket_ledger.dart';
 import '../domain/pocket/pocket_repository.dart';
 import '../domain/report_service.dart';
@@ -196,6 +197,129 @@ final pocketBalancesProvider = FutureProvider<PocketBalances>(
       ),
 );
 
+/// Awal pemakaian kantong; null = keluarga belum menyelesaikan setup.
+final cutoverProvider = FutureProvider<DateTime?>(
+  (ref) => ref.watch(familySettingsProvider).cutover(),
+);
+
+/// Satu baris daftar kantong di Beranda.
+class PocketEntry {
+  const PocketEntry({
+    required this.id,
+    required this.name,
+    required this.balance,
+    required this.monthAllocation,
+  });
+
+  final PocketId id;
+  final String name;
+  final double balance;
+
+  /// Alokasi kategori / setoran bulanan tujuan untuk bulan terpilih.
+  final double monthAllocation;
+}
+
+/// Kantong aktif (1 kategori `out` aktif, 1 tujuan aktif) plus kantong
+/// nonaktif yang saldonya belum nol, urut kategori lalu tujuan.
+final pocketEntriesProvider = FutureProvider<List<PocketEntry>>((ref) async {
+  final db = ref.watch(databaseProvider);
+  final repo = ref.watch(pocketRepositoryProvider);
+  final balances = await ref.watch(pocketBalancesProvider.future);
+  final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
+  final cats = await (db.select(db.categories)
+        ..where((c) => c.type.equals(TransactionType.outFlow))
+        ..orderBy([(c) => OrderingTerm.asc(c.name)]))
+      .get();
+  final goals = await (db.select(db.goals)
+        ..where((g) => g.isDeleted.equals(false))
+        ..orderBy([(g) => OrderingTerm.asc(g.name)]))
+      .get();
+  final out = <PocketEntry>[];
+  final seen = <PocketId>{};
+  for (final c in cats) {
+    final id = CategoryPocket(c.id);
+    final bal = balances.byPocket[id] ?? 0;
+    if (!c.isActive && bal.abs() < 0.005) continue;
+    seen.add(id);
+    out.add(PocketEntry(
+      id: id,
+      name: c.name,
+      balance: bal,
+      monthAllocation: await repo.allocationFor(c.id, month),
+    ));
+  }
+  for (final g in goals) {
+    final id = GoalPocket(g.id);
+    final bal = balances.byPocket[id] ?? 0;
+    if (g.status != 'active' && bal.abs() < 0.005) continue;
+    seen.add(id);
+    out.add(PocketEntry(
+      id: id,
+      name: g.name,
+      balance: bal,
+      monthAllocation: g.status == 'active' ? g.monthlyAllocation : 0,
+    ));
+  }
+  for (final e in balances.byPocket.entries) {
+    if (seen.contains(e.key) || e.value.abs() < 0.005) continue;
+    out.add(PocketEntry(
+      id: e.key,
+      name: 'Tanpa kategori',
+      balance: e.value,
+      monthAllocation: 0,
+    ));
+  }
+  return out;
+});
+
+/// Satu baris riwayat kantong: transaksi atau pemindahan uang.
+class PocketActivity {
+  const PocketActivity.txn(Transaction this.txn) : move = null;
+  const PocketActivity.move(PocketMove this.move) : txn = null;
+
+  final Transaction? txn;
+  final PocketMove? move;
+
+  DateTime get when => txn?.date ?? move!.date;
+}
+
+/// Transaksi + pemindahan yang menyentuh satu kantong sejak awal pemakaian,
+/// terbaru di atas. Anggota hanya mendapat transaksinya sendiri
+/// ([AccessPolicy.canView]).
+final pocketActivityProvider = FutureProvider.autoDispose
+    .family<List<PocketActivity>, PocketId>((ref, id) async {
+  final db = ref.watch(databaseProvider);
+  final policy = ref.watch(accessPolicyProvider);
+  final cutover = await ref.watch(familySettingsProvider).cutover();
+  if (cutover == null) return const [];
+  final txns = await (db.select(db.transactions)
+        ..where((t) => t.isDeleted.equals(false)))
+      .get();
+  final moves = await (db.select(db.pocketMoves)
+        ..where((m) => m.isDeleted.equals(false)))
+      .get();
+  bool belongs(Transaction t) => switch (id) {
+        Unallocated() => t.type == TransactionType.inFlow,
+        GoalPocket(:final goalId) =>
+          t.type == TransactionType.outFlow && t.goalId == goalId,
+        CategoryPocket(:final categoryId) =>
+          t.type == TransactionType.outFlow &&
+              t.goalId == null &&
+              (t.categoryId ?? '') == categoryId,
+      };
+  final key = id.encode();
+  final rows = <PocketActivity>[
+    for (final t in txns)
+      if (!t.date.isBefore(cutover) && belongs(t) && policy.canView(t).allowed)
+        PocketActivity.txn(t),
+    for (final m in moves)
+      if (!m.date.isBefore(cutover) &&
+          (m.fromPocket == key || m.toPocket == key))
+        PocketActivity.move(m),
+  ]..sort((a, b) => b.when.compareTo(a.when));
+  return rows;
+});
+
 /// Kategori + budget + terpakai bulan berjalan (F7/L8).
 /// F15: chip status kategori di L8 (aktif / nonaktif).
 final budgetShowInactiveProvider = StateProvider<bool>((ref) => false);
@@ -222,6 +346,9 @@ List<ProviderOrFamily> get moneyProviders => [
       visibleTransactionsProvider,
       cashSummaryProvider,
       pocketBalancesProvider,
+      pocketEntriesProvider,
+      pocketActivityProvider,
+      cutoverProvider,
       unallocatedProvider,
       allocationRowsProvider,
       categorySpendProvider,

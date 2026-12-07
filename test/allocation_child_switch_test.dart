@@ -68,7 +68,7 @@ void main() {
     final h = await pumpScreen(t, const SettingsScreen(),
         textScale: s, session: _bapak);
     final tile =
-        find.widgetWithText(SwitchListTile, 'Tampilkan Alokasi untuk anak');
+        find.widgetWithText(SwitchListTile, 'Tampilkan alokasi & saldo kantong untuk anak');
     expect(tile, findsOneWidget);
     expect(t.widget<SwitchListTile>(tile).value, isFalse);
     await t.tap(tile);
@@ -87,7 +87,7 @@ void main() {
     final h = await pumpScreen(t, const SettingsScreen(),
         textScale: s, session: _anak);
     final tile =
-        find.widgetWithText(SwitchListTile, 'Tampilkan Alokasi untuk anak');
+        find.widgetWithText(SwitchListTile, 'Tampilkan alokasi & saldo kantong untuk anak');
     expect(t.widget<SwitchListTile>(tile).onChanged, isNull);
     await t.tap(tile, warnIfMissed: false);
     await settleScreen(t, h);

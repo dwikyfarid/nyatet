@@ -149,7 +149,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           // Hanya admin yang boleh mengubah; anak melihatnya nonaktif.
           SwitchListTile(
             secondary: const Icon(Icons.donut_small_outlined),
-            title: const Text('Tampilkan Alokasi untuk anak'),
+            title: const Text('Tampilkan alokasi & saldo kantong untuk anak'),
             value: ref.watch(showAllocationToChildProvider),
             onChanged: ref.watch(sessionProvider).isAdmin
                 ? (v) => ref.read(showAllocationToChildProvider.notifier).set(v)
