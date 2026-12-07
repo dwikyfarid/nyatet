@@ -4,6 +4,18 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## v0.4.0+6 — 2026-12-08
+
+### Ditambahkan
+- **Gerbang onboarding (tahap 0).** Alur login → keluarga → izin → tutorial sebelum masuk aplikasi.
+- **Kantong.** Setup tujuan & alokasi wajib sebelum mencatat, model 3 layer (Total kas → kantong → transaksi), pemasukan masuk "Belum dibagi", bagi ke kantong (admin), sisa terbawa antarbulan. Setor dihapus.
+- **Hapus dengan alasan** dan **riwayat edit** transaksi (coretan).
+- **Backend Neon** menggantikan Supabase (skema, RLS, kantong).
+- **Situs:** beranda, kebijakan privasi, dan halaman hapus data (GitHub Pages).
+
+### Catatan teknis
+- versionName `0.4.0`, versionCode `6`.
+
 ## v0.3.0+5 — 2026-12-03
 
 ### Ditambahkan
