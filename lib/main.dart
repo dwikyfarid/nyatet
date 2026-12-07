@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 
 import 'data/sync/sync_scheduler.dart';
 import 'home_shell.dart';
+import 'ui/onboarding/household_setup_screen.dart';
 import 'ui/onboarding/onboarding_flow.dart';
+import 'ui/onboarding/step_screens.dart';
 import 'ui/v2/tokens.dart';
 import 'ui/providers.dart';
 import 'ui/widgets/update_dialog.dart';
@@ -32,6 +34,8 @@ Future<void> bootstrap({
   final container = ProviderContainer(
     overrides: [
       updateEnabledProvider.overrideWithValue(enableUpdateChecker),
+      householdSetupScreenProvider
+          .overrideWithValue(const HouseholdSetupScreen()),
     ],
   );
   // Kategori awal supaya pemilihan kategori bisa dipakai offline (F6/F7).

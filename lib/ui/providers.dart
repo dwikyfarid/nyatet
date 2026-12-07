@@ -707,9 +707,15 @@ final deleteReasonCountsProvider =
   (ref) => ref.watch(transactionServiceProvider).deleteReasonCounts(),
 );
 
-/// Sumber fakta langkah luar onboarding. Tahap 0 = flag lokal.
-final onboardingProbeProvider =
-    Provider<OnboardingProbe>((ref) => const LocalOnboardingProbe());
+/// Sumber fakta langkah luar onboarding. Masuk/keluarga = flag lokal
+/// (tahap 0); setup kantong dibaca dari DB untuk sesi saat dicek.
+final onboardingProbeProvider = Provider<OnboardingProbe>((ref) {
+  final db = ref.watch(databaseProvider);
+  return LocalOnboardingProbe(
+    household: () =>
+        householdSetupDone(db, isAdmin: ref.read(sessionProvider).isAdmin),
+  );
+});
 
 /// Status jalur "tol" (login → keluarga → izin notifikasi → tutorial).
 final onboardingStatusProvider =
