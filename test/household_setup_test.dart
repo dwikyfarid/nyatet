@@ -1,10 +1,13 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/onboarding/onboarding_store.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
+import 'package:nyatet/domain/access_policy.dart';
+import 'package:nyatet/domain/allocation_repository.dart';
 import 'package:nyatet/domain/pocket/pocket_id.dart';
 import 'package:nyatet/ui/onboarding/household_setup_screen.dart';
 import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
@@ -25,8 +28,24 @@ const _prefs = <String, Object>{
   LocalOnboardingProbe.familyKey: true,
 };
 
+class _ThrowingAllocationRepository extends AllocationRepository {
+  _ThrowingAllocationRepository(
+      super.db, super.reports, super.pockets, super.settings);
+
+  @override
+  Future<String> createGoal({
+    required AccessPolicy policy,
+    required String name,
+    required double targetAmount,
+    required double monthlyAllocation,
+    DateTime? dueDate,
+  }) =>
+      throw Exception('boom');
+}
+
 Future<HarnessHandle> _pump(
   WidgetTester t, {
+  List<Override> extra = const [],
   Session session = _admin,
   double scale = 1.0,
   Future<void> Function(AppDatabase db)? seedExtra,
@@ -43,6 +62,7 @@ Future<HarnessHandle> _pump(
       overrides: [
         householdSetupScreenProvider
             .overrideWithValue(const HouseholdSetupScreen()),
+        ...extra,
       ],
     );
 
@@ -174,5 +194,62 @@ void main() {
         .goalsWithProgress(policy));
     expect(goals!.single.collected, 1500000);
     expect((await t.runAsync(() => h.db.select(h.db.goals).get()))!.length, 1);
+  });
+
+  testWidgets('generic repository failure shows inline error and re-enables',
+      (t) async {
+    final h = await _pump(t, extra: [
+      allocationRepositoryProvider.overrideWith(
+        (ref) => _ThrowingAllocationRepository(
+          ref.watch(databaseProvider),
+          ref.watch(reportServiceProvider),
+          ref.watch(pocketRepositoryProvider),
+          ref.watch(familySettingsProvider),
+        ),
+      ),
+    ]);
+    await _enter(t, 'setup-income', '8000000');
+    await _enter(t, 'setup-opening', '3000000');
+    await _enter(t, 'setup-goal-name', 'Dana darurat');
+    await _enter(t, 'setup-goal-target', '20000000');
+    final makan = await t.runAsync(() => _catId(h.db, 'Makan'));
+    await _enter(t, 'setup-alloc-$makan', '2000000');
+    await settleScreen(t, h);
+    final save = find.text('Simpan & lanjut');
+    await t.ensureVisible(save);
+    await t.tap(save);
+    await settleScreen(t, h);
+
+    expect(find.textContaining('Gagal menyimpan'), findsOneWidget);
+    expect(
+      t
+          .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Simpan & lanjut'))
+          .onPressed,
+      isNotNull,
+    );
+    expect(find.text('Langkah 3 dari 5'), findsOneWidget);
+  });
+
+  testWidgets(
+      'allocation above typed income estimate still saves when no '
+      'income is recorded', (t) async {
+    final h = await _pump(t);
+    await _enter(t, 'setup-income', '1000000');
+    await _enter(t, 'setup-opening', '0');
+    await _enter(t, 'setup-goal-name', 'Dana darurat');
+    await _enter(t, 'setup-goal-target', '20000000');
+    final makan = await t.runAsync(() => _catId(h.db, 'Makan'));
+    await _enter(t, 'setup-alloc-$makan', '2500000');
+    await settleScreen(t, h);
+    final save = find.text('Simpan & lanjut');
+    await t.ensureVisible(save);
+    await t.tap(save);
+    await settleScreen(t, h);
+
+    expect(find.textContaining('Gagal'), findsNothing);
+    expect(find.text('Langkah 4 dari 5'), findsOneWidget);
+    expect(await t.runAsync(h.container.read(familySettingsProvider).cutover),
+        isNotNull);
   });
 }

@@ -125,6 +125,9 @@ class _HouseholdSetupScreenState extends ConsumerState<HouseholdSetupScreen> {
       _fail(e.message);
     } on StateError catch (e) {
       _fail(e.message);
+    } catch (e, st) {
+      debugPrint('Setup rumah tangga gagal: $e\n$st');
+      _fail('Gagal menyimpan: $e');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
