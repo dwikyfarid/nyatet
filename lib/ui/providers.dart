@@ -12,6 +12,7 @@ import '../data/repository/transaction_repository.dart';
 import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
 import '../domain/budget_repository.dart';
+import '../domain/delete_reason.dart';
 import '../domain/period_report.dart';
 import '../domain/pocket/family_settings_repository.dart';
 import '../domain/pocket/pocket_ledger.dart';
@@ -515,3 +516,9 @@ final periodRowsProvider = FutureProvider.autoDispose
 /// naik level memulihkannya. Peta biasa: menulis offset tiap gulir tidak
 /// perlu memberi tahu siapa pun.
 final levelDrillScrollProvider = Provider<Map<Object, double>>((ref) => {});
+
+/// Rekap alasan hapus per sumber (admin). Dimuat ulang tiap layar dibuka.
+final deleteReasonCountsProvider =
+    FutureProvider.autoDispose<Map<(DeleteReason, String), int>>(
+  (ref) => ref.watch(transactionServiceProvider).deleteReasonCounts(),
+);

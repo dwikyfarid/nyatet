@@ -12,17 +12,18 @@ const _anak = Session(email: 'anak@example.com', role: 'member', name: 'Anak');
 const _bapak = Session(email: 'bapak@example.com', role: 'admin');
 const _on = {ShowAllocationToChildNotifier.prefsKey: true};
 
-Finder get _navAlokasi =>
-    find.descendant(of: find.byType(NavigationBar), matching: find.text('Alokasi'));
+Finder get _navAlokasi => find.descendant(
+    of: find.byType(NavigationBar), matching: find.text('Alokasi'));
 Finder get _navLabel => find.descendant(
-    of: find.byType(NavigationBar), matching: find.byType(NavigationDestination));
+    of: find.byType(NavigationBar),
+    matching: find.byType(NavigationDestination));
 
 void main() {
   setUpScreenHarness();
 
   testWidgetsScaled('anak + nonaktif: tanpa tab & kartu Alokasi', (t, s) async {
-    final h = await pumpScreen(t, const HomeShell(),
-        textScale: s, session: _anak);
+    final h =
+        await pumpScreen(t, const HomeShell(), textScale: s, session: _anak);
     expect(_navAlokasi, findsNothing);
     expect(_navLabel, findsNWidgets(3));
     expect(find.text('Alokasi perlu perhatian'), findsNothing);
@@ -42,7 +43,8 @@ void main() {
     // Lompatan ke tab Alokasi jatuh ke Beranda.
     h.container.read(homeTabProvider.notifier).state = 2;
     await settleScreen(t, h);
-    expect(t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
+    expect(
+        t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
     expect(find.text('Sisa kas'), findsWidgets);
   });
 
@@ -65,7 +67,8 @@ void main() {
   testWidgetsScaled('Pengaturan: admin menyalakan & tersimpan', (t, s) async {
     final h = await pumpScreen(t, const SettingsScreen(),
         textScale: s, session: _bapak);
-    final tile = find.widgetWithText(SwitchListTile, 'Tampilkan Alokasi untuk anak');
+    final tile =
+        find.widgetWithText(SwitchListTile, 'Tampilkan Alokasi untuk anak');
     expect(tile, findsOneWidget);
     expect(t.widget<SwitchListTile>(tile).value, isFalse);
     await t.tap(tile);
@@ -83,7 +86,8 @@ void main() {
   testWidgetsScaled('Pengaturan: anak melihat saklar nonaktif', (t, s) async {
     final h = await pumpScreen(t, const SettingsScreen(),
         textScale: s, session: _anak);
-    final tile = find.widgetWithText(SwitchListTile, 'Tampilkan Alokasi untuk anak');
+    final tile =
+        find.widgetWithText(SwitchListTile, 'Tampilkan Alokasi untuk anak');
     expect(t.widget<SwitchListTile>(tile).onChanged, isNull);
     await t.tap(tile, warnIfMissed: false);
     await settleScreen(t, h);

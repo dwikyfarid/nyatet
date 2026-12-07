@@ -64,7 +64,8 @@ void main() {
     });
 
     await tester.pumpWidget(wrap(const DraftQueueScreen()));
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
 
     expect(find.text('0 dari 2 draf dikonfirmasi'), findsOneWidget);
@@ -73,7 +74,8 @@ void main() {
 
     // Simpan draf pertama (1 tap).
     await tester.tap(find.text('Simpan').first);
-    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 400)));
     await tester.pumpAndSettle();
 
     expect(find.text('1 dari 2 draf dikonfirmasi'), findsOneWidget);

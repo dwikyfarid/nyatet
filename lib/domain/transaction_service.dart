@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../data/database/app_database.dart';
 import '../data/repository/transaction_repository.dart';
 import 'access_policy.dart';
+import 'delete_reason.dart';
 import 'pocket/pocket_id.dart';
 import 'pocket/pocket_repository.dart';
 
@@ -187,13 +188,32 @@ class TransactionService {
     );
   }
 
-  /// Soft delete hanya untuk admin (D-03, D-04).
-  Future<void> delete(
-      {required AccessPolicy policy, required Transaction txn}) async {
+  /// Soft delete hanya untuk admin (D-03, D-04). [reason] wajib; `other`
+  /// butuh [note] tidak kosong (kalau tidak: [ArgumentError]).
+  Future<void> delete({
+    required AccessPolicy policy,
+    required Transaction txn,
+    required DeleteReason reason,
+    String? note,
+  }) async {
     final decision = policy.canDelete(txn);
     if (!decision.allowed) throw AccessDenied(decision.reason!);
-    await _repo.softDelete(txn.id, policy.email);
+    final trimmed = note?.trim();
+    final cleanNote = (trimmed == null || trimmed.isEmpty) ? null : trimmed;
+    if (reason == DeleteReason.other && cleanNote == null) {
+      throw ArgumentError('Catatan wajib diisi untuk alasan "Lainnya"');
+    }
+    await _repo.softDelete(
+      txn.id,
+      policy.email,
+      reasonCode: reason.code,
+      note: cleanNote,
+    );
   }
+
+  /// Rekap alasan hapus per sumber transaksi (hanya admin yang melihatnya).
+  Future<Map<(DeleteReason, String), int>> deleteReasonCounts() =>
+      _repo.deleteReasonCounts();
 }
 
 /// Kata kunci cari: dipisah koma, spasi di tepi dibuang, kosong diabaikan.

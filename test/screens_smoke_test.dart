@@ -96,8 +96,9 @@ void main() {
         builder: (context, ref, _) => Center(
           child: ElevatedButton(
             onPressed: () async {
-              final txn = await (ref.read(databaseProvider).select(
-                      ref.read(databaseProvider).transactions)
+              final txn = await (ref
+                      .read(databaseProvider)
+                      .select(ref.read(databaseProvider).transactions)
                     ..limit(1))
                   .getSingle();
               if (context.mounted) showTransactionDetail(context, ref, txn);

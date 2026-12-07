@@ -28,7 +28,8 @@ void main() {
 
   tearDown(() async => db.close());
 
-  test('F15: cari transaksi lewat merchant, catatan, ref_no, dan akun', () async {
+  test('F15: cari transaksi lewat merchant, catatan, ref_no, dan akun',
+      () async {
     await repo.create(
       date: DateTime(2026, 11, 20),
       type: TransactionType.outFlow,
@@ -153,16 +154,45 @@ void main() {
         );
 
     final rows = [
-      txn(id: 'a', type: TransactionType.outFlow, source: 'manual', amount: 500, merchant: 'Zebra', day: 1),
-      txn(id: 'b', type: TransactionType.inFlow, source: 'notif', amount: 2000, merchant: 'Apotek', day: 2),
-      txn(id: 'c', type: TransactionType.outFlow, source: 'manual', amount: 100, merchant: 'Makan', day: 3, member: 'anak@example.com'),
+      txn(
+          id: 'a',
+          type: TransactionType.outFlow,
+          source: 'manual',
+          amount: 500,
+          merchant: 'Zebra',
+          day: 1),
+      txn(
+          id: 'b',
+          type: TransactionType.inFlow,
+          source: 'notif',
+          amount: 2000,
+          merchant: 'Apotek',
+          day: 2),
+      txn(
+          id: 'c',
+          type: TransactionType.outFlow,
+          source: 'manual',
+          amount: 100,
+          merchant: 'Makan',
+          day: 3,
+          member: 'anak@example.com'),
     ];
 
-    expect(applyTransactionFilters(rows, type: TransactionType.outFlow).map((t) => t.id), ['c', 'a']);
-    expect(applyTransactionFilters(rows, source: 'notif').map((t) => t.id), ['b']);
-    expect(applyTransactionFilters(rows, memberEmail: 'anak@example.com').map((t) => t.id), ['c']);
-    expect(applyTransactionFilters(rows, sort: TxSort.amountDesc).first.id, 'b');
-    expect(applyTransactionFilters(rows, sort: TxSort.merchantAsc).first.merchant, 'Apotek');
+    expect(
+        applyTransactionFilters(rows, type: TransactionType.outFlow)
+            .map((t) => t.id),
+        ['c', 'a']);
+    expect(
+        applyTransactionFilters(rows, source: 'notif').map((t) => t.id), ['b']);
+    expect(
+        applyTransactionFilters(rows, memberEmail: 'anak@example.com')
+            .map((t) => t.id),
+        ['c']);
+    expect(
+        applyTransactionFilters(rows, sort: TxSort.amountDesc).first.id, 'b');
+    expect(
+        applyTransactionFilters(rows, sort: TxSort.merchantAsc).first.merchant,
+        'Apotek');
     expect(TxSort.values.map((s) => s.label), [
       'Tanggal terbaru',
       'Nominal',

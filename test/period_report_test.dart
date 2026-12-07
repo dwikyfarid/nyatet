@@ -268,7 +268,7 @@ void main() {
       memberEmail: 'anak@example.com',
       source: TransactionSource.manual,
     );
-    await repo.softDelete(id, 'bapak@example.com');
+    await repo.softDelete(id, 'bapak@example.com', reasonCode: 'input_error');
     final t = await report.totals(anak, PeriodView.month, DateTime(2026, 11));
     expect(t.current.terpakai, 90);
     final a = await report.totals(admin, PeriodView.month, DateTime(2026, 11));

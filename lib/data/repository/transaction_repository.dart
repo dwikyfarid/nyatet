@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/delete_reason.dart';
 import '../database/app_database.dart';
 import '../database/mappers.dart';
 import '../sync/sync_transport.dart';
@@ -128,7 +129,14 @@ class TransactionRepository {
 
   /// Penghapusan selalu soft delete: `is_deleted = true`, baris tidak pernah
   /// dihapus permanen. Idempoten terhadap baris yang sudah terhapus.
-  Future<void> softDelete(String id, String actorEmail) async {
+  /// [reasonCode] (lihat `DeleteReason.code`) dan [note] ikut tersimpan di
+  /// baris dan di `afterJson` audit.
+  Future<void> softDelete(
+    String id,
+    String actorEmail, {
+    required String reasonCode,
+    String? note,
+  }) async {
     await _db.transaction(() async {
       final existing = await _db.transactionById(id);
       if (existing == null || existing.isDeleted) return;
@@ -138,6 +146,8 @@ class TransactionRepository {
       await (_db.update(_db.transactions)..where((t) => t.id.equals(id))).write(
         TransactionsCompanion(
           isDeleted: const Value(true),
+          deleteReason: Value(reasonCode),
+          deleteNote: Value(note),
           updatedAt: Value(now),
         ),
       );
@@ -159,6 +169,22 @@ class TransactionRepository {
         afterJson: jsonEncode(afterMap),
       );
     });
+  }
+
+  /// Rekap transaksi terhapus per (alasan, sumber). Baris tanpa alasan atau
+  /// dengan kode tak dikenal (data lama) tidak dihitung.
+  Future<Map<(DeleteReason, String), int>> deleteReasonCounts() async {
+    final rows = await (_db.select(_db.transactions)
+          ..where((t) => t.isDeleted.equals(true) & t.deleteReason.isNotNull()))
+        .get();
+    final out = <(DeleteReason, String), int>{};
+    for (final t in rows) {
+      final reason = DeleteReason.fromCode(t.deleteReason);
+      if (reason == null) continue;
+      final key = (reason, t.source);
+      out[key] = (out[key] ?? 0) + 1;
+    }
+    return out;
   }
 
   Future<List<Transaction>> listActive() => (_db.select(_db.transactions)

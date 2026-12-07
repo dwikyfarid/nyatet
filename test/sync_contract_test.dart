@@ -104,7 +104,7 @@ void main() {
       amount: 12000,
       source: TransactionSource.manual,
     );
-    await repo.softDelete(id, 'bapak@example.com');
+    await repo.softDelete(id, 'bapak@example.com', reasonCode: 'input_error');
 
     final queued = await db.pendingSyncBatch();
     expect(

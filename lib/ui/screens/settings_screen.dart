@@ -8,6 +8,7 @@ import '../../update/update_models.dart';
 import '../../update/update_service.dart';
 import '../providers.dart';
 import '../widgets/update_dialog.dart';
+import 'delete_reasons_screen.dart';
 
 /// Pengaturan (REL-03). Baris cek update hanya dirender pada build
 /// `sideload`; build `play` tidak pernah membaca layanan update sama sekali.
@@ -154,6 +155,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ? (v) => ref.read(showAllocationToChildProvider.notifier).set(v)
                 : null,
           ),
+          if (ref.watch(sessionProvider).isAdmin)
+            ListTile(
+              leading: const Icon(Icons.delete_sweep_outlined),
+              title: const Text('Alasan hapus'),
+              subtitle: const Text('Rekap transaksi yang dihapus'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DeleteReasonsScreen(),
+                ),
+              ),
+            ),
           const Divider(),
           // F9/F12: tautan kebijakan privasi & hapus data. URL dari satu
           // konstanta; dibuka lewat intent ACTION_VIEW ke browser. Kalau URL

@@ -12,7 +12,8 @@ import 'helpers/screen_harness.dart';
 void main() {
   setUpScreenHarness();
 
-  testWidgets('P1: simpan dari FAB beranda → angka cockpit berubah', (tester) async {
+  testWidgets('P1: simpan dari FAB beranda → angka cockpit berubah',
+      (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);

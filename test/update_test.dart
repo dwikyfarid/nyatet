@@ -48,7 +48,8 @@ Map<String, Object?> _releaseJson({
   String tag = 'v0.2.0+2',
   int size = 8,
   String assetName = 'nyatet-v0.2.0.apk',
-  String body = 'Perbaikan bug\nLaporan bulanan baru\nCatatan ketiga\nBaris keempat',
+  String body =
+      'Perbaikan bug\nLaporan bulanan baru\nCatatan ketiga\nBaris keempat',
 }) =>
     {
       'tag_name': tag,
@@ -95,7 +96,8 @@ void main() {
     DateTime Function()? now,
   }) =>
       UpdateService(
-        api: GitHubUpdateApi(client: client, timeout: const Duration(seconds: 2)),
+        api: GitHubUpdateApi(
+            client: client, timeout: const Duration(seconds: 2)),
         bridge: bridge,
         installedVersion: () async => installed,
         store: store,
@@ -136,16 +138,20 @@ void main() {
     expect(parseReleaseJson(json), isNull);
   });
 
-  test('perbandingan: versionCode diutamakan, versionName sebagai cadangan', () {
+  test('perbandingan: versionCode diutamakan, versionName sebagai cadangan',
+      () {
     final r = parseReleaseJson(_releaseJson())!;
     expect(r.isNewerThan(installed), isTrue);
-    expect(r.isNewerThan(const InstalledVersion(versionName: '0.2.0', versionCode: 2)),
+    expect(
+        r.isNewerThan(
+            const InstalledVersion(versionName: '0.2.0', versionCode: 2)),
         isFalse);
 
     final tanpaCode = parseReleaseJson(_releaseJson(tag: 'v1.10.0'))!;
     expect(tanpaCode.versionCode, isNull);
     expect(
-      tanpaCode.isNewerThan(const InstalledVersion(versionName: '1.9.2', versionCode: 99)),
+      tanpaCode.isNewerThan(
+          const InstalledVersion(versionName: '1.9.2', versionCode: 99)),
       isTrue,
     );
     expect(compareVersionNames('1.10.0', '1.9.2'), greaterThan(0));
@@ -224,10 +230,12 @@ void main() {
     expect(result.ok, isFalse);
     expect(result.message, contains('APK tidak cocok'));
     expect(bridge.installedPaths, isEmpty);
-    expect(await File('${tempDir.path}/${release.assetName}').exists(), isFalse);
+    expect(
+        await File('${tempDir.path}/${release.assetName}').exists(), isFalse);
   });
 
-  test('verifikasi: sertifikat beda → tolak "APK tidak cocok" + hapus', () async {
+  test('verifikasi: sertifikat beda → tolak "APK tidak cocok" + hapus',
+      () async {
     bridge = _FakeBridge(signature: 'beda', installedSignature: 'asli');
     final service = serviceWith(releaseClient());
     final release = parseReleaseJson(_releaseJson())!;
@@ -237,7 +245,8 @@ void main() {
     expect(result.ok, isFalse);
     expect(result.message, 'APK tidak cocok dengan aplikasi ini');
     expect(bridge.installedPaths, isEmpty);
-    expect(await File('${tempDir.path}/${release.assetName}').exists(), isFalse);
+    expect(
+        await File('${tempDir.path}/${release.assetName}').exists(), isFalse);
   });
 
   test('verifikasi: nama paket lain → tolak', () async {

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/domain/access_policy.dart';
+import 'package:nyatet/domain/delete_reason.dart';
 import 'package:nyatet/domain/report_service.dart';
 import 'package:nyatet/ui/providers.dart';
 
@@ -138,7 +139,8 @@ void main() {
         (await container.read(categorySpendProvider.future))[makan.id], 45000);
 
     final txn = await db.transactionById(id);
-    await service.delete(policy: admin, txn: txn!);
+    await service.delete(
+        policy: admin, txn: txn!, reason: DeleteReason.inputError);
     container.refreshMoneyProviders();
     expect(
         (await container.read(categorySpendProvider.future))[makan.id], isNull);

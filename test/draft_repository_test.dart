@@ -32,8 +32,8 @@ void main() {
   test('Simpan 1 tap: draf jadi transaksi source=notif dan keluar antrean',
       () async {
     await drafts.seedDummyDrafts();
-    final draft = (await drafts.listPending())
-        .firstWhere((d) => d.merchant == 'GoFood');
+    final draft =
+        (await drafts.listPending()).firstWhere((d) => d.merchant == 'GoFood');
 
     final txnId = await drafts.save(draft.id, memberEmail: 'anak@example.com');
     expect(txnId, isNotNull);
@@ -47,7 +47,8 @@ void main() {
 
     final pending = await drafts.listPending();
     expect(pending.any((d) => d.id == draft.id), isFalse);
-    final saved = (await drafts.listQueue()).firstWhere((d) => d.id == draft.id);
+    final saved =
+        (await drafts.listQueue()).firstWhere((d) => d.id == draft.id);
     expect(saved.status, DraftStatus.saved);
     expect(saved.savedTxnId, txnId);
   });
@@ -74,7 +75,8 @@ void main() {
     await drafts.ignore(draft.id);
 
     expect(await txs.listActive(), hasLength(before.length));
-    final after = (await drafts.listQueue()).firstWhere((d) => d.id == draft.id);
+    final after =
+        (await drafts.listQueue()).firstWhere((d) => d.id == draft.id);
     expect(after.status, DraftStatus.ignored);
     final pending = await drafts.listPending();
     expect(pending.any((d) => d.id == draft.id), isFalse);
@@ -85,7 +87,8 @@ void main() {
     final draft = (await drafts.listPending()).first;
 
     await drafts.setCategory(draft.id, 'cat-makan');
-    final updated = (await drafts.listQueue()).firstWhere((d) => d.id == draft.id);
+    final updated =
+        (await drafts.listQueue()).firstWhere((d) => d.id == draft.id);
     expect(updated.categoryId, 'cat-makan');
 
     final txnId = await drafts.save(draft.id, memberEmail: 'bapak@example.com');
@@ -100,7 +103,8 @@ void main() {
         .firstWhere((d) => d.type == TransactionType.outFlow);
 
     await drafts.markAsTransfer(draft.id);
-    final updated = (await drafts.listQueue()).firstWhere((d) => d.id == draft.id);
+    final updated =
+        (await drafts.listQueue()).firstWhere((d) => d.id == draft.id);
     expect(updated.type, TransactionType.transfer);
 
     final txnId = await drafts.save(draft.id, memberEmail: 'bapak@example.com');
@@ -114,8 +118,8 @@ void main() {
   test('Draf tanpa merchant disimpan memakai raw_text dan catatan bank',
       () async {
     await drafts.seedDummyDrafts();
-    final draft = (await drafts.listPending())
-        .firstWhere((d) => d.merchant == null);
+    final draft =
+        (await drafts.listPending()).firstWhere((d) => d.merchant == null);
 
     final txnId = await drafts.save(draft.id, memberEmail: 'bapak@example.com');
     final txn = await db.transactionById(txnId!);
@@ -135,7 +139,8 @@ void main() {
     expect(marked.duplicateOfId, original.id);
 
     await drafts.restoreDuplicate(dup.id);
-    final restored = (await drafts.listQueue()).firstWhere((d) => d.id == dup.id);
+    final restored =
+        (await drafts.listQueue()).firstWhere((d) => d.id == dup.id);
     expect(restored.status, DraftStatus.pending);
   });
 

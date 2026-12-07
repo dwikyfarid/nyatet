@@ -111,7 +111,8 @@ void main() {
               "VALUES ('ibu@example.com','Ibu','member','active',1700000000,1700000000)",
     );
 
-    final catCols = version < 3 ? '(id, name, type)' : '(id, name, type, updated_at)';
+    final catCols =
+        version < 3 ? '(id, name, type)' : '(id, name, type, updated_at)';
     final catVals = version < 3
         ? "('cat_makan','Makan','out')"
         : "('cat_makan','Makan','out',1700000000)";
@@ -184,7 +185,12 @@ void main() {
 
     // D-32: kolom updated_at lama tidak boleh NULL setelah migrasi — NULL di
     // sini membuat mapping drift crash dan itulah bug upgrade yang dilaporkan.
-    for (final table in ['members', 'categories', 'budgets', 'config_parsers']) {
+    for (final table in [
+      'members',
+      'categories',
+      'budgets',
+      'config_parsers'
+    ]) {
       final nulls = await db
           .customSelect(
             'SELECT COUNT(*) AS c FROM $table WHERE updated_at IS NULL',

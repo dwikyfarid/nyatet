@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/domain/access_policy.dart';
+import 'package:nyatet/domain/delete_reason.dart';
 import 'package:nyatet/domain/pocket/family_settings_repository.dart';
 import 'package:nyatet/domain/pocket/pocket_id.dart';
 import 'package:nyatet/domain/pocket/pocket_repository.dart';
@@ -137,7 +138,7 @@ void main() {
     final txn = await db.transactionById(id);
 
     await expectLater(
-      service.delete(policy: anak, txn: txn!),
+      service.delete(policy: anak, txn: txn!, reason: DeleteReason.inputError),
       throwsA(isA<AccessDenied>()),
     );
     final after = await db.transactionById(id);
@@ -153,7 +154,8 @@ void main() {
     );
     final txn = await db.transactionById(id);
 
-    await service.delete(policy: admin, txn: txn!);
+    await service.delete(
+        policy: admin, txn: txn!, reason: DeleteReason.inputError);
 
     final after = await db.transactionById(id);
     expect(after!.isDeleted, isTrue);
@@ -261,7 +263,8 @@ void main() {
 
     // 3) Anggota TIDAK boleh menghapusnya, alasannya bukan pesan role generik.
     await expectLater(
-      service.delete(policy: anak, txn: deposit),
+      service.delete(
+          policy: anak, txn: deposit, reason: DeleteReason.inputError),
       throwsA(
         isA<AccessDenied>().having(
           (e) => e.reason,
