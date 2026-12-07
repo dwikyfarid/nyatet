@@ -240,6 +240,93 @@ void main() {
     expect(await settings.openingBalance(), 6000000);
   });
 
+  test('updateCategory isActive false closes its pocket', () async {
+    await addCategory('makan');
+    await start(1000000);
+    await pockets.move(policy: admin, from: un, to: makan, amount: 300000);
+    final budgets = BudgetRepository(db, ReportService(db), pockets);
+    await budgets.updateCategory(policy: admin, id: 'makan', isActive: false);
+    final b = await pockets.balances(admin);
+    expect(b.byPocket[makan], 0);
+    expect(b.unallocated, 1000000);
+  });
+
+  test('suggestedSplit ignores system carry moves in cutover month', () async {
+    final now = DateTime.now();
+    await addGoal('g1', monthly: 500000);
+    await txns.create(
+      date: DateTime(now.year, now.month - 1, 1),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: admin.email,
+      source: TransactionSource.manual,
+      goalId: 'g1',
+    );
+    await pockets.startCutover(
+      openingBalance: 5000000,
+      at: DateTime(now.year, now.month, now.day),
+    );
+    final s = await pockets.suggestedSplit(now);
+    expect(s[g1], 500000);
+  });
+
+  test('startCutover twice throws and writes nothing', () async {
+    await addGoal('g1');
+    await txns.create(
+      date: DateTime(2026, 10, 1),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: admin.email,
+      source: TransactionSource.manual,
+      goalId: 'g1',
+    );
+    await pockets.startCutover(
+      openingBalance: 5000000,
+      at: DateTime(2026, 12, 1),
+    );
+    final movesBefore = (await db.select(db.pocketMoves).get()).length;
+    await expectLater(
+      pockets.startCutover(openingBalance: 9000000, at: DateTime(2026, 12, 2)),
+      throwsA(
+        isA<StateError>()
+            .having((e) => e.message, 'message', 'Cutover sudah dilakukan'),
+      ),
+    );
+    expect((await db.select(db.pocketMoves).get()).length, movesBefore);
+    expect(await settings.openingBalance(), 6000000);
+    final b = await pockets.balances(admin);
+    expect(b.byPocket[g1], 1000000);
+    expect(b.unallocated, 5000000);
+  });
+
+  test('startCutover ignores goal rows on or after cutover date', () async {
+    await addGoal('g1');
+    await txns.create(
+      date: DateTime(2026, 11, 1),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: admin.email,
+      source: TransactionSource.manual,
+      goalId: 'g1',
+    );
+    await txns.create(
+      date: DateTime(2026, 12, 5),
+      type: TransactionType.goalDeposit,
+      amount: 700000,
+      memberEmail: admin.email,
+      source: TransactionSource.manual,
+      goalId: 'g1',
+    );
+    await pockets.startCutover(
+      openingBalance: 5000000,
+      at: DateTime(2026, 12, 1),
+    );
+    final b = await pockets.balances(admin);
+    expect(b.byPocket[g1], 1000000);
+    expect(b.unallocated, 5000000);
+    expect(await settings.openingBalance(), 6000000);
+  });
+
   test('settings round-trip and enqueue sync', () async {
     expect(await settings.incomeEstimate(), isNull);
     expect(await settings.cutover(), isNull);

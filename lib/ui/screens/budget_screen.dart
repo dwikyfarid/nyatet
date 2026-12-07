@@ -276,6 +276,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
       }
       ref.invalidate(budgetStatusProvider);
       ref.invalidate(categoriesProvider);
+      ref.invalidate(pocketBalancesProvider);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -299,6 +300,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
           );
       ref.invalidate(budgetStatusProvider);
       ref.invalidate(categoriesProvider);
+      ref.invalidate(pocketBalancesProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${category.name} dinonaktifkan')),

@@ -25,6 +25,10 @@ class PocketRepository {
 
   static const double _epsilon = 0.005;
 
+  /// Pembuat baris move yang dihasilkan sistem (cutover, tutup kantong);
+  /// tidak dihitung sebagai "sudah dibagi bulan ini" oleh [suggestedSplit].
+  static const String systemActor = 'sistem';
+
   /// Saldo kas dan kantong keluarga; semua nol bila cutover belum diset.
   ///
   /// Saldo kantong adalah angka keluarga, jadi [policy] tidak menyaring baris.
@@ -108,6 +112,7 @@ class PocketRepository {
     final movedIn = <String, double>{};
     for (final m in moves) {
       if (ReportService.monthKey(m.date) != key) continue;
+      if (m.memberEmail == systemActor) continue;
       movedIn[m.toPocket] = (movedIn[m.toPocket] ?? 0) + m.amount;
     }
 
@@ -160,6 +165,7 @@ class PocketRepository {
           balance,
           'Tutup kantong',
           DateTime.now(),
+          system: true,
         );
       } else {
         await _insertMove(
@@ -169,6 +175,7 @@ class PocketRepository {
           -balance,
           'Tutup kantong',
           DateTime.now(),
+          system: true,
         );
       }
     });
@@ -184,6 +191,9 @@ class PocketRepository {
   }) async {
     at = DateTime(at.year, at.month, at.day);
     await _db.transaction(() async {
+      if (await _settings.cutover() != null) {
+        throw StateError('Cutover sudah dilakukan');
+      }
       final goals = await (_db.select(_db.goals)
             ..where(
               (g) => g.isDeleted.equals(false) & g.status.equals('active'),
@@ -197,6 +207,7 @@ class PocketRepository {
                 (t) =>
                     t.goalId.equals(g.id) &
                     t.isDeleted.equals(false) &
+                    t.date.isSmallerThanValue(at) &
                     (t.type.equals(TransactionType.goalDeposit) |
                         t.type.equals(TransactionType.goalWithdrawal)),
               ))
@@ -216,12 +227,13 @@ class PocketRepository {
       );
       for (final (goalId, net) in moves) {
         await _insertMove(
-          'sistem',
+          systemActor,
           const Unallocated(),
           GoalPocket(goalId),
           net,
           'Setoran tujuan sebelum kantong',
           at,
+          system: true,
         );
       }
     });
@@ -261,8 +273,9 @@ class PocketRepository {
     PocketId to,
     double amount,
     String? note,
-    DateTime date,
-  ) async {
+    DateTime date, {
+    bool system = false,
+  }) async {
     final id = const Uuid().v4();
     final now = DateTime.now().toUtc();
     // Sync menyimpan tanggal saja; samakan di sini supaya baris yang kembali
@@ -275,7 +288,7 @@ class PocketRepository {
             amount: amount,
             fromPocket: from.encode(),
             toPocket: to.encode(),
-            memberEmail: actor,
+            memberEmail: system ? systemActor : actor,
             note: Value(note),
             createdAt: now,
             updatedAt: now,

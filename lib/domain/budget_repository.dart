@@ -178,6 +178,9 @@ class BudgetRepository {
       if (existing == null) {
         throw AllocationRuleViolation('Kategori tidak ditemukan');
       }
+      if (isActive == false && existing.isActive) {
+        await _pockets?.closePocket(policy, CategoryPocket(id));
+      }
       await (_db.update(_db.categories)..where((c) => c.id.equals(id))).write(
         CategoriesCompanion(
           name: name == null ? const Value.absent() : Value(name.trim()),
