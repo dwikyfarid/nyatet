@@ -5,6 +5,8 @@ import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/data/seed/dev_seeder.dart';
 import 'package:nyatet/domain/access_policy.dart';
 import 'package:nyatet/domain/allocation_repository.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/domain/report_service.dart';
 import 'package:nyatet/domain/transaction_service.dart';
 
@@ -26,9 +28,17 @@ void main() {
     db = AppDatabase.memory();
     await db.seedDefaultCategories();
     repo = TransactionRepository(db);
-    service = TransactionService(db, repo);
+    service = TransactionService(
+      db,
+      repo,
+      PocketRepository(db, FamilySettingsRepository(db)),
+    );
     reports = ReportService(db);
-    allocations = AllocationRepository(db, repo, reports);
+    allocations = AllocationRepository(
+        db,
+        reports,
+        PocketRepository(db, FamilySettingsRepository(db)),
+        FamilySettingsRepository(db));
   });
 
   tearDown(() => db.close());
@@ -71,7 +81,8 @@ void main() {
 
   test('D-17: penarikan tujuan masuk keranjang masuk', () async {
     await add(type: TransactionType.inFlow, amount: 1000000);
-    await add(type: TransactionType.goalWithdrawal, amount: 200000, goalId: 'g1');
+    await add(
+        type: TransactionType.goalWithdrawal, amount: 200000, goalId: 'g1');
 
     final s = await reports.summary(admin, month);
     expect(s.masuk, 1200000);
@@ -81,7 +92,8 @@ void main() {
   test('D-16: total level atas = jumlah transaksi level bawah', () async {
     final catId = (await db.select(db.categories).get()).first.id;
     for (var i = 0; i < 5; i++) {
-      final id = await add(type: TransactionType.outFlow, amount: 1000.0 * (i + 1));
+      final id =
+          await add(type: TransactionType.outFlow, amount: 1000.0 * (i + 1));
       final txn = await db.transactionById(id);
       // upsertTransaction = INSERT ... ON CONFLICT UPDATE, jadi drift butuh
       // baris lengkap; kirim semua kolom wajib dari transaksi yang sudah ada.
@@ -122,7 +134,10 @@ void main() {
 
   test('anggota hanya melihat angkanya sendiri di laporan', () async {
     await add(type: TransactionType.outFlow, amount: 1000);
-    await add(type: TransactionType.outFlow, amount: 9000, member: 'anak@example.com');
+    await add(
+        type: TransactionType.outFlow,
+        amount: 9000,
+        member: 'anak@example.com');
 
     final adminSum = await reports.summary(admin, month);
     final anakSum = await reports.summary(anak, month);
@@ -239,14 +254,14 @@ void main() {
       monthlyAllocation: 1000000,
     );
 
-    // Anggota boleh menyetor (D-20).
-    final txnId = await allocations.deposit(
-      policy: anak,
-      goalId: goalId,
-      amount: 2500000,
-      // Tanggal tetap: tanpa ini setoran jatuh di bulan berjalan dan tes
-      // gagal begitu kalender lewat November 2026.
+    // Baris setoran lama tetap dihitung sebelum cutover.
+    final txnId = await repo.create(
       date: month,
+      type: TransactionType.goalDeposit,
+      amount: 2500000,
+      memberEmail: 'anak@example.com',
+      source: TransactionSource.manual,
+      goalId: goalId,
     );
     final txn = await db.transactionById(txnId);
     expect(txn!.type, TransactionType.goalDeposit);
@@ -271,7 +286,14 @@ void main() {
       targetAmount: 1000000,
       monthlyAllocation: 500000,
     );
-    await allocations.deposit(policy: admin, goalId: goalId, amount: 1000000);
+    await repo.create(
+      date: DateTime(2026, 11, 10),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+      goalId: goalId,
+    );
 
     final g = (await allocations.goalsWithProgress(admin)).single;
     expect(g.achieved, isTrue);
@@ -285,8 +307,22 @@ void main() {
       targetAmount: 5000000,
       monthlyAllocation: 500000,
     );
-    await allocations.deposit(policy: admin, goalId: goalId, amount: 1000000);
-    await allocations.withdraw(policy: admin, goalId: goalId, amount: 400000);
+    await repo.create(
+      date: DateTime(2026, 11, 10),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+      goalId: goalId,
+    );
+    await repo.create(
+      date: DateTime(2026, 11, 10),
+      type: TransactionType.goalWithdrawal,
+      amount: 400000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+      goalId: goalId,
+    );
 
     final g = (await allocations.goalsWithProgress(admin)).single;
     expect(g.collected, 600000);

@@ -69,6 +69,7 @@ final transactionServiceProvider = Provider<TransactionService>(
   (ref) => TransactionService(
     ref.watch(databaseProvider),
     ref.watch(transactionRepositoryProvider),
+    ref.watch(pocketRepositoryProvider),
   ),
 );
 
@@ -152,8 +153,9 @@ final reportServiceProvider = Provider<ReportService>(
 final allocationRepositoryProvider = Provider<AllocationRepository>(
   (ref) => AllocationRepository(
     ref.watch(databaseProvider),
-    ref.watch(transactionRepositoryProvider),
     ref.watch(reportServiceProvider),
+    ref.watch(pocketRepositoryProvider),
+    ref.watch(familySettingsProvider),
   ),
 );
 

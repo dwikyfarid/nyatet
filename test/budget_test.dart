@@ -4,6 +4,8 @@ import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/data/seed/dev_seeder.dart';
 import 'package:nyatet/domain/access_policy.dart';
 import 'package:nyatet/domain/allocation_repository.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/domain/budget_repository.dart';
 import 'package:nyatet/domain/report_service.dart';
 import 'package:nyatet/ui/screens/budget_screen.dart';
@@ -29,7 +31,11 @@ void main() {
     await db.seedDefaultCategories();
     repo = TransactionRepository(db);
     reports = ReportService(db);
-    allocations = AllocationRepository(db, repo, reports);
+    allocations = AllocationRepository(
+        db,
+        reports,
+        PocketRepository(db, FamilySettingsRepository(db)),
+        FamilySettingsRepository(db));
     budgets = BudgetRepository(db, reports);
     cats = await db.select(db.categories).get();
   });
@@ -40,7 +46,8 @@ void main() {
 
   Category cat(String name) => cats.firstWhere((c) => c.name == name);
 
-  Future<void> spend(double amount, {String? name, String member = 'bapak@example.com'}) {
+  Future<void> spend(double amount,
+      {String? name, String member = 'bapak@example.com'}) {
     return repo.create(
       date: date,
       type: TransactionType.outFlow,
@@ -51,7 +58,8 @@ void main() {
     );
   }
 
-  Future<CategoryBudgetStatus> statusOf(String name, {AccessPolicy? policy}) async {
+  Future<CategoryBudgetStatus> statusOf(String name,
+      {AccessPolicy? policy}) async {
     final list = await budgets.status(policy ?? admin, monthKey);
     return list.firstWhere((s) => s.category.name == name);
   }
@@ -61,8 +69,16 @@ void main() {
     expect(
       names,
       containsAll([
-        'Makan', 'Belanja Dapur', 'Transport', 'Listrik/Air/Internet',
-        'Sekolah', 'Kesehatan', 'Cicilan', 'Hiburan', 'Gaji', 'Lain-lain',
+        'Makan',
+        'Belanja Dapur',
+        'Transport',
+        'Listrik/Air/Internet',
+        'Sekolah',
+        'Kesehatan',
+        'Cicilan',
+        'Hiburan',
+        'Gaji',
+        'Lain-lain',
       ]),
     );
   });
@@ -110,11 +126,13 @@ void main() {
       targetAmount: 5000000,
       monthlyAllocation: 500000,
     );
-    await allocations.deposit(
-      policy: admin,
-      goalId: goalId,
-      amount: 500000,
+    await repo.create(
       date: date,
+      type: TransactionType.goalDeposit,
+      amount: 500000,
+      memberEmail: 'bapak@example.com',
+      source: TransactionSource.manual,
+      goalId: goalId,
     );
 
     final s = await statusOf('Makan');
@@ -195,7 +213,8 @@ void main() {
 
     final queued = await db.pendingSyncBatch();
     expect(queued.map((q) => q.targetTable).toSet(), {'categories'});
-    expect(queued.map((q) => q.action).toList(), ['create', 'update', 'delete']);
+    expect(
+        queued.map((q) => q.action).toList(), ['create', 'update', 'delete']);
   });
 
   test('F7: seed 200 transaksi tetap punya budget & alokasi terpisah',
@@ -209,7 +228,8 @@ void main() {
     expect(list.where((s) => s.hasBudget), isNotEmpty);
     // Setoran tujuan ada, tapi tidak boleh membengkakkan "terpakai".
     final rows = await fresh.select(fresh.transactions).get();
-    expect(rows.where((t) => t.type == TransactionType.goalDeposit), isNotEmpty);
+    expect(
+        rows.where((t) => t.type == TransactionType.goalDeposit), isNotEmpty);
   });
 
   test('D-34: kategori masuk tidak punya budget, setLimit ditolak dengan pesan',

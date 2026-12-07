@@ -129,14 +129,13 @@ void main() {
     );
   });
 
-  testWidgets('Tujuan tercapai tanpa tombol Setor', (t) async {
+  testWidgets('Tab Tujuan tidak punya tombol Setor', (t) async {
     final (c, _) = await _boot(t);
     final goals = await c.read(goalsProvider.future);
-    final open = goals.where((g) => !g.achieved).length;
     expect(goals.any((g) => g.achieved), isTrue);
     c.read(homeTabProvider.notifier).state = 3;
     await _settle(t);
-    expect(find.text('◆ Setor'), findsNWidgets(open));
+    expect(find.text('◆ Setor'), findsNothing);
   });
 
   testWidgets('Alokasi hanya kategori pengeluaran', (t) async {

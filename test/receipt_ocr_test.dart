@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/domain/access_policy.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/domain/transaction_service.dart';
 import 'package:nyatet/ocr/fallback_ocr_engine.dart';
 import 'package:nyatet/ocr/ocr_models.dart';
@@ -108,7 +110,11 @@ void main() {
 
     setUp(() {
       db = AppDatabase.memory();
-      service = TransactionService(db, TransactionRepository(db));
+      service = TransactionService(
+        db,
+        TransactionRepository(db),
+        PocketRepository(db, FamilySettingsRepository(db)),
+      );
     });
     tearDown(() => db.close());
 

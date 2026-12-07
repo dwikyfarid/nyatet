@@ -94,10 +94,6 @@ class AccessPolicy {
       : const AccessDecision.deny(
           'Hanya admin yang mengelola kategori & budget');
 
-  /// Setoran tujuan boleh dilakukan anggota karena itu transaksinya sendiri
-  /// (D-20); perubahan definisi tujuan tetap admin.
-  AccessDecision canDepositToGoal() => const AccessDecision.allow();
-
   AccessDecision canManageGoals() => isAdmin
       ? const AccessDecision.allow()
       : const AccessDecision.deny('Hanya admin yang mengelola tujuan dana');

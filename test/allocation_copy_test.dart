@@ -4,6 +4,8 @@ import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/data/repository/transaction_repository.dart';
 import 'package:nyatet/domain/access_policy.dart';
 import 'package:nyatet/domain/allocation_repository.dart';
+import 'package:nyatet/domain/pocket/family_settings_repository.dart';
+import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/domain/report_service.dart';
 
 void main() {
@@ -23,7 +25,11 @@ void main() {
     final cats = await db.select(db.categories).get();
     ids = {for (final c in cats) c.name: c.id};
     final tx = TransactionRepository(db);
-    repo = AllocationRepository(db, tx, ReportService(db));
+    repo = AllocationRepository(
+        db,
+        ReportService(db),
+        PocketRepository(db, FamilySettingsRepository(db)),
+        FamilySettingsRepository(db));
     await tx.create(
       date: DateTime(2026, 11, 5, 12),
       type: TransactionType.inFlow,

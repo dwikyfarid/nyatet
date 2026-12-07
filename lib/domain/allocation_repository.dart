@@ -3,10 +3,12 @@ import 'package:uuid/uuid.dart';
 
 import '../data/database/app_database.dart';
 import '../data/database/mappers.dart';
-import '../data/repository/transaction_repository.dart';
 import '../data/sync/sync_transport.dart';
 import 'access_policy.dart';
 import 'goal_math.dart';
+import 'pocket/family_settings_repository.dart';
+import 'pocket/pocket_id.dart';
+import 'pocket/pocket_repository.dart';
 import 'report_service.dart';
 
 /// Pelanggaran aturan alokasi/tujuan. Pesannya siap ditampilkan ke user.
@@ -77,13 +79,19 @@ class GoalProgress {
 }
 
 /// F10 — alokasi dana per kategori + tujuan dana, termasuk aturan validasi
-/// (D-15) dan setoran tujuan yang tercatat sebagai transaksi (D-20).
+/// (D-15) dan progres tujuan (saldo kantong tujuan).
 class AllocationRepository {
-  AllocationRepository(this._db, this._transactions, this._reports);
+  AllocationRepository(
+    this._db,
+    this._reports,
+    this._pockets,
+    this._settings,
+  );
 
   final AppDatabase _db;
-  final TransactionRepository _transactions;
   final ReportService _reports;
+  final PocketRepository _pockets;
+  final FamilySettingsRepository _settings;
 
   // ---------------------------------------------------------------------
   // Alokasi per kategori per bulan
@@ -373,8 +381,23 @@ class AllocationRepository {
             (g) => OrderingTerm.asc(g.name),
           ]))
         .get();
+    // Setelah cutover, terkumpul = saldo kantong tujuan; sebelum itu tetap
+    // dihitung dari baris goal_deposit/goal_withdrawal lama.
+    final balances = await _settings.cutover() == null
+        ? null
+        : await _pockets.balances(policy);
     final result = <GoalProgress>[];
     for (final g in goals) {
+      if (balances != null) {
+        result.add(
+          GoalProgress(
+            goal: g,
+            collected: balances.byPocket[GoalPocket(g.id)] ?? 0,
+            monthlyAllocation: g.monthlyAllocation,
+          ),
+        );
+        continue;
+      }
       final deposits = await (_db.select(_db.transactions)
             ..where(
               (t) =>
@@ -457,61 +480,6 @@ class AllocationRepository {
       );
     });
     return id;
-  }
-
-  /// Setor ke tujuan: dicatat sebagai transaksi `goal_deposit` milik penyetor
-  /// (D-20: anggota boleh), bukan sekadar angka.
-  Future<String> deposit({
-    required AccessPolicy policy,
-    required String goalId,
-    required double amount,
-    DateTime? date,
-  }) async {
-    // D-20/D-22: setoran boleh anggota (transaksinya sendiri), penarikan tidak.
-    final decision = policy.canDepositToGoal();
-    if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
-    if (amount <= 0) {
-      throw AllocationRuleViolation('Nominal setoran harus lebih dari nol');
-    }
-    final goal = await (_db.select(_db.goals)
-          ..where((g) => g.id.equals(goalId)))
-        .getSingleOrNull();
-    if (goal == null || goal.isDeleted) {
-      throw AllocationRuleViolation('Tujuan tidak ditemukan');
-    }
-    return _transactions.create(
-      date: date ?? DateTime.now(),
-      type: TransactionType.goalDeposit,
-      amount: amount,
-      memberEmail: policy.email,
-      source: TransactionSource.manual,
-      goalId: goalId,
-      note: 'Setoran tujuan ${goal.name}',
-    );
-  }
-
-  /// Penarikan dari tujuan: menambah keranjang `masuk`, mengurangi progres.
-  Future<String> withdraw({
-    required AccessPolicy policy,
-    required String goalId,
-    required double amount,
-    DateTime? date,
-  }) async {
-    // Penarikan mengubah dana tujuan keluarga, jadi admin saja (D-22).
-    final decision = policy.canManageGoals();
-    if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
-    if (amount <= 0) {
-      throw AllocationRuleViolation('Nominal penarikan harus lebih dari nol');
-    }
-    return _transactions.create(
-      date: date ?? DateTime.now(),
-      type: TransactionType.goalWithdrawal,
-      amount: amount,
-      memberEmail: policy.email,
-      source: TransactionSource.manual,
-      goalId: goalId,
-      note: 'Penarikan tujuan',
-    );
   }
 
   static DateTime _monthFromKey(String key) {
