@@ -62,7 +62,9 @@ server), dan `is_deleted` bila datanya bisa dihapus.
 - `transactions`, `categories`, `budgets`, `goals`, `audit_log`: kolom sama dengan tabel drift
   (`app_database.dart`), plus `family_id` dan `member_user_id`. Nominal `numeric(15,0)`.
 - `config_parser`: global (bukan per keluarga), hanya bisa dibaca app.
-- Tabel kantong ikut desain `2026-12-07-kantong-design.md` (branch `claude/project-thread-pjku8j`).
+- Kantong (PR #31): `pocket_moves` (id teks, boleh `cutover:<goalId>`), `family_settings`
+  (income_estimate, opening_balance, pocket_cutover, show_pockets_to_members), dan kolom
+  `transactions.delete_reason/delete_note`. Migrasi `0002_kantong.sql`; uji `kantong_test.sql` 8/8.
 
 ## RLS (aturan peran di server)
 Fungsi bantu: `nyatet.my_family()` dan `nyatet.my_role()` dari `members where user_id = auth.user_id()`.
@@ -73,6 +75,8 @@ Fungsi bantu: `nyatet.my_family()` dan `nyatet.my_role()` dari `members where us
 | Anggota edit milik sendiri ≤7 hari | update: milik sendiri dan `created_at > now() - interval '7 days'` |
 | Anggota tidak bisa hapus | update `is_deleted` hanya admin (trigger cek) |
 | Kategori, budget, undangan | tulis hanya admin |
+| Pindah uang antar-kantong, ubah setelan keluarga | tulis hanya admin |
+| Anggota lihat saldo kantong | hanya bila `show_pockets_to_members = 'true'` |
 | Tidak ada DELETE fisik | tidak ada policy delete; hapus = soft delete |
 
 RPC: `create_family(name)`, `create_invite()` (admin, 6 huruf, 7 hari, sekali pakai),
