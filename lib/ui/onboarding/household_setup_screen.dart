@@ -181,6 +181,7 @@ class _HouseholdSetupScreenState extends ConsumerState<HouseholdSetupScreen> {
       for (final c in categories)
         if (c.type == TransactionType.outFlow) c,
     ];
+    final carried = ref.watch(carriedGoalSavingsProvider).value ?? 0;
     final left = parseRupiah(_income.text) -
         _allocTotal -
         parseRupiah(_goalMonthly.text);
@@ -201,7 +202,21 @@ class _HouseholdSetupScreenState extends ConsumerState<HouseholdSetupScreen> {
                   style: theme.textTheme.headlineSmall),
               const SizedBox(height: 16),
               _money('setup-income', 'Pemasukan per bulan', _income),
-              _money('setup-opening', 'Uang yang ada sekarang', _opening),
+              _money(
+                'setup-opening',
+                'Uang yang ada sekarang (semua rekening, termasuk tabungan '
+                    'tujuan)',
+                _opening,
+              ),
+              if (carried > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    '${formatRupiah(carried)} dari jumlah ini tercatat '
+                    'sebagai tabungan tujuan',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
               const SizedBox(height: 8),
               Text('Satu tujuan', style: theme.textTheme.titleMedium),
               const SizedBox(height: 8),

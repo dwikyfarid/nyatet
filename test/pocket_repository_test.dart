@@ -246,11 +246,70 @@ void main() {
       openingBalance: 5000000,
       at: DateTime(2026, 12, 1),
     );
+    // Spec: saldo pembuka = Total kas yang diketik; setoran lama dibawa
+    // dari Belum dibagi ke kantong tujuan.
     final b = await pockets.balances(admin);
     expect(b.byPocket[g1], 1000000);
-    expect(b.unallocated, 5000000);
-    expect(b.totalKas, 6000000);
-    expect(await settings.openingBalance(), 6000000);
+    expect(b.unallocated, 4000000);
+    expect(b.totalKas, 5000000);
+    expect(await settings.openingBalance(), 5000000);
+  });
+
+  test('startCutover carries deposits of done goals too', () async {
+    await addGoal('g1');
+    await (db.update(db.goals)..where((g) => g.id.equals('g1')))
+        .write(const GoalsCompanion(status: Value('done')));
+    await txns.create(
+      date: DateTime(2026, 10, 1),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: admin.email,
+      source: TransactionSource.manual,
+      goalId: 'g1',
+    );
+    await pockets.startCutover(
+      openingBalance: 5000000,
+      at: DateTime(2026, 12, 1),
+    );
+    final b = await pockets.balances(admin);
+    expect(b.byPocket[g1], 1000000);
+    expect(b.unallocated, 4000000);
+  });
+
+  test(
+      'carry moves use deterministic ids so a second device does not '
+      'duplicate them', () async {
+    await addGoal('g1');
+    await txns.create(
+      date: DateTime(2026, 10, 1),
+      type: TransactionType.goalDeposit,
+      amount: 1000000,
+      memberEmail: admin.email,
+      source: TransactionSource.manual,
+      goalId: 'g1',
+    );
+    await pockets.startCutover(
+      openingBalance: 5000000,
+      at: DateTime(2026, 12, 1),
+    );
+    // HP kedua belum menerima setelan cutover lalu menjalankan carry lagi.
+    await (db.delete(db.familySettings)
+          ..where((s) => s.key.equals(FamilySettingsRepository.cutoverKey)))
+        .go();
+    await pockets.startCutover(
+      openingBalance: 5000000,
+      at: DateTime(2026, 12, 2),
+    );
+    final moves = await db.select(db.pocketMoves).get();
+    expect(moves, hasLength(1));
+    expect(moves.single.id, 'cutover:g1');
+    expect((await pockets.balances(admin)).byPocket[g1], 1000000);
+  });
+
+  test('startCutover stores the full instant', () async {
+    final at = DateTime.utc(2026, 12, 1, 9, 30);
+    await pockets.startCutover(openingBalance: 0, at: at);
+    expect(await settings.cutover(), at);
   });
 
   test('updateCategory isActive false closes its pocket', () async {
@@ -306,10 +365,10 @@ void main() {
       ),
     );
     expect((await db.select(db.pocketMoves).get()).length, movesBefore);
-    expect(await settings.openingBalance(), 6000000);
+    expect(await settings.openingBalance(), 5000000);
     final b = await pockets.balances(admin);
     expect(b.byPocket[g1], 1000000);
-    expect(b.unallocated, 5000000);
+    expect(b.unallocated, 4000000);
   });
 
   test('startCutover carries goal rows dated after cutover date too', () async {
@@ -336,9 +395,18 @@ void main() {
     );
     final b = await pockets.balances(admin);
     expect(b.byPocket[g1], 1700000);
-    expect(b.unallocated, 5000000);
-    expect(b.totalKas, 6700000);
-    expect(await settings.openingBalance(), 6700000);
+    expect(b.unallocated, 3300000);
+    expect(b.totalKas, 5000000);
+    expect(await settings.openingBalance(), 5000000);
+  });
+
+  test('cutover accepts legacy date-only values', () async {
+    await db.into(db.familySettings).insert(FamilySettingsCompanion.insert(
+          key: FamilySettingsRepository.cutoverKey,
+          value: '2026-12-01',
+          updatedAt: DateTime.now().toUtc(),
+        ));
+    expect(await settings.cutover(), DateTime(2026, 12, 1).toUtc());
   });
 
   test('settings round-trip and enqueue sync', () async {

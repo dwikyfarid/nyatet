@@ -20,9 +20,26 @@ class PocketBalances {
   final Map<PocketId, double> byPocket;
 }
 
+/// Apakah transaksi [t] masuk hitungan kantong yang dimulai pada [cutover].
+///
+/// [cutover] adalah saat setup (instan UTC). Transaksi bertanggal setelah
+/// hari cutover selalu ikut; yang bertanggal hari cutover hanya ikut bila
+/// dibuat sejak setup, karena yang dibuat sebelumnya sudah termasuk dalam
+/// saldo pembuka. Satu aturan ini dipakai rumus kantong, riwayat kantong,
+/// dan sheet Total kas.
+bool countsSinceCutover(Transaction t, DateTime cutover) {
+  final c = cutover.toLocal();
+  final cutoverDay = DateTime(c.year, c.month, c.day);
+  final day = DateTime(t.date.year, t.date.month, t.date.day);
+  if (day.isAfter(cutoverDay)) return true;
+  if (day.isBefore(cutoverDay)) return false;
+  return !t.createdAt.isBefore(cutover);
+}
+
 /// Menghitung saldo kantong dari riwayat sejak [cutover].
 ///
-/// Baris terhapus dan baris sebelum [cutover] diabaikan. Transfer antar
+/// Baris terhapus dan transaksi sebelum [cutover] ([countsSinceCutover])
+/// diabaikan; semua move ikut karena dibuat sejak setup. Transfer antar
 /// rekening dan mutasi tujuan tidak menyentuh kantong.
 PocketBalances computePockets({
   required Iterable<Transaction> txns,
@@ -36,7 +53,7 @@ PocketBalances computePockets({
   void add(PocketId id, double v) => balances[id] = (balances[id] ?? 0) + v;
 
   for (final t in txns) {
-    if (t.isDeleted || t.date.isBefore(cutover)) continue;
+    if (t.isDeleted || !countsSinceCutover(t, cutover)) continue;
     switch (t.type) {
       case TransactionType.inFlow:
         totalKas += t.amount;
@@ -51,7 +68,7 @@ PocketBalances computePockets({
     }
   }
   for (final m in moves) {
-    if (m.isDeleted || m.date.isBefore(cutover)) continue;
+    if (m.isDeleted) continue;
     add(PocketId.decode(m.fromPocket), -m.amount);
     add(PocketId.decode(m.toPocket), m.amount);
   }

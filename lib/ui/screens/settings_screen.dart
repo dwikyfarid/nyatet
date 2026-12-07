@@ -150,9 +150,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           SwitchListTile(
             secondary: const Icon(Icons.donut_small_outlined),
             title: const Text('Tampilkan alokasi & saldo kantong untuk anak'),
-            value: ref.watch(showAllocationToChildProvider),
+            value: ref.watch(showAllocationToChildProvider).value ?? false,
             onChanged: ref.watch(sessionProvider).isAdmin
-                ? (v) => ref.read(showAllocationToChildProvider.notifier).set(v)
+                ? (v) async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    try {
+                      await ref
+                          .read(showAllocationToChildProvider.notifier)
+                          .set(v);
+                    } catch (e) {
+                      messenger.showSnackBar(
+                        SnackBar(content: Text('Gagal menyimpan saklar: $e')),
+                      );
+                    }
+                  }
                 : null,
           ),
           if (ref.watch(sessionProvider).isAdmin)

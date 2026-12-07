@@ -95,6 +95,30 @@ void main() {
     expect(find.byType(SplitScreen), findsOneWidget);
   });
 
+  testWidgetsScaled('negative unallocated is red and opens move from a pocket',
+      (t, s) async {
+    final h = await pumpScreen(t, const CockpitScreen(),
+        textScale: s,
+        seed: false,
+        seedExtra: _seed(opening: 100000, makanMove: 300000));
+    final card = t.widget<Card>(find
+        .ancestor(
+            of: find.byKey(const Key('belum-dibagi')),
+            matching: find.byType(Card))
+        .first);
+    expect(card.color, NyatetTokens.light.redBg);
+    expect(find.text('Minus — pindahkan dari kantong'), findsOneWidget);
+    expect(find.text('-Rp 200.000'), findsOneWidget);
+    await t.tap(find.byKey(const Key('belum-dibagi')));
+    await settleScreen(t, h);
+    final sheet = find.byType(BottomSheet);
+    expect(sheet, findsOneWidget);
+    await t.tap(find.descendant(of: sheet, matching: find.text('Makan')));
+    await settleScreen(t, h);
+    final split = t.widget<SplitScreen>(find.byType(SplitScreen));
+    expect(split.from, const CategoryPocket('makan'));
+  });
+
   testWidgetsScaled('negative pocket red', (t, s) async {
     await pumpScreen(t, const CockpitScreen(), textScale: s, seed: false,
         seedExtra: (db) async {
@@ -165,14 +189,41 @@ void main() {
     expect(find.text('Pindahkan'), findsNothing);
   });
 
+  testWidgets('member sees pockets when the synced family setting is on',
+      (t) async {
+    await pumpScreen(t, const CockpitScreen(), seed: false, session: _anak,
+        seedExtra: (db) async {
+      await _seed(makanMove: 300000)(db);
+      await FamilySettingsRepository(db).save(showPocketsToMembers: true);
+    });
+    expect(find.text('Total kas'), findsOneWidget);
+    expect(find.text('Makan'), findsOneWidget);
+  });
+
   testWidgets('Total kas sheet counts transactions since cutover', (t) async {
     await pumpScreen(t, const CockpitScreen(),
         seed: false, seedExtra: _seed(makanMove: 300000, extra: true));
     await t.tap(find.byKey(const Key('total-kas-tap')));
     await t.pumpAndSettle();
+    // Rentang sejak awal kantong, bukan bulan terpilih.
+    expect(find.text('Total kas · saat ini'), findsOneWidget);
+    expect(find.text('2 transaksi · sejak awal pemakaian kantong'),
+        findsOneWidget);
     expect(find.textContaining('2 transaksi'), findsOneWidget);
     expect(find.text('Milik bapak'), findsOneWidget);
     expect(find.text('Milik anak'), findsOneWidget);
+  });
+
+  testWidgets('Total kas sheet load failure shows a snackbar', (t) async {
+    await pumpScreen(t, const CockpitScreen(),
+        seed: false,
+        seedExtra: _seed(),
+        overrides: [
+          totalKasActivityProvider.overrideWith((ref) => Future.error('boom')),
+        ]);
+    await t.tap(find.byKey(const Key('total-kas-tap')));
+    await t.pumpAndSettle();
+    expect(find.text('Rincian Total kas gagal dimuat: boom'), findsOneWidget);
   });
 
   testWidgets('member with switch off sees legacy own-summary content',

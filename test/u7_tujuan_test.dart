@@ -142,8 +142,9 @@ void main() {
         seedExtra: (db) async {
       await _seed(db);
       final pockets = PocketRepository(db, FamilySettingsRepository(db));
+      // Total kas diketik sudah termasuk tabungan tujuan lama (6,2 jt).
       await pockets.startCutover(
-        openingBalance: 3000000,
+        openingBalance: 10000000,
         at: DateTime(2026, 11, 20),
       );
       await pockets.move(

@@ -146,6 +146,28 @@ void main() {
     );
   });
 
+  test('kantong kategori bersaldo tepat 0 dengan alokasi: amber', () {
+    expect(
+      pocketStatus(
+        id: const CategoryPocket('makan'),
+        balance: 0,
+        monthAllocation: 500000,
+      ),
+      PocketStatus.hampirHabis,
+    );
+    // Tanpa alokasi atau kantong tujuan: tetap netral.
+    expect(
+      pocketStatus(
+          id: const CategoryPocket('makan'), balance: 0, monthAllocation: 0),
+      PocketStatus.aman,
+    );
+    expect(
+      pocketStatus(
+          id: const GoalPocket('g1'), balance: 0, monthAllocation: 500000),
+      PocketStatus.aman,
+    );
+  });
+
   test('F7/D-17: setoran tujuan tidak memakan alokasi', () async {
     await allocations.setAllocation(
       policy: admin,

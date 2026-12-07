@@ -123,6 +123,9 @@ void main() {
   testWidgetsScaled('saving setup sets cutover and unallocated = opening',
       (t, scale) async {
     final h = await _pump(t, scale: scale);
+    // Tanpa setoran tujuan lama: tidak ada keterangan tabungan terbawa.
+    expect(
+        find.textContaining('tercatat sebagai tabungan tujuan'), findsNothing);
     await _enter(t, 'setup-income', '8000000');
     await _enter(t, 'setup-opening', '3000000');
     await _enter(t, 'setup-goal-name', 'Dana darurat');
@@ -172,6 +175,16 @@ void main() {
       );
     });
     expect(find.text('Langkah 3 dari 5'), findsOneWidget);
+    expect(
+      find.text('Uang yang ada sekarang (semua rekening, termasuk tabungan '
+          'tujuan)'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Rp 1.500.000 dari jumlah ini tercatat sebagai tabungan '
+          'tujuan'),
+      findsOneWidget,
+    );
     // Sudah ada tujuan aktif: isian tujuan boleh kosong.
     await _enter(t, 'setup-income', '8000000');
     await _enter(t, 'setup-opening', '4000000');
@@ -187,7 +200,10 @@ void main() {
     final policy = h.container.read(accessPolicyProvider);
     final balances = await t.runAsync(
         () => h.container.read(pocketRepositoryProvider).balances(policy));
-    expect(balances!.unallocated, 4000000);
+    // Spec: saldo pembuka = Total kas diketik; setoran lama pindah ke
+    // kantong tujuan, jadi Belum dibagi = 4 jt - 1,5 jt.
+    expect(balances!.totalKas, 4000000);
+    expect(balances.unallocated, 2500000);
     expect(balances.byPocket[const GoalPocket('g1')], 1500000);
     final goals = await t.runAsync(() => h.container
         .read(allocationRepositoryProvider)

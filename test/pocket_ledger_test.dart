@@ -86,14 +86,47 @@ void main() {
     expect(b.byPocket, isEmpty);
   });
 
-  test('pre-cutover rows ignored', () {
+  test('pre-cutover transactions ignored', () {
     final old = DateTime.utc(2026, 11, 30);
-    final b = _calc(
-      [_t('in', 1000, date: old)],
-      [_m(500, const Unallocated(), makan, date: old)],
-    );
+    final b = _calc([_t('in', 1000, date: old)]);
     expect(b.totalKas, 0);
     expect(b.byPocket, isEmpty);
+  });
+
+  test('moves count regardless of date (created after setup)', () {
+    final old = DateTime.utc(2026, 11, 30);
+    final b = _calc([], [_m(500, const Unallocated(), makan, date: old)]);
+    expect(b.byPocket[makan], 500);
+    expect(b.unallocated, -500);
+  });
+
+  test('same-day transaction counts only if created after setup', () {
+    final setup = DateTime.utc(2026, 12, 5, 10);
+    final day = DateTime.utc(2026, 12, 5);
+    Transaction at(double amount, DateTime created) => Transaction(
+          id: 'x$amount',
+          date: day,
+          type: 'in',
+          amount: amount,
+          account: '',
+          memberEmail: 'a@x.id',
+          source: 'manual',
+          createdAt: created,
+          updatedAt: created,
+          isDeleted: false,
+        );
+    final b = computePockets(
+      txns: [
+        at(1000, DateTime.utc(2026, 12, 5, 9)),
+        at(20, DateTime.utc(2026, 12, 5, 11)),
+      ],
+      moves: [],
+      openingBalance: 0,
+      cutover: setup,
+    );
+    expect(b.totalKas, 20);
+    expect(countsSinceCutover(at(1, DateTime.utc(2026, 12, 5, 9)), setup),
+        isFalse);
   });
 
   test('deleted rows ignored', () {

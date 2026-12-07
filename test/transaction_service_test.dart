@@ -386,6 +386,37 @@ void main() {
       expect(b.byPocket[const GoalPocket('g1')], -500000);
     });
 
+    test('goalId only allowed on out transactions', () async {
+      await expectLater(
+        service.createManual(
+          policy: admin,
+          date: DateTime(2026, 12, 5),
+          type: TransactionType.inFlow,
+          amount: 1000,
+          goalId: 'g1',
+        ),
+        throwsA(isA<ArgumentError>().having((e) => e.message, 'message',
+            'Kantong tujuan hanya untuk pengeluaran')),
+      );
+      expect(await db.select(db.transactions).get(), isEmpty);
+    });
+
+    test('editing goal spend into income is rejected', () async {
+      final id = await spend(admin, 400000);
+      final txn = (await db.transactionById(id))!;
+      await expectLater(
+        service.updateManual(
+          policy: admin,
+          txn: txn,
+          date: txn.date,
+          type: TransactionType.inFlow,
+          amount: 400000,
+        ),
+        throwsA(isA<ArgumentError>()),
+      );
+      expect((await db.transactionById(id))!.type, TransactionType.outFlow);
+    });
+
     test('member cannot edit goal spend', () async {
       final id = await spend(admin, 400000);
       final txn = (await db.transactionById(id))!;

@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -217,6 +218,13 @@ final cutoverProvider = FutureProvider<DateTime?>(
   (ref) => ref.watch(familySettingsProvider).cutover(),
 );
 
+/// Setoran tujuan lama (sebelum kantong) yang akan dibawa ke kantong tujuan
+/// saat setup; sudah termasuk dalam "Uang yang ada sekarang".
+final carriedGoalSavingsProvider = FutureProvider<double>((ref) async {
+  final carry = await ref.watch(pocketRepositoryProvider).carriedGoalSavings();
+  return carry.values.fold<double>(0, (a, b) => a + b);
+});
+
 /// Satu baris daftar kantong di Beranda.
 class PocketEntry {
   const PocketEntry({
@@ -325,12 +333,14 @@ final pocketActivityProvider = FutureProvider.autoDispose
   final key = id.encode();
   final rows = <PocketActivity>[
     for (final t in txns)
-      if (!t.date.isBefore(cutover) && belongs(t) && policy.canView(t).allowed)
+      if (countsSinceCutover(t, cutover) &&
+          belongs(t) &&
+          policy.canView(t).allowed)
         PocketActivity.txn(t),
+    // Semua move dibuat sejak setup, jadi ikut tanpa saring tanggal (sama
+    // dengan computePockets).
     for (final m in moves)
-      if (!m.date.isBefore(cutover) &&
-          (m.fromPocket == key || m.toPocket == key))
-        PocketActivity.move(m),
+      if (m.fromPocket == key || m.toPocket == key) PocketActivity.move(m),
   ]..sort((a, b) => b.when.compareTo(a.when));
   return rows;
 });
@@ -345,28 +355,32 @@ class TotalKasActivity {
   final List<Transaction> top;
 }
 
-final totalKasActivityProvider =
-    FutureProvider.autoDispose<TotalKasActivity>((ref) async {
-  final db = ref.watch(databaseProvider);
-  final policy = ref.watch(accessPolicyProvider);
-  final cutover = await ref.watch(familySettingsProvider).cutover();
-  if (cutover == null) return const TotalKasActivity(count: 0, top: []);
-  final rows = (await (db.select(db.transactions)
-            ..where((t) => t.isDeleted.equals(false))
-            ..where((t) =>
-                t.type.isIn([TransactionType.inFlow, TransactionType.outFlow])))
-          .get())
-      .where((t) => !t.date.isBefore(cutover))
-      .toList()
-    ..sort((a, b) => b.date.compareTo(a.date));
-  return TotalKasActivity(
-    count: rows.length,
-    top: [
-      for (final t in rows)
-        if (policy.canView(t).allowed) t,
-    ],
-  );
-});
+final totalKasActivityProvider = FutureProvider.autoDispose<TotalKasActivity>(
+  (ref) async {
+    final db = ref.watch(databaseProvider);
+    final policy = ref.watch(accessPolicyProvider);
+    final cutover = await ref.watch(familySettingsProvider).cutover();
+    if (cutover == null) return const TotalKasActivity(count: 0, top: []);
+    final rows = (await (db.select(db.transactions)
+              ..where((t) => t.isDeleted.equals(false))
+              ..where((t) => t.type
+                  .isIn([TransactionType.inFlow, TransactionType.outFlow])))
+            .get())
+        .where((t) => countsSinceCutover(t, cutover))
+        .toList()
+      ..sort((a, b) => b.date.compareTo(a.date));
+    return TotalKasActivity(
+      count: rows.length,
+      top: [
+        for (final t in rows)
+          if (policy.canView(t).allowed) t,
+      ],
+    );
+  },
+  // Dibaca sekali saat sheet dibuka: gagal langsung dilaporkan (snackbar),
+  // tanpa menunggu percobaan ulang.
+  retry: (_, __) => null,
+);
 
 /// Kategori + budget + terpakai bulan berjalan (F7/L8).
 /// F15: chip status kategori di L8 (aktif / nonaktif).
@@ -398,6 +412,7 @@ List<ProviderOrFamily> get moneyProviders => [
       pocketActivityProvider,
       totalKasActivityProvider,
       cutoverProvider,
+      showAllocationToChildProvider,
       unallocatedProvider,
       allocationRowsProvider,
       categorySpendProvider,
@@ -435,37 +450,49 @@ extension MoneyRefreshContainer on ProviderContainer {
 /// [allocationVisibleProvider]) indeks 2 tidak dipakai, indeks lain tetap.
 final homeTabProvider = StateProvider<int>((ref) => 0);
 
-/// Saklar admin: anak boleh melihat Alokasi (default nonaktif). Disimpan
-/// lokal di SharedPreferences.
-// TODO(sync): pindahkan ke pengaturan keluarga yang disinkronkan setelah
-// backend D-39 terbit; saat ini hanya per perangkat.
-class ShowAllocationToChildNotifier extends StateNotifier<bool> {
-  ShowAllocationToChildNotifier({bool? initial}) : super(initial ?? false) {
-    if (initial == null) _load();
-  }
-
+/// Saklar admin: anggota boleh melihat Alokasi & saldo kantong (default
+/// nonaktif). Disimpan di setelan keluarga yang tersinkron
+/// ([FamilySettingsRepository.showPocketsToMembersKey]), jadi berlaku di
+/// semua HP keluarga.
+class ShowAllocationToChildNotifier extends AsyncNotifier<bool> {
+  /// Kunci SharedPreferences lama (per HP); hanya dibaca untuk migrasi.
   static const prefsKey = 'show_allocation_to_child';
 
-  Future<void> _load() async {
+  @override
+  Future<bool> build() async {
+    final settings = ref.watch(familySettingsProvider);
+    final synced = await settings.showPocketsToMembers();
+    if (synced != null) return synced;
+    // Migrasi sekali: saklar lama per HP yang aktif dipindah ke setelan
+    // keluarga selama setelan keluarga belum ada.
+    bool? legacy;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final v = prefs.getBool(prefsKey);
-      if (v != null && mounted) state = v;
-    } catch (_) {
-      // Prefs tak terbaca: tetap pada default nonaktif.
+      legacy = (await SharedPreferences.getInstance()).getBool(prefsKey);
+    } catch (e) {
+      debugPrint('Saklar lama tak terbaca: $e');
     }
+    if (legacy != true) return false;
+    await settings.save(showPocketsToMembers: true);
+    return true;
   }
 
+  /// Ubah saklar dan simpan ke setelan keluarga (ikut antrean sinkron).
+  /// Gagal simpan: saklar kembali ke nilai sebelumnya lalu galat dilempar.
   Future<void> set(bool value) async {
-    state = value;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(prefsKey, value);
+    final previous = state;
+    state = AsyncData(value);
+    try {
+      await ref.read(familySettingsProvider).save(showPocketsToMembers: value);
+    } catch (_) {
+      state = previous;
+      rethrow;
+    }
   }
 }
 
 final showAllocationToChildProvider =
-    StateNotifierProvider<ShowAllocationToChildNotifier, bool>(
-  (ref) => ShowAllocationToChildNotifier(),
+    AsyncNotifierProvider<ShowAllocationToChildNotifier, bool>(
+  ShowAllocationToChildNotifier.new,
 );
 
 /// Apakah Alokasi tampil untuk role saat ini: admin selalu, anak hanya bila
@@ -473,7 +500,7 @@ final showAllocationToChildProvider =
 final allocationVisibleProvider = Provider<bool>(
   (ref) =>
       ref.watch(sessionProvider).isAdmin ||
-      ref.watch(showAllocationToChildProvider),
+      (ref.watch(showAllocationToChildProvider).value ?? false),
 );
 
 final cashSummaryProvider = FutureProvider<CashSummary>((ref) {

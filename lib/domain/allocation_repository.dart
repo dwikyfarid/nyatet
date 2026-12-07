@@ -108,7 +108,8 @@ class AllocationRepository {
 
   /// Simpan alokasi satu kategori. Aturan:
   /// - hanya admin (D-03),
-  /// - total alokasi ≤ pemasukan bulan itu; bila pemasukan belum tercatat,
+  /// - total alokasi ≤ max(pemasukan tercatat bulan itu, perkiraan
+  ///   pemasukan); bila pemasukan belum tercatat,
   ///   alokasi boleh disimpan sebagai **rencana** (dikembalikan `planned=true`),
   /// - menurunkan alokasi kategori selalu boleh, walau total masih di atas
   ///   pemasukan/budget (supaya bisa kembali muat).
@@ -174,18 +175,24 @@ class AllocationRepository {
 
   /// Aturan tunggal alokasi (D-15/D-19) untuk simpan dan salin: ditulis bila
   /// pemasukan bulan itu 0 (disimpan sebagai rencana, mengembalikan true) atau
-  /// total hasil ≤ pemasukan. Selain itu melempar [AllocationRuleViolation].
+  /// total hasil ≤ max(pemasukan, perkiraan pemasukan). Selain itu melempar
+  /// [AllocationRuleViolation].
   Future<bool> _checkWithinIncome(
     AccessPolicy policy,
     String monthKey,
     double resultingTotal,
   ) async {
-    final income =
+    final recorded =
         (await _reports.summary(policy, _monthFromKey(monthKey))).masuk;
-    if (income <= 0) return true;
-    if (resultingTotal > income) {
+    if (recorded <= 0) return true;
+    // Batas = yang lebih besar dari pemasukan tercatat dan perkiraan
+    // pemasukan keluarga, supaya awal bulan (gaji belum semua masuk) tidak
+    // menolak alokasi yang masih dalam perkiraan.
+    final estimate = await _settings.incomeEstimate() ?? 0;
+    final cap = recorded > estimate ? recorded : estimate;
+    if (resultingTotal > cap) {
       throw AllocationRuleViolation(
-        'alokasi lebih Rp ${GoalProgress._rp(resultingTotal - income)} '
+        'alokasi lebih Rp ${GoalProgress._rp(resultingTotal - cap)} '
         'dari pemasukan',
       );
     }

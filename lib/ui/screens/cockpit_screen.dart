@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/allocation_repository.dart';
 import '../../domain/report_service.dart';
+import '../../domain/pocket/pocket_id.dart';
 import '../format.dart';
 import '../../home_shell.dart';
 import '../onboarding/auto_capture_banner.dart';
@@ -647,7 +648,6 @@ class _PocketHome extends ConsumerWidget {
     final balances = ref.watch(pocketBalancesProvider);
     final entries = ref.watch(pocketEntriesProvider);
     final isAdmin = ref.watch(sessionProvider).isAdmin;
-    final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
     return balances.when(
       loading: () => const _SkeletonCard(),
       error: (e, _) => _ErrorBanner(message: '$e'),
@@ -658,7 +658,10 @@ class _PocketHome extends ConsumerWidget {
         );
         final theme = Theme.of(context);
         final t = NyatetTokens.of(context);
-        final unallocatedRed = b.unallocated > 0;
+        // Belum dibagi merah dua arah: positif (belum dibagi) dan minus
+        // (kantong mengambil lebih dari kas; perlu dipindah balik).
+        final unallocatedMinus = b.unallocated < -0.005;
+        final unallocatedRed = b.unallocated > 0 || unallocatedMinus;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -667,13 +670,32 @@ class _PocketHome extends ConsumerWidget {
                 key: const Key('total-kas-tap'),
                 borderRadius: BorderRadius.circular(t.radius),
                 onTap: () async {
-                  final act = await ref.read(totalKasActivityProvider.future);
+                  final messenger = ScaffoldMessenger.of(context);
+                  final TotalKasActivity act;
+                  // Provider autoDispose: tahan dengan listener selama
+                  // menunggu, supaya tidak dibuang saat masih loading.
+                  final sub = ref.listenManual(
+                    totalKasActivityProvider.future,
+                    (_, __) {},
+                  );
+                  try {
+                    act = await sub.read();
+                  } catch (e) {
+                    messenger.showSnackBar(SnackBar(
+                      content: Text('Rincian Total kas gagal dimuat: $e'),
+                    ));
+                    return;
+                  } finally {
+                    sub.close();
+                  }
                   if (!context.mounted) return;
+                  // Total kas dihitung sejak awal pemakaian kantong, bukan
+                  // per bulan terpilih.
                   await showNumberSourceSheet(
                     context,
                     NumberSourceData(
                       title: 'Total kas',
-                      periodLabel: _monthShort(month),
+                      periodLabel: 'saat ini',
                       value: b.totalKas,
                       formulaLines: [
                         ('Belum dibagi', b.unallocated),
@@ -720,7 +742,11 @@ class _PocketHome extends ConsumerWidget {
               child: InkWell(
                 key: const Key('belum-dibagi'),
                 borderRadius: BorderRadius.circular(t.radius),
-                onTap: isAdmin ? () => openSplit(context, ref) : null,
+                onTap: !isAdmin
+                    ? null
+                    : unallocatedMinus
+                        ? () => _moveFromPocket(context, ref, list)
+                        : () => openSplit(context, ref),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
@@ -742,7 +768,17 @@ class _PocketHome extends ConsumerWidget {
                                 color: unallocatedRed ? t.redText : null,
                               ),
                             ),
-                            if (unallocatedRed && isAdmin)
+                            if (unallocatedMinus)
+                              Text(
+                                isAdmin
+                                    ? 'Minus — pindahkan dari kantong'
+                                    : 'Minus',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: t.redText,
+                                ),
+                              )
+                            else if (unallocatedRed && isAdmin)
                               Text(
                                 'Ketuk untuk bagi ke kantong',
                                 style: TextStyle(
@@ -813,4 +849,46 @@ class _PocketHome extends ConsumerWidget {
       },
     );
   }
+}
+
+/// Belum dibagi minus: admin memilih kantong bersaldo sebagai sumber, lalu
+/// layar Bagi terbuka dalam mode pindah dari kantong itu.
+Future<void> _moveFromPocket(
+  BuildContext context,
+  WidgetRef ref,
+  List<PocketEntry> entries,
+) async {
+  final sources = [
+    for (final e in entries)
+      if (e.balance > 0.005) e,
+  ];
+  final picked = await showModalBottomSheet<PocketId>(
+    context: context,
+    builder: (sheetContext) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Text('Pindahkan ke Belum dibagi dari kantong'),
+          ),
+          if (sources.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Text('Tidak ada kantong yang bersaldo'),
+            )
+          else
+            for (final e in sources)
+              ListTile(
+                title: Text(e.name),
+                trailing: Text(formatRupiah(e.balance)),
+                onTap: () => Navigator.of(sheetContext).pop(e.id),
+              ),
+        ],
+      ),
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  await openSplit(context, ref, from: picked);
 }

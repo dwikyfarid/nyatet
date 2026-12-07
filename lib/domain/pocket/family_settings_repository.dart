@@ -5,7 +5,8 @@ import '../../data/database/mappers.dart';
 import '../../data/sync/sync_transport.dart';
 
 /// Setelan keluarga (key/value) yang ikut tersinkron: perkiraan pemasukan,
-/// saldo pembuka kantong, dan tanggal mulai kantong (cutover).
+/// saldo pembuka kantong, waktu mulai kantong (cutover), dan saklar
+/// "tampilkan kantong ke anggota".
 class FamilySettingsRepository {
   /// Membuat repository di atas [db].
   FamilySettingsRepository(this._db);
@@ -18,8 +19,12 @@ class FamilySettingsRepository {
   /// Kunci saldo pembuka.
   static const String openingBalanceKey = 'opening_balance';
 
-  /// Kunci tanggal mulai kantong (ISO UTC).
+  /// Kunci waktu mulai kantong (instan ISO UTC; nilai lama tanggal saja).
   static const String cutoverKey = 'pocket_cutover';
+
+  /// Kunci saklar admin: anggota boleh melihat alokasi & saldo kantong
+  /// (`'true'`/`'false'`).
+  static const String showPocketsToMembersKey = 'show_pockets_to_members';
 
   /// Perkiraan pemasukan bulanan, null bila belum diisi.
   Future<double?> incomeEstimate() async =>
@@ -35,16 +40,27 @@ class FamilySettingsRepository {
     return raw == null ? null : DateTime.tryParse(raw)?.toUtc();
   }
 
+  /// Saklar "tampilkan kantong ke anggota"; null bila belum pernah diset.
+  Future<bool?> showPocketsToMembers() async =>
+      switch (await _read(showPocketsToMembersKey)) {
+        'true' => true,
+        'false' => false,
+        _ => null,
+      };
+
   /// Simpan hanya nilai yang diberikan; tiap nilai masuk antrean sinkron.
   Future<void> save({
     double? incomeEstimate,
     double? openingBalance,
     DateTime? cutover,
+    bool? showPocketsToMembers,
   }) async {
     final values = <String, String>{
       if (incomeEstimate != null) incomeEstimateKey: '$incomeEstimate',
       if (openingBalance != null) openingBalanceKey: '$openingBalance',
       if (cutover != null) cutoverKey: cutover.toUtc().toIso8601String(),
+      if (showPocketsToMembers != null)
+        showPocketsToMembersKey: '$showPocketsToMembers',
     };
     if (values.isEmpty) return;
     await _db.transaction(() async {

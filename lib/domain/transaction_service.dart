@@ -29,6 +29,8 @@ class TransactionService {
   static const String _goalSpendAdminOnly =
       'Hanya admin yang boleh mengeluarkan uang dari kantong tujuan';
 
+  static const String _goalOutOnly = 'Kantong tujuan hanya untuk pengeluaran';
+
   /// Daftar transaksi yang boleh dilihat [policy], dengan pencarian teks
   /// (UX-03: cari + scroll, 200 transaksi tetap <1 detik karena difilter di
   /// query SQL, bukan di widget).
@@ -78,6 +80,9 @@ class TransactionService {
     if (!decision.allowed) throw AccessDenied(decision.reason!);
     if (amount <= 0) {
       throw AccessDenied('Nominal harus lebih dari nol');
+    }
+    if (goalId != null && type != TransactionType.outFlow) {
+      throw ArgumentError(_goalOutOnly);
     }
     if (type == TransactionType.outFlow && goalId != null) {
       if (!policy.isAdmin) throw AccessDenied(_goalSpendAdminOnly);
@@ -163,6 +168,13 @@ class TransactionService {
     if (!decision.allowed) throw AccessDenied(decision.reason!);
     if (amount <= 0) {
       throw AccessDenied('Nominal harus lebih dari nol');
+    }
+    // goalId ikut terbawa saat edit: belanja tujuan tak boleh diubah jadi
+    // jenis lain (baris setor/tarik lama boleh diedit tanpa ganti jenis).
+    if (txn.goalId != null &&
+        type != txn.type &&
+        type != TransactionType.outFlow) {
+      throw ArgumentError(_goalOutOnly);
     }
     // Mengedit belanja kantong tujuan: admin saja; tidak dibatasi saldo.
     if ((type == TransactionType.outFlow ||

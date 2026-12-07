@@ -8,8 +8,8 @@ import '../v2/tokens.dart';
 /// Status tampilan sebuah kantong.
 enum PocketStatus { aman, hampirHabis, minus }
 
-/// Minus (< 0) merah; kantong kategori ≤ 20% dari alokasi bulan ini (dan > 0)
-/// amber; selain itu netral. Kantong tujuan tidak pernah amber.
+/// Minus (< 0) merah; kantong kategori 0..20% dari alokasi bulan ini
+/// (termasuk tepat 0, asal alokasinya > 0) amber; selain itu netral. Kantong tujuan tidak pernah amber.
 PocketStatus pocketStatus({
   required PocketId id,
   required double balance,
@@ -18,7 +18,6 @@ PocketStatus pocketStatus({
   if (balance < 0) return PocketStatus.minus;
   if (id is CategoryPocket &&
       monthAllocation > 0 &&
-      balance > 0 &&
       balance <= monthAllocation * 0.2) {
     return PocketStatus.hampirHabis;
   }

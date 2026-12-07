@@ -184,50 +184,30 @@ class PocketRepository {
     });
   }
 
-  /// Mulai kantong pada [at] dengan saldo [openingBalance] yang diketik admin.
+  /// Mulai kantong pada instan [at] dengan saldo pembuka [openingBalance]
+  /// = Total kas yang diketik admin (semua rekening, termasuk tabungan
+  /// tujuan).
   ///
-  /// Setoran tujuan lama dibawa sebagai move Belum dibagi -> tujuan dan
-  /// ditambahkan ke saldo pembuka, sehingga Belum dibagi = [openingBalance].
+  /// Setoran bersih tiap tujuan (aktif maupun selesai) dibawa sebagai move
+  /// Belum dibagi -> tujuan, sehingga Belum dibagi = diketik - terbawa. Move
+  /// bawaan ber-id tetap `cutover:<goalId>` supaya HP kedua yang menjalankan
+  /// cutover sebelum sinkron tidak menggandakannya.
   Future<void> startCutover({
     required double openingBalance,
     required DateTime at,
   }) async {
-    at = DateTime(at.year, at.month, at.day);
     await _db.transaction(() async {
       if (await _settings.cutover() != null) {
         throw StateError('Cutover sudah dilakukan');
       }
-      final goals = await (_db.select(_db.goals)
-            ..where(
-              (g) => g.isDeleted.equals(false) & g.status.equals('active'),
-            ))
-          .get();
-      var carried = 0.0;
-      final moves = <(String, double)>[];
-      for (final g in goals) {
-        final rows = await (_db.select(_db.transactions)
-              ..where(
-                (t) =>
-                    t.goalId.equals(g.id) &
-                    t.isDeleted.equals(false) &
-                    (t.type.equals(TransactionType.goalDeposit) |
-                        t.type.equals(TransactionType.goalWithdrawal)),
-              ))
-            .get();
-        var net = 0.0;
-        for (final t in rows) {
-          net += t.type == TransactionType.goalDeposit ? t.amount : -t.amount;
-        }
-        if (net > 0) {
-          moves.add((g.id, net));
-          carried += net;
-        }
-      }
-      await _settings.save(
-        openingBalance: openingBalance + carried,
-        cutover: at,
-      );
-      for (final (goalId, net) in moves) {
+      final carry = await carriedGoalSavings();
+      await _settings.save(openingBalance: openingBalance, cutover: at);
+      for (final MapEntry(key: goalId, value: net) in carry.entries) {
+        final id = 'cutover:$goalId';
+        final exists = await (_db.select(_db.pocketMoves)
+              ..where((m) => m.id.equals(id)))
+            .getSingleOrNull();
+        if (exists != null) continue;
         await _insertMove(
           systemActor,
           const Unallocated(),
@@ -236,9 +216,36 @@ class PocketRepository {
           'Setoran tujuan sebelum kantong',
           at,
           system: true,
+          fixedId: id,
         );
       }
     });
+  }
+
+  /// Setoran bersih (setor - tarik) tiap tujuan tak terhapus yang masih
+  /// positif; inilah yang dibawa ke kantong tujuan saat cutover.
+  Future<Map<String, double>> carriedGoalSavings() async {
+    final goals = await (_db.select(_db.goals)
+          ..where((g) => g.isDeleted.equals(false)))
+        .get();
+    final result = <String, double>{};
+    for (final g in goals) {
+      final rows = await (_db.select(_db.transactions)
+            ..where(
+              (t) =>
+                  t.goalId.equals(g.id) &
+                  t.isDeleted.equals(false) &
+                  (t.type.equals(TransactionType.goalDeposit) |
+                      t.type.equals(TransactionType.goalWithdrawal)),
+            ))
+          .get();
+      var net = 0.0;
+      for (final t in rows) {
+        net += t.type == TransactionType.goalDeposit ? t.amount : -t.amount;
+      }
+      if (net > 0) result[g.id] = net;
+    }
+    return result;
   }
 
   void _requireAdmin(AccessPolicy policy) {
@@ -277,8 +284,9 @@ class PocketRepository {
     String? note,
     DateTime date, {
     bool system = false,
+    String? fixedId,
   }) async {
-    final id = const Uuid().v4();
+    final id = fixedId ?? const Uuid().v4();
     final now = DateTime.now().toUtc();
     // Sync menyimpan tanggal saja; samakan di sini supaya baris yang kembali
     // dari server tidak jatuh sebelum cutover.

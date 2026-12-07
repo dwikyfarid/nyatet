@@ -29,7 +29,8 @@ abstract interface class OnboardingProbe {
 ///
 /// Anggota (bukan admin) selalu `true`: setup adalah tugas admin. Admin:
 /// cutover dan perkiraan pemasukan terisi, ada ≥1 tujuan aktif, dan ada
-/// ≥1 alokasi kategori > 0 (bulan mana pun; alokasi terbawa ke depan).
+/// ≥1 alokasi > 0 untuk kategori `out` aktif (bulan mana pun; alokasi
+/// terbawa ke depan).
 Future<bool> householdSetupDone(
   AppDatabase db, {
   required bool isAdmin,
@@ -43,11 +44,23 @@ Future<bool> householdSetupDone(
         ..limit(1))
       .getSingleOrNull();
   if (goal == null) return false;
+  // Hanya alokasi kategori `out` yang aktif: alokasi kategori masuk atau
+  // kategori nonaktif tidak membentuk kantong.
+  final outIds = await (db.selectOnly(db.categories)
+        ..addColumns([db.categories.id])
+        ..where(
+          db.categories.type.equals(TransactionType.outFlow) &
+              db.categories.isActive.equals(true),
+        ))
+      .map((r) => r.read(db.categories.id)!)
+      .get();
+  if (outIds.isEmpty) return false;
   final allocation = await (db.select(db.budgets)
         ..where(
           (b) =>
               b.type.equals(BudgetType.allocation) &
-              b.allocatedAmount.isBiggerThan(const Constant(0.0)),
+              b.allocatedAmount.isBiggerThan(const Constant(0.0)) &
+              b.categoryId.isIn(outIds),
         )
         ..limit(1))
       .getSingleOrNull();

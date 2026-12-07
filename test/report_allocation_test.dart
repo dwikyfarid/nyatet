@@ -167,6 +167,30 @@ void main() {
     );
   });
 
+  test('alokasi dibatasi max(pemasukan tercatat, perkiraan pemasukan)',
+      () async {
+    await add(type: TransactionType.inFlow, amount: 3000000);
+    await FamilySettingsRepository(db).save(incomeEstimate: 8000000);
+    final cats = await db.select(db.categories).get();
+    final result = await allocations.setAllocation(
+      policy: admin,
+      monthKey: '2026-11',
+      categoryId: cats[0].id,
+      amount: 6000000,
+    );
+    expect(result.planned, isFalse);
+    // Di atas perkiraan tetap ditolak.
+    await expectLater(
+      allocations.setAllocation(
+        policy: admin,
+        monthKey: '2026-11',
+        categoryId: cats[1].id,
+        amount: 2500000,
+      ),
+      throwsA(isA<AllocationRuleViolation>()),
+    );
+  });
+
   test('F10: pemasukan belum tercatat → alokasi disimpan sebagai rencana',
       () async {
     final cats = await db.select(db.categories).get();
