@@ -67,17 +67,20 @@ class PocketRepository {
   Future<void> moveMany(
     AccessPolicy policy,
     Map<PocketId, double> toPockets,
+  ) =>
+      moveManyFrom(policy, const Unallocated(), toPockets);
+
+  /// Pindahkan dari [from] ke banyak kantong dalam satu transaksi DB; satu
+  /// target gagal membatalkan semuanya.
+  Future<void> moveManyFrom(
+    AccessPolicy policy,
+    PocketId from,
+    Map<PocketId, double> toPockets,
   ) async {
     _requireAdmin(policy);
     await _db.transaction(() async {
       for (final e in toPockets.entries) {
-        await _checkedMove(
-          policy.email,
-          const Unallocated(),
-          e.key,
-          e.value,
-          null,
-        );
+        await _checkedMove(policy.email, from, e.key, e.value, null);
       }
     });
   }

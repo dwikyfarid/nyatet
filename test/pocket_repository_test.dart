@@ -143,6 +143,19 @@ void main() {
     expect(b.byPocket[g1], 200000);
   });
 
+  test('moveManyFrom in move mode rolls back all moves on a failing target',
+      () async {
+    await start(1000000);
+    await pockets.moveMany(admin, {makan: 300000});
+    await expectLater(
+      pockets.moveManyFrom(admin, makan, {g1: 100000, un: -5}),
+      throwsA(isA<AllocationRuleViolation>()),
+    );
+    final b = await pockets.balances(admin);
+    expect(b.byPocket[makan], 300000);
+    expect(b.byPocket[g1] ?? 0, 0);
+  });
+
   test('allocation carries forward', () async {
     await setAllocation('makan', '2026-11', 2000000);
     expect(

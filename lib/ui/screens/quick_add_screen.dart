@@ -105,16 +105,20 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       ref.refreshMoneyProviders();
       if (!mounted) return;
       // Admin yang mencatat pemasukan langsung diajak membagi uangnya, kecuali
-      // kantong belum dimulai (cutover belum diset).
+      // kantong belum dimulai (cutover belum diset). Transaksi sudah tersimpan:
+      // kegagalan langkah bagi tidak boleh membuka Simpan lagi (duplikat).
       final navigator = Navigator.of(context);
-      final openSplitAfter = _type == TransactionType.inFlow &&
-          policy.isAdmin &&
-          await ref.read(familySettingsProvider).cutover() != null;
-      if (!mounted) return;
-      if (openSplitAfter) {
-        await openSplit(context, ref);
-        if (!mounted) return;
+      try {
+        final openSplitAfter = _type == TransactionType.inFlow &&
+            policy.isAdmin &&
+            await ref.read(familySettingsProvider).cutover() != null;
+        if (mounted && openSplitAfter) {
+          await openSplit(context, ref);
+        }
+      } catch (_) {
+        // Abaikan: pembagian bisa dibuka lagi dari Kantong.
       }
+      if (!mounted) return;
       navigator.pop(true);
     } on AccessDenied catch (e) {
       setState(() {

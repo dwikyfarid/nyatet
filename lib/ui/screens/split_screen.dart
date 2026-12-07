@@ -137,18 +137,7 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
       final targets = {
         for (final e in _amounts.entries) e.key: e.value.toDouble(),
       };
-      if (widget.from == null) {
-        await repo.moveMany(policy, targets);
-      } else {
-        for (final e in targets.entries) {
-          await repo.move(
-            policy: policy,
-            from: _from,
-            to: e.key,
-            amount: e.value,
-          );
-        }
-      }
+      await repo.moveManyFrom(policy, _from, targets);
       ref.refreshMoneyProviders();
       if (!mounted) return;
       Navigator.of(context).pop();

@@ -43,6 +43,13 @@ Future<void> _tap(WidgetTester t, String text) async {
 FilledButton _simpan(WidgetTester t) =>
     t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Simpan'));
 
+class _ThrowingCutoverSettings extends FamilySettingsRepository {
+  _ThrowingCutoverSettings(super.db);
+
+  @override
+  Future<DateTime?> cutover() => throw StateError('boom');
+}
+
 void main() {
   setUpScreenHarness();
 
@@ -90,6 +97,43 @@ void main() {
     await income(t);
     await settleScreen(t, h);
     expect(find.byType(SplitScreen), findsOneWidget);
+  });
+
+  testWidgets('split step throws after save: screen pops, one transaction',
+      (t) async {
+    late AppDatabase db;
+    final h = await pumpScreen(
+      t,
+      Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<bool>(builder: (_) => const QuickAddScreen()),
+            ),
+            child: const Text('buka'),
+          ),
+        ),
+      ),
+      seed: false,
+      seedExtra: (d) async {
+        db = d;
+        await _seed(d);
+      },
+      overrides: [
+        familySettingsProvider
+            .overrideWith((ref) => _ThrowingCutoverSettings(db)),
+      ],
+    );
+    await t.tap(find.text('buka'));
+    await settleScreen(t, h);
+    expect(find.byType(QuickAddScreen), findsOneWidget);
+    await income(t);
+    await settleScreen(t, h);
+    expect(find.byType(QuickAddScreen), findsNothing);
+    expect(find.textContaining('Gagal menyimpan'), findsNothing);
+    final n = await t
+        .runAsync(() => db.select(db.transactions).get().then((r) => r.length));
+    expect(n, 1);
   });
 
   testWidgets('income without cutover does not open split', (t) async {
