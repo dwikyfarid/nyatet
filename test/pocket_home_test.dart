@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -161,5 +163,41 @@ void main() {
     expect(find.text('Milik anak'), findsOneWidget);
     expect(find.text('Milik bapak'), findsNothing);
     expect(find.text('Pindahkan'), findsNothing);
+  });
+
+  testWidgets('Total kas sheet counts transactions since cutover', (t) async {
+    await pumpScreen(t, const CockpitScreen(),
+        seed: false, seedExtra: _seed(makanMove: 300000, extra: true));
+    await t.tap(find.byKey(const Key('total-kas-tap')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('2 transaksi'), findsOneWidget);
+    expect(find.text('Milik bapak'), findsOneWidget);
+    expect(find.text('Milik anak'), findsOneWidget);
+  });
+
+  testWidgets('member with switch off sees legacy own-summary content',
+      (t) async {
+    await pumpScreen(t, const CockpitScreen(),
+        seed: false, session: _anak, seedExtra: _seed(makanMove: 300000));
+    expect(find.byKey(const Key('sisa-kas')), findsOneWidget);
+    expect(find.text('Total kas'), findsNothing);
+    expect(find.text('Makan'), findsNothing);
+  });
+
+  testWidgets('cutover loading shows skeleton', (t) async {
+    final never = Completer<DateTime?>();
+    await pumpScreen(t, const CockpitScreen(),
+        seed: false,
+        overrides: [cutoverProvider.overrideWith((ref) => never.future)]);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('cutover error shows error banner', (t) async {
+    await pumpScreen(t, const CockpitScreen(), seed: false, overrides: [
+      cutoverProvider.overrideWith((ref) => Future.error('boom')),
+    ]);
+    await t.pump();
+    await t.pump();
+    expect(find.textContaining('Data belum bisa dimuat: boom'), findsOneWidget);
   });
 }

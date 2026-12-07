@@ -320,6 +320,39 @@ final pocketActivityProvider = FutureProvider.autoDispose
   return rows;
 });
 
+/// Transaksi masuk/keluar sejak awal pemakaian kantong (dasar sheet Total
+/// kas): [count] semua transaksi, [top] hanya yang boleh dilihat peran ini,
+/// terbaru di atas.
+class TotalKasActivity {
+  const TotalKasActivity({required this.count, required this.top});
+
+  final int count;
+  final List<Transaction> top;
+}
+
+final totalKasActivityProvider =
+    FutureProvider.autoDispose<TotalKasActivity>((ref) async {
+  final db = ref.watch(databaseProvider);
+  final policy = ref.watch(accessPolicyProvider);
+  final cutover = await ref.watch(familySettingsProvider).cutover();
+  if (cutover == null) return const TotalKasActivity(count: 0, top: []);
+  final rows = (await (db.select(db.transactions)
+            ..where((t) => t.isDeleted.equals(false))
+            ..where((t) =>
+                t.type.isIn([TransactionType.inFlow, TransactionType.outFlow])))
+          .get())
+      .where((t) => !t.date.isBefore(cutover))
+      .toList()
+    ..sort((a, b) => b.date.compareTo(a.date));
+  return TotalKasActivity(
+    count: rows.length,
+    top: [
+      for (final t in rows)
+        if (policy.canView(t).allowed) t,
+    ],
+  );
+});
+
 /// Kategori + budget + terpakai bulan berjalan (F7/L8).
 /// F15: chip status kategori di L8 (aktif / nonaktif).
 final budgetShowInactiveProvider = StateProvider<bool>((ref) => false);
@@ -348,6 +381,7 @@ List<ProviderOrFamily> get moneyProviders => [
       pocketBalancesProvider,
       pocketEntriesProvider,
       pocketActivityProvider,
+      totalKasActivityProvider,
       cutoverProvider,
       unallocatedProvider,
       allocationRowsProvider,

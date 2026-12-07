@@ -36,6 +36,28 @@ class CockpitScreen extends ConsumerWidget {
     final pending = ref.watch(pendingDraftsProvider);
     final showAlloc = ref.watch(allocationVisibleProvider);
 
+    final legacy = <Widget>[
+      summary.when(
+        loading: () => const _SkeletonCard(),
+        error: (e, _) => _ErrorBanner(message: '$e'),
+        data: (s) => _BalanceTap(summary: s, month: month),
+      ),
+      const SizedBox(height: 12),
+      if (showAlloc) ...[
+        allocations.when(
+          loading: () => const SizedBox.shrink(),
+          error: (e, _) => _ErrorBanner(message: '$e'),
+          data: (rows) => _AllocationTopCard(rows: rows),
+        ),
+        const SizedBox(height: 12),
+      ],
+      goals.when(
+        loading: () => const SizedBox.shrink(),
+        error: (e, _) => _ErrorBanner(message: '$e'),
+        data: (list) => _GoalsCard(goals: list),
+      ),
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Nyatet'),
@@ -103,29 +125,16 @@ class CockpitScreen extends ConsumerWidget {
           children: [
             ...switch (cutover) {
               // Sebelum setup kantong: cockpit lama tanpa perubahan.
-              AsyncData(value: null) => [
-                  summary.when(
-                    loading: () => const _SkeletonCard(),
-                    error: (e, _) => _ErrorBanner(message: '$e'),
-                    data: (s) => _BalanceTap(summary: s, month: month),
-                  ),
-                  const SizedBox(height: 12),
-                  if (showAlloc) ...[
-                    allocations.when(
-                      loading: () => const SizedBox.shrink(),
-                      error: (e, _) => _ErrorBanner(message: '$e'),
-                      data: (rows) => _AllocationTopCard(rows: rows),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  goals.when(
-                    loading: () => const SizedBox.shrink(),
-                    error: (e, _) => _ErrorBanner(message: '$e'),
-                    data: (list) => _GoalsCard(goals: list),
-                  ),
+              AsyncData(value: null) => legacy,
+              // Setelah setup: anak tanpa sakelar tetap melihat ringkasan
+              // lama miliknya (D-03), bukan layar kosong.
+              AsyncData() when showAlloc => [const _PocketHome()],
+              AsyncData() => legacy,
+              // hasError juga benar saat Riverpod mengulang (loading + error).
+              _ when cutover.hasError => [
+                  _ErrorBanner(message: '${cutover.error}'),
                 ],
-              AsyncData() => [if (showAlloc) const _PocketHome()],
-              _ => const <Widget>[],
+              _ => [const _SkeletonCard()],
             },
             const SizedBox(height: 12),
             pending.when(
@@ -654,22 +663,34 @@ class _PocketHome extends ConsumerWidget {
               child: InkWell(
                 key: const Key('total-kas-tap'),
                 borderRadius: BorderRadius.circular(t.radius),
-                onTap: () => showNumberSourceSheet(
-                  context,
-                  NumberSourceData(
-                    title: 'Total kas',
-                    periodLabel: _monthShort(month),
-                    value: b.totalKas,
-                    formulaLines: [
-                      ('Belum dibagi', b.unallocated),
-                      for (final e in list) (e.name, e.balance),
-                    ],
-                    count: 0,
-                    rangeLabel: 'Belum dibagi + saldo semua kantong',
-                    topRows: const [],
-                    onOpenTransactions: () => openTransactionsWithFilter(ref),
-                  ),
-                ),
+                onTap: () async {
+                  final act = await ref.read(totalKasActivityProvider.future);
+                  if (!context.mounted) return;
+                  await showNumberSourceSheet(
+                    context,
+                    NumberSourceData(
+                      title: 'Total kas',
+                      periodLabel: _monthShort(month),
+                      value: b.totalKas,
+                      formulaLines: [
+                        ('Belum dibagi', b.unallocated),
+                        for (final e in list) (e.name, e.balance),
+                      ],
+                      count: act.count,
+                      rangeLabel: 'sejak awal pemakaian kantong',
+                      topRows: [
+                        for (final t in act.top.take(5))
+                          (
+                            t.merchant ?? t.note ?? labelTipe(t.type),
+                            t.type == TransactionType.inFlow
+                                ? t.amount
+                                : -t.amount,
+                          ),
+                      ],
+                      onOpenTransactions: () => openTransactionsWithFilter(ref),
+                    ),
+                  );
+                },
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
