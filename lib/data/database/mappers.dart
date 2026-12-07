@@ -56,6 +56,8 @@ Map<String, Object?> transactionToMap(Transaction t) => {
       'raw_text': t.rawText,
       'ref_no': t.refNo,
       'txn_no': t.txnNo,
+      'delete_reason': t.deleteReason,
+      'delete_note': t.deleteNote,
       'created_at': _iso(t.createdAt),
       'updated_at': _iso(t.updatedAt),
       'is_deleted': t.isDeleted,
@@ -78,6 +80,8 @@ TransactionsCompanion transactionFromMap(Map<String, Object?> m) {
     rawText: Value(_emptyToNull(m['raw_text'])),
     refNo: Value(_emptyToNull(m['ref_no'])),
     txnNo: Value(_emptyToNull(m['txn_no'])),
+    deleteReason: Value(_emptyToNull(m['delete_reason'])),
+    deleteNote: Value(_emptyToNull(m['delete_note'])),
     createdAt: Value(_parseIso(m['created_at']) ?? DateTime.now().toUtc()),
     updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
     isDeleted: Value((m['is_deleted'] as bool?) ?? false),
@@ -219,5 +223,53 @@ ConfigParsersCompanion configParserFromMap(Map<String, Object?> m) =>
       fieldMap: Value((m['field_map'] as String?) ?? '{}'),
       version: Value(((m['version'] as num?) ?? 1).toInt()),
       isActive: Value((m['is_active'] as bool?) ?? false),
+      updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
+    );
+
+// ---------------------------------------------------------------------------
+// pocket_moves
+// ---------------------------------------------------------------------------
+
+Map<String, Object?> pocketMoveToMap(PocketMove p) => {
+      'id': p.id,
+      'date': dateOnly(p.date),
+      'amount': p.amount,
+      'from_pocket': p.fromPocket,
+      'to_pocket': p.toPocket,
+      'member_email': p.memberEmail,
+      'note': p.note,
+      'created_at': _iso(p.createdAt),
+      'updated_at': _iso(p.updatedAt),
+      'is_deleted': p.isDeleted,
+    };
+
+PocketMovesCompanion pocketMoveFromMap(Map<String, Object?> m) =>
+    PocketMovesCompanion(
+      id: Value(m['id']! as String),
+      date: Value(parseDateOnly(m['date']! as String)),
+      amount: Value((m['amount']! as num).toDouble()),
+      fromPocket: Value(m['from_pocket']! as String),
+      toPocket: Value(m['to_pocket']! as String),
+      memberEmail: Value(m['member_email']! as String),
+      note: Value(_emptyToNull(m['note'])),
+      createdAt: Value(_parseIso(m['created_at']) ?? DateTime.now().toUtc()),
+      updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
+      isDeleted: Value((m['is_deleted'] as bool?) ?? false),
+    );
+
+// ---------------------------------------------------------------------------
+// family_settings
+// ---------------------------------------------------------------------------
+
+Map<String, Object?> familySettingToMap(FamilySetting s) => {
+      'key': s.key,
+      'value': s.value,
+      'updated_at': _iso(s.updatedAt),
+    };
+
+FamilySettingsCompanion familySettingFromMap(Map<String, Object?> m) =>
+    FamilySettingsCompanion(
+      key: Value(m['key']! as String),
+      value: Value((m['value'] as String?) ?? ''),
       updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
     );

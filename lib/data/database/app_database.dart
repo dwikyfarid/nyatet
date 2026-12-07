@@ -63,6 +63,13 @@ class Transactions extends Table {
   /// dibuat sekali dan tidak berubah saat diedit. Nullable hanya agar
   /// ALTER TABLE aman; backfill + pembuatan selalu mengisinya.
   TextColumn get txnNo => text().nullable()();
+
+  /// v7: alasan hapus (kode: duplicate, misparse, own_transfer, cancelled,
+  /// not_family, input_error, other). NULL untuk baris aktif/lama.
+  TextColumn get deleteReason => text().nullable()();
+
+  /// v7: catatan hapus; wajib bila `deleteReason == 'other'`.
+  TextColumn get deleteNote => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
@@ -227,6 +234,39 @@ class SyncQueue extends Table {
   IntColumn get attempts => integer().withDefault(const Constant(0))();
 }
 
+/// v7: pemindahan uang antar kantong (kantong = kategori `out`, tujuan, atau
+/// "Belum dibagi"). Soft delete lewat [isDeleted] seperti tabel lain.
+@DataClassName('PocketMove')
+class PocketMoves extends Table {
+  TextColumn get id => text()();
+  DateTimeColumn get date => dateTime()();
+  RealColumn get amount => real()();
+  TextColumn get fromPocket => text()();
+  TextColumn get toPocket => text()();
+  TextColumn get memberEmail => text()();
+  TextColumn get note => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+
+  @override
+  List<String> get customConstraints => ['CHECK (amount > 0)'];
+}
+
+/// v7: pengaturan keluarga (key/value) yang ikut tersinkron.
+@DataClassName('FamilySetting')
+class FamilySettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
 /// Penanda tarik-delta — tabel lokal saja.
 @DataClassName('SyncMetaData')
 class SyncMeta extends Table {
@@ -247,6 +287,8 @@ class SyncMeta extends Table {
     TransactionDrafts,
     ConfigParsers,
     AuditLogs,
+    PocketMoves,
+    FamilySettings,
     SyncQueue,
     SyncMeta,
   ],
@@ -259,7 +301,7 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.memory() => AppDatabase(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -317,6 +359,12 @@ class AppDatabase extends _$AppDatabase {
           if (from < 6) {
             await m.addColumn(transactions, transactions.txnNo);
             await _backfillTxnNumbers();
+          }
+          if (from < 7) {
+            await m.addColumn(transactions, transactions.deleteReason);
+            await m.addColumn(transactions, transactions.deleteNote);
+            await m.createTable(pocketMoves);
+            await m.createTable(familySettings);
           }
         },
       );
