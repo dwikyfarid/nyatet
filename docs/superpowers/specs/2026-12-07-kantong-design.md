@@ -91,7 +91,7 @@ Usulan Claude yang belum dibantah Dwiky (anggap berlaku, boleh dikoreksi):
     | Bukan uang keluarga (kantor, titipan, reimburse) | — |
     | Salah input manual / uji coba | UX Catat |
     | Lainnya (teks bebas wajib) | ditinjau manual |
-    Builder memutuskan tampilan rekapnya (minimal: hitungan per alasan per sumber notif/ocr/manual, terlihat oleh admin, ikut sinkron agar bisa dianalisis di Supabase).
+    Builder memutuskan tampilan rekapnya (minimal: hitungan per alasan per sumber notif/ocr/manual, terlihat oleh admin, ikut sinkron agar bisa dianalisis di server).
 
 ## Non-goal
 Kantong berisi beberapa kategori; pembagian otomatis tanpa konfirmasi; memblokir catat karena Belum dibagi; kantong per anggota.
@@ -99,5 +99,5 @@ Kantong berisi beberapa kategori; pembagian otomatis tanpa konfirmasi; memblokir
 ## Diserahkan ke builder
 - Bentuk penyimpanan baris bagi (tipe baru di `transactions` dengan kolom asal/tujuan kantong, atau tabel sendiri) — asalkan ikut sinkron dan audit_log seperti transaksi.
 - Migrasi data lama: `goal_deposit` → bagi Belum dibagi→tujuan; `goal_withdrawal` → bagi tujuan→Belum dibagi; alokasi bulanan terakhir → alokasi kantong; baris `budget` dihapus.
-- Skema Supabase untuk baris bagi, berkoordinasi dengan thread login.
+- Skema server (backend dipindah ke Neon Postgres, 7 Des) untuk baris bagi, alasan hapus, dan setelan keluarga, berkoordinasi dengan thread "Pindahkan backend Nyatet ke Neon".
 - Pembaruan laporan/dashboard yang memakai 4 keranjang D-17.
