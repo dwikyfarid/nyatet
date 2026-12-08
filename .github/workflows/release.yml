@@ -131,31 +131,37 @@ jobs:
         if: steps.ver.outputs.skip != 'true'
         run: |
           set -euo pipefail
+          # Flag build rilis (mis. ONBOARDING) dari release-defines.json bila ada.
+          DEFINES=""
+          [ -f release-defines.json ] && DEFINES="--dart-define-from-file=release-defines.json" && cat release-defines.json
           GRADLE=""
           for f in android/app/build.gradle.kts android/app/build.gradle; do
             [ -f "$f" ] && GRADLE="$f" && break
           done
           if [ -n "$GRADLE" ] && grep -q "productFlavors" "$GRADLE"; then
             echo "flavor terdeteksi — membangun sideload + play"
-            flutter build apk --release --flavor sideload -t lib/main_sideload.dart
-            flutter build apk --release --flavor play -t lib/main_play.dart
+            flutter build apk --release --flavor sideload -t lib/main_sideload.dart $DEFINES
+            flutter build apk --release --flavor play -t lib/main_play.dart $DEFINES
           else
             echo "tanpa flavor — membangun satu APK rilis"
-            flutter build apk --release
+            flutter build apk --release $DEFINES
           fi
 
       - name: Build AAB rilis (signed)
         if: steps.ver.outputs.skip != 'true'
         run: |
           set -euo pipefail
+          # Flag build rilis (mis. ONBOARDING) dari release-defines.json bila ada.
+          DEFINES=""
+          [ -f release-defines.json ] && DEFINES="--dart-define-from-file=release-defines.json" && cat release-defines.json
           GRADLE=""
           for f in android/app/build.gradle.kts android/app/build.gradle; do
             [ -f "$f" ] && GRADLE="$f" && break
           done
           if [ -n "$GRADLE" ] && grep -q "productFlavors" "$GRADLE"; then
-            flutter build appbundle --release --flavor play -t lib/main_play.dart
+            flutter build appbundle --release --flavor play -t lib/main_play.dart $DEFINES
           else
-            flutter build appbundle --release
+            flutter build appbundle --release $DEFINES
           fi
 
       - name: Beri nama artefak & hitung SHA-256
