@@ -1,12 +1,22 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
 import '../../data/remote/neon_auth_client.dart';
 import '../../domain/onboarding/onboarding_step.dart';
 import '../providers.dart';
 import 'step_screens.dart';
+
+/// Pesan gagal masuk, dengan kode singkat supaya penyebabnya bisa dilacak.
+String signInFailureMessage(Object e) => switch (e) {
+      http.ClientException() => 'Tidak ada internet. Coba lagi.',
+      GoogleSignInException(:final code) =>
+        'Gagal masuk (Google: ${code.name}). Coba lagi.',
+      AuthRejected(:final status) => 'Gagal masuk (server $status). Coba lagi.',
+      _ => 'Gagal masuk (${e.runtimeType}). Coba lagi.',
+    };
 
 /// Langkah 1: masuk dengan Google → sesi Neon Auth.
 class SignInStep extends ConsumerStatefulWidget {
@@ -31,12 +41,8 @@ class _SignInStepState extends ConsumerState<SignInStep> {
       if (idToken == null) return; // Dibatalkan: tanpa pesan.
       await auth.signInWithGoogle(idToken);
       await ctrl.refresh();
-    } on http.ClientException {
-      message = 'Tidak ada internet. Coba lagi.';
-    } on AuthRejected {
-      message = 'Gagal masuk. Coba lagi.';
-    } on Exception {
-      message = 'Gagal masuk. Coba lagi.';
+    } on Object catch (e) {
+      message = signInFailureMessage(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
