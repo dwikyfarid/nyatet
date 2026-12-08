@@ -4,6 +4,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## v0.4.1+7 — 2026-12-08
+
+### Untuk pengguna
+- Masuk dengan akun Google, lalu buat keluarga baru atau gabung ke keluarga yang sudah ada.
+
+### Ditambahkan
+- **Onboarding tahap 2 (#33).** Login Google + buat/gabung/undang keluarga, tersambung ke backend Neon.
+
+### Catatan teknis
+- versionName `0.4.1`, versionCode `7`.
+- Build rilis kini membaca `release-defines.json` (`--dart-define-from-file`); rilis ini memakai `ONBOARDING=true`, jadi gerbang login aktif.
+- Login Google masih mode Testing di Google Cloud: hanya akun penguji yang bisa masuk.
+
 ## v0.4.0+6 — 2026-12-08
 
 ### Ditambahkan
