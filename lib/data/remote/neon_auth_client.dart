@@ -1,0 +1,177 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
+
+/// Nama cookie sesi Neon Auth (Better Auth terkelola).
+const kSessionCookie = '__Secure-neon-auth.session_token';
+
+/// Penyimpanan token sesi (opak, berumur panjang). Jangan di prefs biasa.
+abstract interface class SessionTokenStore {
+  Future<String?> read();
+  Future<void> write(String token);
+  Future<void> clear();
+}
+
+/// [SessionTokenStore] di Android Keystore lewat flutter_secure_storage.
+class SecureSessionTokenStore implements SessionTokenStore {
+  const SecureSessionTokenStore();
+
+  static const _key = 'neon.session';
+  static const _storage = FlutterSecureStorage();
+
+  @override
+  Future<String?> read() => _storage.read(key: _key);
+
+  @override
+  Future<void> write(String token) => _storage.write(key: _key, value: token);
+
+  @override
+  Future<void> clear() => _storage.delete(key: _key);
+}
+
+/// Pengguna yang berhasil masuk.
+class AuthUser {
+  const AuthUser({required this.id, required this.email, required this.name});
+  final String id;
+  final String email;
+  final String name;
+}
+
+/// Sesi tidak berlaku lagi (dicabut/kedaluwarsa): harus masuk ulang.
+class AuthExpired implements Exception {
+  const AuthExpired();
+}
+
+/// Server menolak login (mis. ID token tidak cocok dengan client ID).
+class AuthRejected implements Exception {
+  const AuthRejected(this.status, this.body);
+  final int status;
+  final String body;
+  @override
+  String toString() => 'AuthRejected($status): $body';
+}
+
+/// Batas waktu satu permintaan jaringan; lewat dari ini = dianggap offline.
+const kRequestTimeout = Duration(seconds: 15);
+
+/// Tambahkan [kRequestTimeout]; habis waktu → [http.ClientException].
+Future<T> withTimeout<T>(Future<T> f) => f.timeout(kRequestTimeout,
+    onTimeout: () => throw http.ClientException('timeout'));
+
+/// Subjek (`sub`, id pengguna Neon Auth) dari JWT tanpa verifikasi.
+String? jwtSubject(String jwt) => _claims(jwt)?['sub'] as String?;
+
+Map<String, dynamic>? _claims(String jwt) {
+  final parts = jwt.split('.');
+  if (parts.length != 3) return null;
+  try {
+    final json = utf8.decode(base64Url.decode(base64Url.normalize(parts[1])));
+    return jsonDecode(json) as Map<String, dynamic>;
+  } on FormatException {
+    return null;
+  }
+}
+
+/// Klien Neon Auth untuk app native: tukar ID token Google dengan sesi,
+/// lalu minta JWT pendek (±15 mnt) untuk Data API.
+class NeonAuthClient {
+  NeonAuthClient({
+    required this.authBase,
+    required this.store,
+    http.Client? http,
+    DateTime Function()? clock,
+  })  : _http = http ?? _defaultClient(),
+        _clock = clock ?? DateTime.now;
+
+  static http.Client _defaultClient() => http.Client();
+
+  final Uri authBase;
+  final SessionTokenStore store;
+  final http.Client _http;
+  final DateTime Function() _clock;
+
+  String? _jwt;
+  DateTime? _jwtExp;
+
+  Uri _u(String path) => authBase.replace(path: '${authBase.path}/$path');
+
+  /// Masuk dengan ID token Google (dari google_sign_in).
+  Future<AuthUser> signInWithGoogle(String idToken) async {
+    final res = await withTimeout(_http.post(
+      _u('sign-in/social'),
+      headers: {'content-type': 'application/json'},
+      body: jsonEncode({
+        'provider': 'google',
+        'idToken': {'token': idToken},
+      }),
+    ));
+    final session = _sessionFromSetCookie(res.headers['set-cookie']);
+    if (res.statusCode != 200 || session == null) {
+      throw AuthRejected(res.statusCode, res.body);
+    }
+    await store.write(session);
+    _jwt = null;
+    final user = (jsonDecode(res.body) as Map<String, dynamic>)['user']
+        as Map<String, dynamic>;
+    return AuthUser(
+      id: user['id'] as String,
+      email: (user['email'] as String?) ?? '',
+      name: (user['name'] as String?) ?? '',
+    );
+  }
+
+  /// Whether ada sesi tersimpan (belum tentu masih berlaku di server).
+  Future<bool> hasSession() async => (await store.read()) != null;
+
+  /// JWT untuk Data API; diminta ulang bila sisa umurnya < 60 detik.
+  Future<String> accessToken() async {
+    final cached = _jwt;
+    final exp = _jwtExp;
+    if (cached != null &&
+        exp != null &&
+        exp.difference(_clock()) > const Duration(seconds: 60)) {
+      return cached;
+    }
+    final session = await store.read();
+    if (session == null) throw const AuthExpired();
+    final res = await _http
+        .get(_u('token'), headers: {'cookie': '$kSessionCookie=$session'});
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      await store.clear();
+      _jwt = null;
+      throw const AuthExpired();
+    }
+    if (res.statusCode != 200) throw AuthRejected(res.statusCode, res.body);
+    final token =
+        (jsonDecode(res.body) as Map<String, dynamic>)['token'] as String;
+    final expSec = _claims(token)?['exp'];
+    _jwt = token;
+    _jwtExp = expSec is int
+        ? DateTime.fromMillisecondsSinceEpoch(expSec * 1000, isUtc: true)
+        : _clock().add(const Duration(minutes: 10));
+    return token;
+  }
+
+  /// Keluar: cabut sesi di server (bila bisa) dan hapus token lokal.
+  Future<void> signOut() async {
+    final session = await store.read();
+    if (session != null) {
+      try {
+        await withTimeout(_http.post(_u('sign-out'),
+            headers: {'cookie': '$kSessionCookie=$session'}));
+      } on Exception {
+        // Offline: token lokal tetap dihapus; sesi server habis sendiri.
+      }
+    }
+    await store.clear();
+    _jwt = null;
+  }
+
+  static String? _sessionFromSetCookie(String? header) {
+    if (header == null) return null;
+    final m =
+        RegExp('${RegExp.escape(kSessionCookie)}=([^;,]+)').firstMatch(header);
+    return m?.group(1);
+  }
+}

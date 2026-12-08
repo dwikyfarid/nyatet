@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../config/app_links.dart';
 import '../legal_links.dart';
+import '../onboarding/invite_member.dart';
+import '../onboarding/onboarding_flow.dart';
 import '../../update/update_models.dart';
 import '../../update/update_service.dart';
 import '../providers.dart';
@@ -166,6 +168,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   }
                 : null,
           ),
+          // F2: undang anggota lewat kode (backend Neon, admin saja).
+          if (ref.watch(sessionProvider).isAdmin &&
+              ref.watch(neonBackendEnabledProvider) &&
+              ref.watch(onboardingGateEnabledProvider))
+            const InviteMemberTile(),
           if (ref.watch(sessionProvider).isAdmin)
             ListTile(
               leading: const Icon(Icons.delete_sweep_outlined),

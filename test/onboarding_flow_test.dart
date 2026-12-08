@@ -130,4 +130,10 @@ void main() {
     expect(find.text('Tujuan & kantong'), findsOneWidget);
     expect(find.text('Nanti saja'), findsNothing);
   });
+
+  test('gerbang: non-rilis aktif; rilis hanya dengan ONBOARDING=true', () {
+    expect(resolveOnboardingGate(releaseMode: false), isTrue);
+    expect(resolveOnboardingGate(releaseMode: true, flag: false), isFalse);
+    expect(resolveOnboardingGate(releaseMode: true, flag: true), isTrue);
+  });
 }
