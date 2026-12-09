@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 
+import 'platform/auth_http.dart';
+
 /// Nama cookie sesi Neon Auth (Better Auth terkelola).
 const kSessionCookie = '__Secure-neon-auth.session_token';
 
@@ -90,18 +92,33 @@ Map<String, dynamic>? _claims(String jwt) {
   }
 }
 
-/// Klien Neon Auth untuk app native: tukar ID token Google dengan sesi,
-/// lalu minta JWT pendek (±15 mnt) untuk Data API.
+/// Penanda sesi tersimpan di versi web: token aslinya ada di cookie browser.
+const kBrowserSessionMarker = 'browser-cookie';
+
+/// Klien Neon Auth: tukar ID token Google dengan sesi, lalu minta JWT pendek
+/// (±15 mnt) untuk Data API. Di app native token sesi disimpan app; di web
+/// ([browserCookies]) sesi berupa cookie yang dikelola browser.
 class NeonAuthClient {
   NeonAuthClient({
     required this.authBase,
     required this.store,
     http.Client? http,
     DateTime Function()? clock,
-  })  : _http = http ?? _defaultClient(),
+    bool? browserCookies,
+  })  : browserCookies = browserCookies ?? kBrowserCookies,
+        _http = http ?? createAuthHttpClient(),
         _clock = clock ?? DateTime.now;
 
-  static http.Client _defaultClient() => http.Client();
+  /// Whether cookie sesi dipegang browser (versi web).
+  final bool browserCookies;
+
+  /// Header Origin/Cookie hanya untuk app native; browser mengisinya sendiri.
+  Map<String, String> _nativeHeaders(String? session) => browserCookies
+      ? const {}
+      : {
+          'origin': kNativeOrigin,
+          if (session != null) 'cookie': '$kSessionCookie=$session',
+        };
 
   final Uri authBase;
   final SessionTokenStore store;
@@ -117,13 +134,15 @@ class NeonAuthClient {
   Future<AuthUser> signInWithGoogle(String idToken) async {
     final res = await withTimeout(_http.post(
       _u('sign-in/social'),
-      headers: {'content-type': 'application/json', 'origin': kNativeOrigin},
+      headers: {'content-type': 'application/json', ..._nativeHeaders(null)},
       body: jsonEncode({
         'provider': 'google',
         'idToken': {'token': idToken},
       }),
     ));
-    final session = _sessionFromSetCookie(res.headers['set-cookie']);
+    final session = browserCookies
+        ? (res.statusCode == 200 ? kBrowserSessionMarker : null)
+        : _sessionFromSetCookie(res.headers['set-cookie']);
     if (res.statusCode != 200 || session == null) {
       throw AuthRejected(res.statusCode, res.body);
     }
@@ -152,8 +171,9 @@ class NeonAuthClient {
     }
     final session = await store.read();
     if (session == null) throw const AuthExpired();
-    final res = await _http
-        .get(_u('token'), headers: {'cookie': '$kSessionCookie=$session'});
+    final res = await _http.get(_u('token'),
+        headers:
+            browserCookies ? const {} : {'cookie': '$kSessionCookie=$session'});
     if (res.statusCode == 401 || res.statusCode == 403) {
       await store.clear();
       _jwt = null;
@@ -175,10 +195,8 @@ class NeonAuthClient {
     final session = await store.read();
     if (session != null) {
       try {
-        await withTimeout(_http.post(_u('sign-out'), headers: {
-          'cookie': '$kSessionCookie=$session',
-          'origin': kNativeOrigin,
-        }));
+        await withTimeout(
+            _http.post(_u('sign-out'), headers: _nativeHeaders(session)));
       } on Exception {
         // Offline: token lokal tetap dihapus; sesi server habis sendiri.
       }

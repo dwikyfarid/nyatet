@@ -33,10 +33,8 @@ import '../domain/report_service.dart';
 import '../domain/search_service.dart';
 import '../domain/transaction_filters.dart';
 import '../domain/transaction_service.dart';
-import '../ocr/fallback_ocr_engine.dart';
-import '../ocr/mlkit_ocr_engine.dart';
 import '../ocr/ocr_models.dart';
-import '../ocr/paddle_ocr_engine.dart';
+import '../ocr/ocr_engine_factory.dart';
 import '../ocr/receipt_scan_service.dart';
 import '../update/apk_bridge.dart';
 import '../update/github_api.dart';
@@ -73,10 +71,7 @@ final draftRepositoryProvider = Provider<DraftRepository>(
 
 /// F5: PP-OCR (arm64) dulu, ML Kit sebagai cadangan. Keduanya offline.
 final ocrEngineProvider = Provider<OcrEngine>((ref) {
-  final engine = FallbackOcrEngine(
-    primary: PaddleOcrEngine.isSupported ? PaddleOcrEngine() : null,
-    fallback: MlKitOcrEngine(),
-  );
+  final engine = createOcrEngine();
   ref.onDispose(engine.dispose);
   return engine;
 });

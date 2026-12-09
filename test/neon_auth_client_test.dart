@@ -128,4 +128,36 @@ void main() {
         .signOut();
     expect(origin, 'https://localhost');
   });
+
+  test('Mode browser: tanpa header Origin/Cookie, sesi = cookie browser',
+      () async {
+    final store = MemoryTokenStore();
+    final client = MockClient((req) async {
+      expect(req.headers.containsKey('origin'), isFalse);
+      expect(req.headers.containsKey('cookie'), isFalse);
+      if (req.url.path.endsWith('/sign-in/social')) {
+        return http.Response(
+            jsonEncode({
+              'user': {'id': 'u1', 'email': 'a@b.c', 'name': 'Ayah'}
+            }),
+            200);
+      }
+      if (req.url.path.endsWith('/token')) {
+        return http.Response(
+            jsonEncode({
+              'token': jwt({'sub': 'u1', 'exp': 4102444800})
+            }),
+            200);
+      }
+      return http.Response('', 200);
+    });
+    final auth = NeonAuthClient(
+        authBase: authBase, store: store, http: client, browserCookies: true);
+    final user = await auth.signInWithGoogle('GID');
+    expect(user.id, 'u1');
+    expect(store.value, kBrowserSessionMarker);
+    expect(jwtSubject(await auth.accessToken()), 'u1');
+    await auth.signOut();
+    expect(store.value, isNull);
+  });
 }
