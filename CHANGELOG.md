@@ -4,6 +4,18 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## v0.4.2+8 — 2026-12-09
+
+### Untuk pengguna
+- Login Google kini terbuka untuk semua akun Google (tidak perlu didaftarkan).
+- Jika gagal masuk, pesan menampilkan kode penyebab supaya mudah dilacak.
+
+### Diperbaiki
+- **Pesan gagal login (#36)** menyertakan kode Google/status server/tipe galat.
+
+### Catatan teknis
+- versionName `0.4.2`, versionCode `8`. Tetap `ONBOARDING=true`.
+
 ## v0.4.1+7 — 2026-12-08
 
 ### Untuk pengguna
