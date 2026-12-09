@@ -4,6 +4,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## v0.4.3+9 — 2026-12-09
+
+### Diperbaiki
+- **Login Google ditolak server (#38).** App kini mengirim header Origin yang diwajibkan Neon Auth.
+- Pesan gagal login menyertakan kode galat server.
+
+### Catatan teknis
+- versionName `0.4.3`, versionCode `9`. Tetap `ONBOARDING=true`.
+
 ## v0.4.2+8 — 2026-12-09
 
 ### Untuk pengguna
