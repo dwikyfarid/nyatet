@@ -48,6 +48,18 @@ class AuthRejected implements Exception {
   const AuthRejected(this.status, this.body);
   final int status;
   final String body;
+
+  /// Kode galat Better Auth dari badan JSON (`code`), bila ada.
+  String? get code {
+    try {
+      final json = jsonDecode(body);
+      if (json is Map && json['code'] is String) return json['code'] as String;
+    } on FormatException {
+      return null;
+    }
+    return null;
+  }
+
   @override
   String toString() => 'AuthRejected($status): $body';
 }
@@ -58,6 +70,11 @@ const kRequestTimeout = Duration(seconds: 15);
 /// Tambahkan [kRequestTimeout]; habis waktu → [http.ClientException].
 Future<T> withTimeout<T>(Future<T> f) => f.timeout(kRequestTimeout,
     onTimeout: () => throw http.ClientException('timeout'));
+
+/// Origin yang dikirim app native pada POST ke Neon Auth. Managed Better Auth
+/// menolak POST tanpa Origin (400) atau dengan Origin asing (403);
+/// `https://localhost` tepercaya selama allow_localhost aktif di Neon Auth.
+const kNativeOrigin = 'https://localhost';
 
 /// Subjek (`sub`, id pengguna Neon Auth) dari JWT tanpa verifikasi.
 String? jwtSubject(String jwt) => _claims(jwt)?['sub'] as String?;
@@ -100,7 +117,7 @@ class NeonAuthClient {
   Future<AuthUser> signInWithGoogle(String idToken) async {
     final res = await withTimeout(_http.post(
       _u('sign-in/social'),
-      headers: {'content-type': 'application/json'},
+      headers: {'content-type': 'application/json', 'origin': kNativeOrigin},
       body: jsonEncode({
         'provider': 'google',
         'idToken': {'token': idToken},
@@ -158,8 +175,10 @@ class NeonAuthClient {
     final session = await store.read();
     if (session != null) {
       try {
-        await withTimeout(_http.post(_u('sign-out'),
-            headers: {'cookie': '$kSessionCookie=$session'}));
+        await withTimeout(_http.post(_u('sign-out'), headers: {
+          'cookie': '$kSessionCookie=$session',
+          'origin': kNativeOrigin,
+        }));
       } on Exception {
         // Offline: token lokal tetap dihapus; sesi server habis sendiri.
       }

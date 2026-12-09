@@ -24,4 +24,10 @@ void main() {
     expect(signInFailureMessage(StateError('x')),
         'Gagal masuk (StateError). Coba lagi.');
   });
+  test('server rejection shows Better Auth code', () {
+    expect(
+        signInFailureMessage(
+            const AuthRejected(400, '{"code":"MISSING_ORIGIN","error":"x"}')),
+        'Gagal masuk (server 400 MISSING_ORIGIN). Coba lagi.');
+  });
 }
