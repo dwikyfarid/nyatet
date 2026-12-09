@@ -30,6 +30,7 @@ void main() {
     final client = MockClient((req) async {
       calls.add(req);
       if (req.url.path.endsWith('/sign-in/social')) {
+        expect(req.headers['origin'], kNativeOrigin);
         expect(jsonDecode(req.body), {
           'provider': 'google',
           'idToken': {'token': 'GID'},
@@ -45,10 +46,13 @@ void main() {
             });
       }
       if (req.url.path.endsWith('/token')) {
-        expect(req.headers['cookie'],
-            '__Secure-neon-auth.session_token=SESS.abc');
+        expect(
+            req.headers['cookie'], '__Secure-neon-auth.session_token=SESS.abc');
         return http.Response(
-            jsonEncode({'token': jwt({'sub': 'u1', 'exp': 4102444800})}), 200);
+            jsonEncode({
+              'token': jwt({'sub': 'u1', 'exp': 4102444800})
+            }),
+            200);
       }
       return http.Response('not found', 404);
     });
@@ -71,9 +75,12 @@ void main() {
     var now = DateTime.utc(2026, 12, 8, 0, 0);
     final client = MockClient((req) async {
       n++;
-      final exp = now.add(const Duration(minutes: 15)).millisecondsSinceEpoch ~/
-          1000;
-      return http.Response(jsonEncode({'token': jwt({'sub': 'u1', 'exp': exp})}),
+      final exp =
+          now.add(const Duration(minutes: 15)).millisecondsSinceEpoch ~/ 1000;
+      return http.Response(
+          jsonEncode({
+            'token': jwt({'sub': 'u1', 'exp': exp})
+          }),
           200);
     });
     final auth = NeonAuthClient(
@@ -108,5 +115,17 @@ void main() {
 
   test('subject dibaca dari JWT', () {
     expect(jwtSubject(jwt({'sub': 'u9'})), 'u9');
+  });
+
+  test('sign-out mengirim Origin tepercaya', () async {
+    final store = MemoryTokenStore()..value = 'SESS';
+    String? origin;
+    final client = MockClient((req) async {
+      if (req.url.path.endsWith('/sign-out')) origin = req.headers['origin'];
+      return http.Response('{}', 200);
+    });
+    await NeonAuthClient(authBase: authBase, store: store, http: client)
+        .signOut();
+    expect(origin, 'https://localhost');
   });
 }

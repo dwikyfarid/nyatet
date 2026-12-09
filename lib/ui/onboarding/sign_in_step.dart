@@ -14,7 +14,8 @@ String signInFailureMessage(Object e) => switch (e) {
       http.ClientException() => 'Tidak ada internet. Coba lagi.',
       GoogleSignInException(:final code) =>
         'Gagal masuk (Google: ${code.name}). Coba lagi.',
-      AuthRejected(:final status) => 'Gagal masuk (server $status). Coba lagi.',
+      AuthRejected(:final status, :final code) =>
+        'Gagal masuk (server $status${code == null ? '' : ' $code'}). Coba lagi.',
       _ => 'Gagal masuk (${e.runtimeType}). Coba lagi.',
     };
 
