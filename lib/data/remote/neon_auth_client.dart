@@ -92,6 +92,9 @@ Map<String, dynamic>? _claims(String jwt) {
   }
 }
 
+/// Parameter URL balik dari Google di alur redirect web Neon Auth.
+const kSessionVerifierParam = 'neon_auth_session_verifier';
+
 /// Penanda sesi tersimpan di versi web: token aslinya ada di cookie browser.
 const kBrowserSessionMarker = 'browser-cookie';
 
@@ -150,6 +153,44 @@ class NeonAuthClient {
     _jwt = null;
     final user = (jsonDecode(res.body) as Map<String, dynamic>)['user']
         as Map<String, dynamic>;
+    return AuthUser(
+      id: user['id'] as String,
+      email: (user['email'] as String?) ?? '',
+      name: (user['name'] as String?) ?? '',
+    );
+  }
+
+  /// Web langkah 1: minta URL masuk Google (alur redirect Neon Auth).
+  /// Browser lalu dibawa ke URL itu dan kembali ke [callbackUrl] dengan
+  /// parameter [kSessionVerifierParam].
+  Future<Uri> startBrowserSignIn(Uri callbackUrl) async {
+    final res = await withTimeout(_http.post(
+      _u('sign-in/social'),
+      headers: const {'content-type': 'application/json'},
+      body: jsonEncode({
+        'provider': 'google',
+        'callbackURL': callbackUrl.toString(),
+      }),
+    ));
+    final url = res.statusCode == 200
+        ? (jsonDecode(res.body) as Map<String, dynamic>)['url']
+        : null;
+    if (url is! String) throw AuthRejected(res.statusCode, res.body);
+    return Uri.parse(url);
+  }
+
+  /// Web langkah 2: setelah kembali dari Google, tukar verifier dengan sesi
+  /// (cookie dipasang browser untuk domain Neon Auth).
+  Future<AuthUser> completeBrowserSignIn(String verifier) async {
+    final res = await withTimeout(_http.get(_u('get-session')
+        .replace(queryParameters: {kSessionVerifierParam: verifier})));
+    final body = res.statusCode == 200 ? jsonDecode(res.body) : null;
+    final user = body is Map<String, dynamic> ? body['user'] : null;
+    if (user is! Map<String, dynamic>) {
+      throw AuthRejected(res.statusCode, res.body);
+    }
+    await store.write(kBrowserSessionMarker);
+    _jwt = null;
     return AuthUser(
       id: user['id'] as String,
       email: (user['email'] as String?) ?? '',
