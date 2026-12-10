@@ -8,10 +8,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'data/remote/web_sign_in_return.dart';
 import 'data/sync/sync_scheduler.dart';
 import 'home_shell.dart';
 import 'ui/onboarding/household_setup_screen.dart';
 import 'ui/onboarding/onboarding_flow.dart';
+import 'ui/onboarding/sign_in_step.dart' show signInFailureMessage;
 import 'ui/onboarding/step_screens.dart';
 import 'ui/v2/tokens.dart';
 import 'ui/providers.dart';
@@ -44,18 +46,29 @@ Future<void> bootstrap({
   );
   // Kategori awal supaya pemilihan kategori bisa dipakai offline (F6/F7).
   await container.read(databaseProvider).seedDefaultCategories();
+  // Web: kembali dari halaman Google → selesaikan sesi sebelum gerbang dibaca.
+  final webSignInError = kIsWeb
+      ? await completeWebSignInIfReturning(container.read(neonAuthProvider))
+      : null;
   // WorkManager hanya ada di Android.
   if (!kIsWeb) unawaited(registerBackgroundSync());
   runApp(
     UncontrolledProviderScope(
       container: container,
-      child: const NyatetApp(),
+      child: NyatetApp(
+        startupMessage: webSignInError == null
+            ? null
+            : signInFailureMessage(webSignInError),
+      ),
     ),
   );
 }
 
 class NyatetApp extends ConsumerStatefulWidget {
-  const NyatetApp({super.key});
+  const NyatetApp({super.key, this.startupMessage});
+
+  /// Pesan yang ditampilkan sekali setelah app terbuka (mis. gagal masuk web).
+  final String? startupMessage;
 
   @override
   ConsumerState<NyatetApp> createState() => _NyatetAppState();
@@ -70,6 +83,12 @@ class _NyatetAppState extends ConsumerState<NyatetApp> {
   void initState() {
     super.initState();
     if (!kIsWeb) _connectivitySub = registerConnectivityTrigger();
+    final startup = widget.startupMessage;
+    if (startup != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _messengerKey
+          .currentState
+          ?.showSnackBar(SnackBar(content: Text(startup))));
+    }
     // REL-03: cek otomatis maks 1×/24 jam, tidak memblokir UI. Build `play`
     // tidak pernah membaca layanan update.
     if (ref.read(updateEnabledProvider)) {

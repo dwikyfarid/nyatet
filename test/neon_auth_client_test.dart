@@ -160,4 +160,50 @@ void main() {
     await auth.signOut();
     expect(store.value, isNull);
   });
+
+  test('Web redirect: minta URL Google lalu tukar verifier jadi sesi',
+      () async {
+    final store = MemoryTokenStore();
+    final client = MockClient((req) async {
+      if (req.url.path.endsWith('/sign-in/social')) {
+        expect(jsonDecode(req.body), {
+          'provider': 'google',
+          'callbackURL': 'https://x.github.io/nyatet/app/',
+        });
+        return http.Response(
+            jsonEncode(
+                {'url': 'https://auth.example/init?token=t', 'redirect': true}),
+            200);
+      }
+      if (req.url.path.endsWith('/get-session')) {
+        expect(req.url.queryParameters[kSessionVerifierParam], 'V1');
+        return http.Response(
+            jsonEncode({
+              'session': {'id': 's'},
+              'user': {'id': 'u1', 'email': 'a@b.c', 'name': 'Ayah'}
+            }),
+            200);
+      }
+      return http.Response('', 404);
+    });
+    final auth = NeonAuthClient(
+        authBase: authBase, store: store, http: client, browserCookies: true);
+    final url = await auth
+        .startBrowserSignIn(Uri.parse('https://x.github.io/nyatet/app/'));
+    expect(url.toString(), 'https://auth.example/init?token=t');
+    final user = await auth.completeBrowserSignIn('V1');
+    expect(user.id, 'u1');
+    expect(store.value, kBrowserSessionMarker);
+  });
+
+  test('Web redirect: verifier ditolak → AuthRejected, sesi tidak disimpan',
+      () async {
+    final store = MemoryTokenStore();
+    final client = MockClient((req) async => http.Response('null', 200));
+    final auth = NeonAuthClient(
+        authBase: authBase, store: store, http: client, browserCookies: true);
+    await expectLater(
+        auth.completeBrowserSignIn('X'), throwsA(isA<AuthRejected>()));
+    expect(store.value, isNull);
+  });
 }
