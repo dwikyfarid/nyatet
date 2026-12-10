@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Pengganti yang disarankan (package:material_ui) belum tersedia di SDK ini,
 // jadi import Flutter Material tetap dipakai.
@@ -20,7 +21,10 @@ import 'ui/widgets/update_dialog.dart';
 /// Build Play memakai `lib/main_play.dart` yang mematikan fitur ini (REL-04).
 /// Entrypoint default (dipakai `flutter run` dan build tanpa `-t`).
 /// Build Play WAJIB memakai `-t lib/main_play.dart`; lihat tooling/build_all.sh.
-Future<void> main() => bootstrap(enableUpdateChecker: true);
+/// Versi web: tanpa cek update APK (tidak relevan di browser).
+Future<void> main() => kIsWeb
+    ? bootstrap(enableUpdateChecker: false, distribution: 'web')
+    : bootstrap(enableUpdateChecker: true);
 
 Future<void> bootstrap({
   required bool enableUpdateChecker,
@@ -40,7 +44,8 @@ Future<void> bootstrap({
   );
   // Kategori awal supaya pemilihan kategori bisa dipakai offline (F6/F7).
   await container.read(databaseProvider).seedDefaultCategories();
-  unawaited(registerBackgroundSync());
+  // WorkManager hanya ada di Android.
+  if (!kIsWeb) unawaited(registerBackgroundSync());
   runApp(
     UncontrolledProviderScope(
       container: container,
@@ -64,7 +69,7 @@ class _NyatetAppState extends ConsumerState<NyatetApp> {
   @override
   void initState() {
     super.initState();
-    _connectivitySub = registerConnectivityTrigger();
+    if (!kIsWeb) _connectivitySub = registerConnectivityTrigger();
     // REL-03: cek otomatis maks 1×/24 jam, tidak memblokir UI. Build `play`
     // tidak pernah membaca layanan update.
     if (ref.read(updateEnabledProvider)) {
@@ -105,6 +110,18 @@ class _NyatetAppState extends ConsumerState<NyatetApp> {
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
       theme: NyatetTheme.light(),
+      // Web: layar lebar tetap tampil selebar HP supaya tata letak sama.
+      builder: kIsWeb
+          ? (context, child) => ColoredBox(
+                color: const Color(0xFFE9ECEF),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 480),
+                    child: child,
+                  ),
+                ),
+              )
+          : null,
       // Jalur tol: masuk → keluarga → izin notifikasi → tutorial → app.
       home: const OnboardingFlow(child: _Shell()),
     );

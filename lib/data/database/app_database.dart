@@ -1,12 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:drift/drift.dart';
 
 import '../../domain/txn_number.dart';
-import 'package:drift/native.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+import 'connection/connection.dart';
 import 'package:uuid/uuid.dart';
 
 part 'app_database.g.dart';
@@ -304,9 +300,9 @@ class SyncMeta extends Table {
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
-  factory AppDatabase.open() => AppDatabase(_openConnection());
+  factory AppDatabase.open() => AppDatabase(openAppConnection());
 
-  factory AppDatabase.memory() => AppDatabase(NativeDatabase.memory());
+  factory AppDatabase.memory() => AppDatabase(openMemoryConnection());
 
   @override
   int get schemaVersion => 7;
@@ -632,12 +628,4 @@ class AppDatabase extends _$AppDatabase {
       ),
     );
   }
-}
-
-LazyDatabase _openConnection() {
-  return LazyDatabase(() async {
-    final dir = await getApplicationDocumentsDirectory();
-    final file = File(p.join(dir.path, 'nyatet.sqlite'));
-    return NativeDatabase.createInBackground(file);
-  });
 }
