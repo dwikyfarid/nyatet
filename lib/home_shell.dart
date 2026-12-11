@@ -5,40 +5,48 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'data/database/app_database.dart';
 import 'data/seed/dev_seeder.dart';
 import 'ui/providers.dart';
-import 'ui/screens/allocation_screen.dart';
 import 'ui/screens/cockpit_screen.dart';
+import 'ui/screens/dashboard_screen.dart';
 import 'ui/screens/goals_screen.dart';
 import 'ui/screens/transactions_screen.dart';
+import 'ui/v2/tokens.dart';
+import 'ui/v2/water_icons.dart';
 
-/// 4 tujuan navigasi (UX-08) + FAB quick-add (D-18). Beranda = cockpit.
-/// Antrean draf dibuka dari kartu "draf menunggu" di beranda, bukan tab,
-/// supaya bottom nav tetap 4 tujuan.
+/// 4 tujuan navigasi (tema air, 11 Des 2026): Beranda · Transaksi ·
+/// Laporan · Wishlist. Alokasi digabung ke Beranda sebagai mode "Atur".
+/// FAB quick-add (D-18) hanya di Beranda. Antrean draf dibuka dari kartu
+/// "draf menunggu" di beranda, bukan tab.
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final showAlloc = ref.watch(allocationVisibleProvider);
-    var index = ref.watch(homeTabProvider).clamp(0, 3);
-    // Alokasi disembunyikan (anak + saklar nonaktif): lompatan ke tab itu
-    // jatuh ke Beranda.
-    if (!showAlloc && index == 2) index = 0;
-    // Indeks logis -> posisi di bottom nav (tanpa Alokasi tujuan bergeser).
-    final tabs = [0, 1, if (showAlloc) 2, 3];
+    final index = ref.watch(homeTabProvider).clamp(0, 3);
     final pending = ref.watch(pendingDraftsProvider);
     final pendingCount = pending.maybeWhen(
       data: (list) => list.length,
       orElse: () => 0,
     );
+    final t = NyatetTokens.of(context);
+
+    Widget glyph(WaterGlyph g, {bool selected = false}) {
+      final icon = WaterIcon(g, size: selected ? 18 : 20);
+      if (g != WaterGlyph.beranda) return icon;
+      return Badge(
+        isLabelVisible: pendingCount > 0,
+        label: Text('$pendingCount'),
+        child: icon,
+      );
+    }
 
     return Scaffold(
       body: IndexedStack(
         index: index,
-        children: [
-          const CockpitScreen(),
-          const TransactionsScreen(),
-          if (showAlloc) const AllocationScreen() else const SizedBox.shrink(),
-          const GoalsScreen(),
+        children: const [
+          CockpitScreen(),
+          TransactionsScreen(),
+          DashboardScreen(),
+          GoalsScreen(),
         ],
       ),
       // D-18/F8: aksi utama "Catat" harus terlihat dari beranda, bukan hanya
@@ -46,44 +54,37 @@ class HomeShell extends ConsumerWidget {
       // tidak menambah tinggi isi beranda.
       floatingActionButton: index == 0
           ? FloatingActionButton.extended(
+              backgroundColor: t.water,
+              foregroundColor: t.deepWater,
               onPressed: () => openQuickAdd(context),
               icon: const Icon(Icons.add),
               label: const Text('Catat'),
             )
           : null,
       bottomNavigationBar: NavigationBar(
-        selectedIndex: tabs.indexOf(index),
+        selectedIndex: index,
         onDestinationSelected: (i) =>
-            ref.read(homeTabProvider.notifier).state = tabs[i],
+            ref.read(homeTabProvider.notifier).state = i,
         destinations: [
           NavigationDestination(
-            icon: Badge(
-              isLabelVisible: pendingCount > 0,
-              label: Text('$pendingCount'),
-              child: const Icon(Icons.dashboard_outlined),
-            ),
-            selectedIcon: Badge(
-              isLabelVisible: pendingCount > 0,
-              label: Text('$pendingCount'),
-              child: const Icon(Icons.dashboard),
-            ),
+            icon: glyph(WaterGlyph.beranda),
+            selectedIcon: glyph(WaterGlyph.beranda, selected: true),
             label: 'Beranda',
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
+          NavigationDestination(
+            icon: glyph(WaterGlyph.transaksi),
+            selectedIcon: glyph(WaterGlyph.transaksi, selected: true),
             label: 'Transaksi',
           ),
-          if (showAlloc)
-            const NavigationDestination(
-              icon: Icon(Icons.donut_small_outlined),
-              selectedIcon: Icon(Icons.donut_small),
-              label: 'Alokasi',
-            ),
-          const NavigationDestination(
-            icon: Icon(Icons.savings_outlined),
-            selectedIcon: Icon(Icons.savings),
-            label: 'Tujuan',
+          NavigationDestination(
+            icon: glyph(WaterGlyph.laporan),
+            selectedIcon: glyph(WaterGlyph.laporan, selected: true),
+            label: 'Laporan',
+          ),
+          NavigationDestination(
+            icon: glyph(WaterGlyph.wishlist),
+            selectedIcon: glyph(WaterGlyph.wishlist, selected: true),
+            label: 'Wishlist',
           ),
         ],
       ),

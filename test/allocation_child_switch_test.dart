@@ -17,55 +17,52 @@ const _on = {ShowAllocationToChildNotifier.prefsKey: true};
 Future<void> _syncedOn(AppDatabase db) =>
     FamilySettingsRepository(db).save(showPocketsToMembers: true);
 
-Finder get _navAlokasi => find.descendant(
-    of: find.byType(NavigationBar), matching: find.text('Alokasi'));
+Finder get _atur => find.byKey(const Key('atur-gelas'));
 Finder get _navLabel => find.descendant(
     of: find.byType(NavigationBar),
     matching: find.byType(NavigationDestination));
+Finder _nav(String label) =>
+    find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
 
 void main() {
   setUpScreenHarness();
 
-  testWidgetsScaled('anak + nonaktif: tanpa tab & kartu Alokasi', (t, s) async {
+  testWidgetsScaled('anak + nonaktif: tanpa tombol Atur & kartu Alokasi',
+      (t, s) async {
     final h =
         await pumpScreen(t, const HomeShell(), textScale: s, session: _anak);
-    expect(_navAlokasi, findsNothing);
-    expect(_navLabel, findsNWidgets(3));
+    expect(_atur, findsNothing);
+    // Menu bawah tetap 4 tujuan tema air untuk semua role.
+    expect(_navLabel, findsNWidgets(4));
     expect(find.text('Alokasi perlu perhatian'), findsNothing);
 
-    // Transaksi & Tujuan tetap mendarat di layar yang benar.
-    await t.tap(find.descendant(
-        of: find.byType(NavigationBar), matching: find.text('Transaksi')));
-    await settleScreen(t, h);
-    expect(h.container.read(homeTabProvider), 1);
-    await t.tap(find.descendant(
-        of: find.byType(NavigationBar), matching: find.text('Tujuan')));
-    await settleScreen(t, h);
-    expect(h.container.read(homeTabProvider), 3);
-    final nav = t.widget<NavigationBar>(find.byType(NavigationBar));
-    expect(nav.selectedIndex, 2);
-
-    // Lompatan ke tab Alokasi jatuh ke Beranda.
-    h.container.read(homeTabProvider.notifier).state = 2;
-    await settleScreen(t, h);
-    expect(
-        t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
-    expect(find.text('Sisa kas'), findsWidgets);
+    for (final (label, tab) in const [
+      ('Transaksi', 1),
+      ('Laporan', 2),
+      ('Wishlist', 3),
+    ]) {
+      await t.tap(_nav(label));
+      await settleScreen(t, h);
+      expect(h.container.read(homeTabProvider), tab);
+      expect(t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          tab);
+    }
   });
 
-  testWidgetsScaled('anak + aktif: Alokasi tampil', (t, s) async {
+  testWidgetsScaled('anak + aktif: tombol Atur membuka Atur gelas',
+      (t, s) async {
     final h = await pumpScreen(t, const HomeShell(),
         textScale: s, session: _anak, seedExtra: _syncedOn);
-    expect(_navAlokasi, findsOneWidget);
+    expect(_atur, findsOneWidget);
     expect(find.text('Alokasi perlu perhatian'), findsOneWidget);
-    await t.tap(_navAlokasi);
+    await t.tap(_atur);
     await settleScreen(t, h);
-    expect(h.container.read(homeTabProvider), 2);
+    expect(find.text('Atur gelas'), findsOneWidget);
   });
 
-  testWidgetsScaled('admin selalu melihat Alokasi', (t, s) async {
+  testWidgetsScaled('admin selalu melihat tombol Atur', (t, s) async {
     await pumpScreen(t, const HomeShell(), textScale: s, session: _bapak);
-    expect(_navAlokasi, findsOneWidget);
+    expect(_atur, findsOneWidget);
     expect(find.text('Alokasi perlu perhatian'), findsOneWidget);
   });
 

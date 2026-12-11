@@ -19,6 +19,12 @@ class NyatetTokens extends ThemeExtension<NyatetTokens> {
     required this.redBg,
     required this.radius,
     required this.heroSize,
+    required this.water,
+    required this.waterMid,
+    required this.deepWater,
+    required this.background,
+    required this.navBg,
+    required this.gold,
   });
 
   final Color primary;
@@ -33,6 +39,24 @@ class NyatetTokens extends ThemeExtension<NyatetTokens> {
   final double radius;
   final double heroSize;
 
+  /// Air muda: isi gelas, indikator nav, FAB Catat.
+  final Color water;
+
+  /// Air sedang: isi gelas di mode Atur.
+  final Color waterMid;
+
+  /// Teks di atas air muda.
+  final Color deepWater;
+
+  /// Latar layar (kartu tetap putih).
+  final Color background;
+
+  /// Latar menu bawah.
+  final Color navBg;
+
+  /// Tetes emas logo; aksen gamifikasi.
+  final Color gold;
+
   static const NyatetTokens light = NyatetTokens(
     primary: Color(0xFF39579C),
     surface: Color(0xFFFFFFFF),
@@ -45,6 +69,12 @@ class NyatetTokens extends ThemeExtension<NyatetTokens> {
     redBg: Color(0xFFFFDAD6),
     radius: 16,
     heroSize: 26,
+    water: Color(0xFFDCE1FF),
+    waterMid: Color(0xFF9FB4EA),
+    deepWater: Color(0xFF00164B),
+    background: Color(0xFFFAF9FF),
+    navBg: Color(0xFFECECF4),
+    gold: Color(0xFFE8A93A),
   );
 
   static NyatetTokens of(BuildContext context) =>
@@ -63,6 +93,12 @@ class NyatetTokens extends ThemeExtension<NyatetTokens> {
     Color? redBg,
     double? radius,
     double? heroSize,
+    Color? water,
+    Color? waterMid,
+    Color? deepWater,
+    Color? background,
+    Color? navBg,
+    Color? gold,
   }) =>
       NyatetTokens(
         primary: primary ?? this.primary,
@@ -76,6 +112,12 @@ class NyatetTokens extends ThemeExtension<NyatetTokens> {
         redBg: redBg ?? this.redBg,
         radius: radius ?? this.radius,
         heroSize: heroSize ?? this.heroSize,
+        water: water ?? this.water,
+        waterMid: waterMid ?? this.waterMid,
+        deepWater: deepWater ?? this.deepWater,
+        background: background ?? this.background,
+        navBg: navBg ?? this.navBg,
+        gold: gold ?? this.gold,
       );
 
   @override
@@ -93,6 +135,12 @@ class NyatetTokens extends ThemeExtension<NyatetTokens> {
       redBg: Color.lerp(redBg, other.redBg, t)!,
       radius: lerpDouble(radius, other.radius, t),
       heroSize: lerpDouble(heroSize, other.heroSize, t),
+      water: Color.lerp(water, other.water, t)!,
+      waterMid: Color.lerp(waterMid, other.waterMid, t)!,
+      deepWater: Color.lerp(deepWater, other.deepWater, t)!,
+      background: Color.lerp(background, other.background, t)!,
+      navBg: Color.lerp(navBg, other.navBg, t)!,
+      gold: Color.lerp(gold, other.gold, t)!,
     );
   }
 
@@ -120,11 +168,12 @@ class NyatetTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: t.surface,
+      scaffoldBackgroundColor: t.background,
       dividerColor: t.divider,
       extensions: [t],
       appBarTheme: AppBarTheme(
-        backgroundColor: t.surface,
+        backgroundColor: t.background,
+        surfaceTintColor: Colors.transparent,
         // Mockup v2: judul rata kiri, aksi di kanan.
         centerTitle: false,
         elevation: 0,
@@ -135,6 +184,29 @@ class NyatetTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(t.radius),
           side: BorderSide(color: t.divider),
+        ),
+      ),
+      // Tema air: menu bawah abu muda, indikator air muda.
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: t.navBg,
+        indicatorColor: t.water,
+        surfaceTintColor: Colors.transparent,
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (s) => TextStyle(
+            fontSize: 11,
+            fontWeight:
+                s.contains(WidgetState.selected) ? FontWeight.w500 : null,
+            color: s.contains(WidgetState.selected)
+                ? const Color(0xFF1B1B21)
+                : t.label,
+          ),
+        ),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (s) => IconThemeData(
+            color: s.contains(WidgetState.selected)
+                ? const Color(0xFF1B1B21)
+                : t.label,
+          ),
         ),
       ),
       listTileTheme: const ListTileThemeData(minVerticalPadding: 12),

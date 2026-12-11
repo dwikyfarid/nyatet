@@ -36,8 +36,8 @@ void main() {
   testWidgetsScaled('Beranda', (t, s) => shellTab(t, s, 0));
   // Skip dibuka oleh task U5/U6/U7 bila layar masih overflow.
   testWidgetsScaled('Transaksi', (t, s) => shellTab(t, s, 1));
-  testWidgetsScaled('Alokasi', (t, s) => shellTab(t, s, 2));
-  testWidgetsScaled('Tujuan', (t, s) => shellTab(t, s, 3));
+  testWidgetsScaled('Laporan', (t, s) => shellTab(t, s, 2));
+  testWidgetsScaled('Wishlist', (t, s) => shellTab(t, s, 3));
 
   testWidgetsScaled('Catat', (t, s) async {
     await pumpScreen(t, const QuickAddScreen(), textScale: s);

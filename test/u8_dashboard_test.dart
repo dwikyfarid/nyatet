@@ -10,14 +10,15 @@ import 'package:nyatet/data/database/app_database.dart';
 import 'package:nyatet/domain/period_report.dart';
 import 'package:nyatet/domain/report_service.dart';
 import 'package:nyatet/ui/format.dart';
+import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/providers.dart';
-import 'package:nyatet/ui/screens/cockpit_screen.dart';
 import 'package:nyatet/ui/screens/dashboard_sections.dart';
 import 'package:nyatet/ui/screens/dashboard_screen.dart';
 import 'package:nyatet/ui/screens/level_drill_screen.dart';
 import 'package:nyatet/ui/v2/balance_chart.dart';
 import 'package:nyatet/ui/v2/day_grouped_list.dart';
 import 'package:nyatet/ui/v2/period_labels.dart';
+import 'package:nyatet/ui/v2/water_icons.dart';
 
 import 'helpers/screen_harness.dart';
 
@@ -343,10 +344,11 @@ void main() {
         startsWith('23–29 Nov 2026'));
   });
 
-  testWidgetsScaled('Beranda → 📊 → baris grup → transaksi → detail',
+  testWidgetsScaled('Beranda → Laporan → baris grup → transaksi → detail',
       (t, scale) async {
-    final h = await pumpScreen(t, const CockpitScreen(), textScale: scale);
-    await t.tap(find.byTooltip('Dashboard: tren & rincian per periode'));
+    final h = await pumpScreen(t, const HomeShell(), textScale: scale);
+    await t.tap(find.descendant(
+        of: find.byType(NavigationBar), matching: find.text('Laporan')));
     await settleScreen(t, h);
     expect(find.byType(DashboardScreen), findsOneWidget);
 
@@ -369,13 +371,14 @@ void main() {
     await t.tapAt(const Offset(10, 10));
     await settleScreen(t, h);
 
-    // Back → Dashboard → Beranda dengan state utuh.
+    // Back → Laporan; menu bawah → Beranda dengan state utuh.
     await t.pageBack();
     await settleScreen(t, h);
     expect(find.byType(DashboardScreen), findsOneWidget);
-    await t.pageBack();
+    await t.tap(find.descendant(
+        of: find.byType(NavigationBar), matching: find.text('Beranda')));
     await settleScreen(t, h);
-    expect(find.text('Nyatet'), findsOneWidget);
+    expect(find.byType(NyatetLogoMark), findsOneWidget);
     expect(find.text('Nov 2026 ▾'), findsOneWidget);
   });
 

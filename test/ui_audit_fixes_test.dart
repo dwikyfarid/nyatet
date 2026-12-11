@@ -132,7 +132,7 @@ void main() {
     );
   });
 
-  testWidgets('Tab Tujuan tidak punya tombol Setor', (t) async {
+  testWidgets('Tab Wishlist tidak punya tombol Setor', (t) async {
     final (c, _) = await _boot(t);
     final goals = await c.read(goalsProvider.future);
     expect(goals.any((g) => g.achieved), isTrue);
@@ -142,8 +142,8 @@ void main() {
   });
 
   testWidgets('Alokasi hanya kategori pengeluaran', (t) async {
-    final (c, _) = await _boot(t);
-    c.read(homeTabProvider.notifier).state = 2;
+    await _boot(t);
+    await t.tap(find.byKey(const Key('atur-gelas')));
     await _settle(t);
     expect(find.text('Gaji'), findsNothing);
   });

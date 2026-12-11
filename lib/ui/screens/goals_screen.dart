@@ -24,7 +24,7 @@ class GoalsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Tujuan'),
+        title: const Text('Wishlist'),
         actions: [
           if (session.isAdmin)
             IconButton(
