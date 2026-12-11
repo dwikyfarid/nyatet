@@ -103,6 +103,8 @@ void main() {
         session: _bapak,
         seedExtra: _pockets,
         overrides: [devToolsEnabledProvider.overrideWithValue(false)]);
+    expect(find.byKey(const Key('misi-bulanan')), findsOneWidget);
+    expect(find.byKey(const Key('level-keluarga')), findsOneWidget);
     await _snapshot(t, 'beranda.png');
     for (final (label, file) in const [
       ('Transaksi', 'transaksi.png'),

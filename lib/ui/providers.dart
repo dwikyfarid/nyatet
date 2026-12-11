@@ -27,6 +27,7 @@ import '../domain/income_average.dart';
 import '../domain/period_report.dart';
 import '../domain/pocket/family_settings_repository.dart';
 import '../domain/pocket/pocket_id.dart';
+import '../domain/gamification.dart';
 import '../domain/pocket/pocket_ledger.dart';
 import '../domain/pocket/pocket_repository.dart';
 import '../domain/report_service.dart';
@@ -417,6 +418,7 @@ List<ProviderOrFamily> get moneyProviders => [
       unallocatedProvider,
       allocationRowsProvider,
       categorySpendProvider,
+      gamificationProvider,
       goalsProvider,
       goalHistoryProvider,
       budgetStatusProvider,
@@ -520,6 +522,25 @@ final unallocatedProvider = FutureProvider<double>((ref) {
 final allocationRowsProvider = FutureProvider<List<Budget>>((ref) {
   final repo = ref.watch(allocationRepositoryProvider);
   return repo.allocationsFor(ref.watch(selectedMonthProvider));
+});
+
+/// Bintang gelas & level keluarga dari 6 bulan sebelum bulan terpilih.
+final gamificationProvider = FutureProvider<Gamification>((ref) async {
+  final repo = ref.watch(allocationRepositoryProvider);
+  final service = ref.watch(reportServiceProvider);
+  final policy = ref.watch(accessPolicyProvider);
+  final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
+  final history = <MonthBudget>[];
+  for (var i = 1; i <= 6; i++) {
+    final m = DateTime(month.year, month.month - i);
+    final budgets = await repo.allocationsFor(ReportService.monthKey(m));
+    final spend = await service.byCategory(policy, m, Basket.terpakai);
+    history.add(MonthBudget(
+      allocated: {for (final b in budgets) b.categoryId: b.allocatedAmount},
+      spent: {for (final g in spend) g.id: g.total},
+    ));
+  }
+  return computeGamification(history);
 });
 
 /// F7: terpakai per kategori pada bulan terpilih (keranjang `terpakai` saja).

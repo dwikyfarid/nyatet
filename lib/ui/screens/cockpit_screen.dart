@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
 import '../../domain/allocation_repository.dart';
+import '../../domain/gamification.dart';
 import '../../domain/report_service.dart';
 import '../../domain/pocket/pocket_id.dart';
 import '../../domain/pocket/pocket_ledger.dart';
@@ -661,6 +662,7 @@ class _PocketHome extends ConsumerWidget {
           orElse: () => null,
         );
     final isAdmin = ref.watch(sessionProvider).isAdmin;
+    final game = ref.watch(gamificationProvider).value;
     return balances.when(
       loading: () => const _SkeletonCard(),
       error: (e, _) => _ErrorBanner(message: '$e'),
@@ -685,9 +687,27 @@ class _PocketHome extends ConsumerWidget {
                 : () => openSplit(context, ref);
         final labelStyle = TextStyle(fontSize: 12, color: t.label);
 
+        final cats = [
+          for (final e in list)
+            if (e.id is CategoryPocket) e,
+        ];
+        final mission = MonthlyMission(
+          safe: cats.where((e) => e.balance >= -0.005).length,
+          total: cats.length,
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (mission.total > 0) ...[
+              _MissionCard(
+                mission: mission,
+                level: game?.level,
+                monthName: _monthShort(
+                  DateTime.parse('${ref.watch(selectedMonthProvider)}-01'),
+                ).split(' ').first,
+              ),
+              const SizedBox(height: 8),
+            ],
             UnallocatedWaterCard(
               minus: unallocatedMinus,
               ratio: b.totalKas <= 0 ? 0 : b.unallocated / b.totalKas,
@@ -847,6 +867,11 @@ class _PocketHome extends ConsumerWidget {
                                 spend[categoryId] ?? 0,
                               _ => 0,
                             },
+                            stars: switch (e.id) {
+                              CategoryPocket(:final categoryId) =>
+                                game?.stars[categoryId] ?? 0,
+                              _ => 0,
+                            },
                             onTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
@@ -897,6 +922,88 @@ class _PocketHome extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Misi bulanan keluarga: tutup bulan tanpa gelas minus + level keluarga.
+class _MissionCard extends StatelessWidget {
+  const _MissionCard({
+    required this.mission,
+    required this.level,
+    required this.monthName,
+  });
+
+  final MonthlyMission mission;
+  final int? level;
+  final String monthName;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NyatetTokens.of(context);
+    return Container(
+      key: const Key('misi-bulanan'),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1)),
+        ],
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.star_rounded, color: t.gold, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    style: const TextStyle(fontSize: 12),
+                    children: [
+                      TextSpan(
+                        text: 'Misi $monthName: ',
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      const TextSpan(text: 'tutup bulan tanpa gelas minus'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: mission.progress,
+                    minHeight: 5,
+                    backgroundColor: t.divider,
+                    color: t.amberText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${mission.safe}/${mission.total} aman',
+                style:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+              if (level != null)
+                Text(
+                  'Keluarga Lv $level',
+                  key: const Key('level-keluarga'),
+                  style: TextStyle(fontSize: 10, color: t.label),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
