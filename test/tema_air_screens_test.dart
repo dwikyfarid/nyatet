@@ -13,7 +13,9 @@ import 'package:nyatet/domain/pocket/pocket_id.dart';
 import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/providers.dart';
+import 'package:nyatet/ui/screens/goals_screen.dart';
 import 'package:nyatet/ui/screens/transactions_screen.dart';
+import 'package:nyatet/ui/widgets/wish_jar.dart';
 
 import 'helpers/screen_harness.dart';
 
@@ -75,6 +77,12 @@ Future<void> _pockets(AppDatabase db) async {
 void main() {
   setUpScreenHarness();
 
+  testWidgets('Wishlist kosong menjelaskan fungsinya', (t) async {
+    await pumpScreen(t, const GoalsScreen(), seed: false, session: _bapak);
+    expect(find.text('Sumurmu masih kosong'), findsOneWidget);
+    await _snapshot(t, 'wishlist-kosong.png');
+  });
+
   testWidgetsScaled('Transaksi: tab Keluar/Masuk = filter jenis', (t, s) async {
     final h = await pumpScreen(t, const TransactionsScreen(), textScale: s);
     await t.tap(find.byKey(const Key('tx-tab-Keluar')));
@@ -106,6 +114,13 @@ void main() {
       await settleScreen(t, h);
       await _snapshot(t, file);
     }
+    // Detail wishlist: tempayan + kalender timba.
+    await t.tap(find.byType(WishJar).first);
+    await settleScreen(t, h);
+    expect(find.byKey(const Key('wish-calendar')), findsOneWidget);
+    await _snapshot(t, 'wishlist-detail.png');
+    await t.pageBack();
+    await settleScreen(t, h);
     await t.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('Beranda')));
     await settleScreen(t, h);
