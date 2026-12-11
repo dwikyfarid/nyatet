@@ -58,11 +58,11 @@ void main() {
     // Terkumpul 6,2 + 4,5 + 8 + 0 = 18,7 jt; target 10 + 15 + 6 + 5 = 36 jt.
     expect(find.text('Rp 18.700.000'), findsOneWidget);
     expect(find.text('dari target Rp 36.000.000'), findsOneWidget);
-    expect(find.text('4 tujuan'), findsOneWidget);
+    expect(find.text('4 impian'), findsOneWidget);
 
     expect(find.byType(FilterChip), findsNothing);
     expect(find.byType(DropdownButton<Object>), findsNothing);
-    expect(find.byTooltip('Buat tujuan'), findsOneWidget);
+    expect(find.byTooltip('Tambah impian'), findsOneWidget);
 
     // Dana darurat: kurang 3,8 jt, tenggat Des 2026 → 2 bulan → 1,9 jt.
     expect(find.text('Des 2026'), findsOneWidget);
@@ -122,7 +122,7 @@ void main() {
   testWidgetsScaled('Wizard buat tujuan punya tenggat bulan', (t, scale) async {
     final h = await pumpScreen(t, const GoalsScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
-    await t.tap(find.byTooltip('Buat tujuan'));
+    await t.tap(find.byTooltip('Tambah impian'));
     await settleScreen(t, h);
     expect(find.text('Pakai tenggat'), findsOneWidget);
     await t.tap(find.byType(Switch));
@@ -133,7 +133,7 @@ void main() {
 
   testWidgetsScaled('Tujuan kosong: tidak overflow', (t, scale) async {
     await pumpScreen(t, const GoalsScreen(), textScale: scale, seed: false);
-    expect(find.text('Belum ada tujuan'), findsOneWidget);
+    expect(find.text('Sumurmu masih kosong'), findsOneWidget);
   });
 
   testWidgetsScaled('goal progress equals goal pocket balance',
