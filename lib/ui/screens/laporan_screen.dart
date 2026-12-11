@@ -47,6 +47,8 @@ class LaporanData {
 }
 
 final laporanDataProvider = FutureProvider<LaporanData>((ref) async {
+  // Ikut segar saat transaksi berubah (provider ini di luar moneyProviders).
+  ref.watch(cashSummaryProvider);
   final service = ref.watch(reportServiceProvider);
   final policy = ref.watch(accessPolicyProvider);
   final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');

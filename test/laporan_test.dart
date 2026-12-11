@@ -14,8 +14,8 @@ void main() {
   testWidgetsScaled('Laporan: 3 angka, 4 gelas bulan, keluar per gelas',
       (t, s) async {
     final h = await pumpScreen(t, const LaporanScreen(), textScale: s);
-    final d = await t.runAsync(
-        () => h.container.read(laporanDataProvider.future));
+    final d =
+        await t.runAsync(() => h.container.read(laporanDataProvider.future));
     expect(d!.months, hasLength(4));
     expect(d.months.last.month, DateTime(2026, 11));
     expect(d.months.first.month, DateTime(2026, 8));

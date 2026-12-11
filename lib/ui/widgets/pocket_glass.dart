@@ -61,6 +61,7 @@ class PocketGlassTile extends StatelessWidget {
     required this.balance,
     required this.monthAllocation,
     required this.spent,
+    this.stars = 0,
     this.onTap,
   });
 
@@ -71,6 +72,9 @@ class PocketGlassTile extends StatelessWidget {
 
   /// Pengeluaran kantong ini pada bulan terpilih (arsir).
   final double spent;
+
+  /// Bulan beruntun gelas ini aman (gamifikasi), 0 = tanpa bintang.
+  final int stars;
   final VoidCallback? onTap;
 
   @override
@@ -114,7 +118,8 @@ class PocketGlassTile extends StatelessWidget {
     final double alloc = monthAllocation > 0 ? monthAllocation : capacity;
     final semantic = '$name, sisa ${formatRupiah(balance)}'
         '${monthAllocation > 0 ? ' dari ${id is GoalPocket ? 'setoran' : 'alokasi'} ${formatRupiah(monthAllocation)}' : ''}'
-        ', ${glassStatusText(state)}';
+        ', ${glassStatusText(state)}'
+        '${stars > 0 ? ', $stars bintang' : ''}';
 
     return Semantics(
       button: onTap != null,
@@ -167,8 +172,20 @@ class PocketGlassTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                name,
+              Text.rich(
+                TextSpan(
+                  text: name,
+                  children: [
+                    if (stars > 0)
+                      TextSpan(
+                        text: ' ★$stars',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: t.amberText,
+                        ),
+                      ),
+                  ],
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11.5, height: 1.25),
