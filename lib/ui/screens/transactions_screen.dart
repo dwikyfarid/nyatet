@@ -14,6 +14,7 @@ import '../v2/day_grouped_list.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
+import '../v2/tokens.dart';
 import 'global_search_screen.dart';
 
 export '../v2/day_grouped_list.dart' show dayHeaderLabel, dayNet;
@@ -160,6 +161,11 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       body: Column(
         children: [
+          // Tema air: tab jenis Semua · Keluar · Masuk = filter jenis.
+          _TypeTabs(
+            value: typeFilter,
+            onChanged: (v) => ref.read(txTypeFilterProvider.notifier).state = v,
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             child: Row(
@@ -248,6 +254,66 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               },
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tab garis bawah Semua · Keluar · Masuk (mockup Transaksi tema air).
+class _TypeTabs extends StatelessWidget {
+  const _TypeTabs({required this.value, required this.onChanged});
+
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NyatetTokens.of(context);
+    const tabs = [
+      (null, 'Semua'),
+      (TransactionType.outFlow, 'Keluar'),
+      (TransactionType.inFlow, 'Masuk'),
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: t.divider)),
+      ),
+      child: Row(
+        children: [
+          for (final (type, label) in tabs)
+            Padding(
+              padding: const EdgeInsets.only(right: 20),
+              child: Semantics(
+                selected: value == type,
+                button: true,
+                child: InkWell(
+                  key: Key('tx-tab-$label'),
+                  onTap: () => onChanged(type),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          width: 3,
+                          color: value == type ? t.primary : Colors.transparent,
+                        ),
+                      ),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        color: value == type ? t.deepWater : t.label,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );

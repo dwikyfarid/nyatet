@@ -13,6 +13,7 @@ import 'package:nyatet/domain/pocket/pocket_id.dart';
 import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/providers.dart';
+import 'package:nyatet/ui/screens/transactions_screen.dart';
 
 import 'helpers/screen_harness.dart';
 
@@ -73,6 +74,21 @@ Future<void> _pockets(AppDatabase db) async {
 
 void main() {
   setUpScreenHarness();
+
+  testWidgetsScaled('Transaksi: tab Keluar/Masuk = filter jenis', (t, s) async {
+    final h = await pumpScreen(t, const TransactionsScreen(), textScale: s);
+    await t.tap(find.byKey(const Key('tx-tab-Keluar')));
+    await settleScreen(t, h);
+    expect(h.container.read(txTypeFilterProvider), TransactionType.outFlow);
+    expect(find.textContaining('masuk ke Belum dibagi'), findsNothing);
+    await t.tap(find.byKey(const Key('tx-tab-Masuk')));
+    await settleScreen(t, h);
+    expect(h.container.read(txTypeFilterProvider), TransactionType.inFlow);
+    expect(find.textContaining('masuk ke Belum dibagi'), findsWidgets);
+    await t.tap(find.byKey(const Key('tx-tab-Semua')));
+    await settleScreen(t, h);
+    expect(h.container.read(txTypeFilterProvider), isNull);
+  });
 
   testWidgets('tema air: Beranda, Laporan, Wishlist, Atur di 360dp', (t) async {
     final h = await pumpScreen(t, const HomeShell(),

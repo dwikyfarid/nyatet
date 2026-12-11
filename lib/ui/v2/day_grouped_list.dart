@@ -7,6 +7,7 @@ import '../format.dart';
 import '../providers.dart';
 import '../widgets/transaction_detail.dart';
 import 'category_icon.dart';
+import 'tx_avatar.dart';
 
 /// Daftar transaksi per hari dengan header lengket + total harian
 /// (SPEC v2 §3.2, §8.3). Satu komponen untuk Transaksi (U5) dan Level
@@ -189,7 +190,7 @@ class TransactionRow extends ConsumerWidget {
     final time = '${local.hour.toString().padLeft(2, '0')}:'
         '${local.minute.toString().padLeft(2, '0')}';
     final sub = [
-      category?.name ?? labelTipe(txn.type),
+      waterTxPlace(txn.type, category?.name),
       memberName,
       time,
       if (txn.source != TransactionSource.manual) sourceLabel(txn.source),
@@ -201,7 +202,7 @@ class TransactionRow extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
-            CategoryAvatar(name: category?.name, type: txn.type),
+            WaterTxAvatar(type: txn.type),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
