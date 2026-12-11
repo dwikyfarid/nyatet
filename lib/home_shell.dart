@@ -6,7 +6,7 @@ import 'data/database/app_database.dart';
 import 'data/seed/dev_seeder.dart';
 import 'ui/providers.dart';
 import 'ui/screens/cockpit_screen.dart';
-import 'ui/screens/dashboard_screen.dart';
+import 'ui/screens/laporan_screen.dart';
 import 'ui/screens/goals_screen.dart';
 import 'ui/screens/transactions_screen.dart';
 import 'ui/v2/tokens.dart';
@@ -45,7 +45,7 @@ class HomeShell extends ConsumerWidget {
         children: const [
           CockpitScreen(),
           TransactionsScreen(),
-          DashboardScreen(),
+          LaporanScreen(),
           GoalsScreen(),
         ],
       ),
