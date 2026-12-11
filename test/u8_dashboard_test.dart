@@ -350,6 +350,8 @@ void main() {
     await t.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('Laporan')));
     await settleScreen(t, h);
+    await t.tap(find.byKey(const Key('laporan-rincian')));
+    await settleScreen(t, h);
     expect(find.byType(DashboardScreen), findsOneWidget);
 
     // Ketuk 1: baris grup (Anggota → Bapak).
@@ -371,10 +373,13 @@ void main() {
     await t.tapAt(const Offset(10, 10));
     await settleScreen(t, h);
 
-    // Back → Laporan; menu bawah → Beranda dengan state utuh.
+    // Back → Rincian → Laporan; menu bawah → Beranda dengan state utuh.
     await t.pageBack();
     await settleScreen(t, h);
     expect(find.byType(DashboardScreen), findsOneWidget);
+    await t.pageBack();
+    await settleScreen(t, h);
+    expect(find.text('Keluar per gelas'), findsOneWidget);
     await t.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('Beranda')));
     await settleScreen(t, h);

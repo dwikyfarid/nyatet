@@ -82,7 +82,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Laporan'),
+        title: const Text('Rincian per periode'),
         actions: [
           IconButton(
             tooltip: 'Cari',
