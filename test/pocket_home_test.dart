@@ -13,7 +13,7 @@ import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/cockpit_screen.dart';
 import 'package:nyatet/ui/screens/pocket_detail_screen.dart';
 import 'package:nyatet/ui/screens/split_screen.dart';
-import 'package:nyatet/ui/v2/tokens.dart';
+import 'package:nyatet/ui/widgets/pocket_glass.dart';
 
 import 'helpers/screen_harness.dart';
 
@@ -78,19 +78,17 @@ Future<void> Function(AppDatabase) _seed({
 void main() {
   setUpScreenHarness();
 
-  testWidgetsScaled('unallocated > 0 shown red and opens split', (t, s) async {
+  testWidgetsScaled('unallocated > 0 shows water card + Bagi, opens split',
+      (t, s) async {
     final h = await pumpScreen(t, const CockpitScreen(),
         textScale: s, seed: false, seedExtra: _seed());
     expect(find.byKey(const Key('total-kas')), findsOneWidget);
     expect(find.text('Rp 1.000.000'), findsWidgets);
-    final card = t.widget<Card>(find
-        .ancestor(
-            of: find.byKey(const Key('belum-dibagi')),
-            matching: find.byType(Card))
-        .first);
-    expect(card.color, NyatetTokens.light.redBg);
-    expect(find.text('Ketuk untuk bagi ke kantong'), findsOneWidget);
-    await t.tap(find.byKey(const Key('belum-dibagi')));
+    final card =
+        t.widget<UnallocatedWaterCard>(find.byType(UnallocatedWaterCard));
+    expect(card.minus, isFalse);
+    expect(card.ratio, 1.0);
+    await t.tap(find.byKey(const Key('bagi')));
     await settleScreen(t, h);
     expect(find.byType(SplitScreen), findsOneWidget);
   });
@@ -101,12 +99,10 @@ void main() {
         textScale: s,
         seed: false,
         seedExtra: _seed(opening: 100000, makanMove: 300000));
-    final card = t.widget<Card>(find
-        .ancestor(
-            of: find.byKey(const Key('belum-dibagi')),
-            matching: find.byType(Card))
-        .first);
-    expect(card.color, NyatetTokens.light.redBg);
+    final card =
+        t.widget<UnallocatedWaterCard>(find.byType(UnallocatedWaterCard));
+    expect(card.minus, isTrue);
+    expect(find.byKey(const Key('bagi')), findsNothing);
     expect(find.text('Minus — pindahkan dari kantong'), findsOneWidget);
     expect(find.text('-Rp 200.000'), findsOneWidget);
     await t.tap(find.byKey(const Key('belum-dibagi')));
@@ -125,26 +121,30 @@ void main() {
       await _seed()(db);
       await _txn(db, 'x', 'jajan', 50000, 'bapak@example.com');
     });
-    expect(find.text('Minus'), findsOneWidget);
-    expect(find.text('-Rp 50.000'), findsOneWidget);
+    expect(find.text('MINUS'), findsOneWidget);
+    expect(find.textContaining('−50 rb'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Jajan, sisa -Rp 50\.000.*Minus$')),
+        findsOneWidget);
   });
 
   testWidgetsScaled('pocket at 20% amber', (t, s) async {
     await pumpScreen(t, const CockpitScreen(),
         textScale: s, seed: false, seedExtra: _seed(makanMove: 60000));
-    expect(find.text('Hampir habis · Alokasi Rp 300.000'), findsOneWidget);
-    final tile = t.widget<Container>(find
-        .ancestor(
-            of: find.text('Hampir habis · Alokasi Rp 300.000'),
-            matching: find.byType(Container))
-        .first);
-    expect(tile.color, NyatetTokens.light.amberBg);
+    expect(find.text('HAMPIR'), findsOneWidget);
+    expect(
+        find.bySemanticsLabel(
+            'Makan, sisa Rp 60.000 dari alokasi Rp 300.000, Hampir habis'),
+        findsOneWidget);
   });
 
   testWidgets('pocket above 20% is neutral with status text', (t) async {
     await pumpScreen(t, const CockpitScreen(),
         seed: false, seedExtra: _seed(makanMove: 61000));
-    expect(find.text('Aman · Alokasi Rp 300.000'), findsOneWidget);
+    expect(
+        find.bySemanticsLabel(
+            'Makan, sisa Rp 61.000 dari alokasi Rp 300.000, Aman'),
+        findsOneWidget);
+    expect(find.text('HAMPIR'), findsNothing);
   });
 
   testWidgetsScaled('tap pocket shows its transactions and moves',
@@ -167,7 +167,7 @@ void main() {
         seed: false,
         session: _anak,
         seedExtra: _seed(makanMove: 300000));
-    expect(find.text('Total kas'), findsNothing);
+    expect(find.textContaining('Total kas'), findsNothing);
     expect(find.text('Belum dibagi'), findsNothing);
     expect(find.text('Makan'), findsNothing);
   });
@@ -180,7 +180,7 @@ void main() {
         session: _anak,
         prefs: _on,
         seedExtra: _seed(makanMove: 300000, extra: true));
-    expect(find.text('Total kas'), findsOneWidget);
+    expect(find.textContaining('Total kas'), findsOneWidget);
     expect(find.text('Makan'), findsOneWidget);
     await t.tap(find.text('Makan'));
     await settleScreen(t, h);
@@ -196,7 +196,7 @@ void main() {
       await _seed(makanMove: 300000)(db);
       await FamilySettingsRepository(db).save(showPocketsToMembers: true);
     });
-    expect(find.text('Total kas'), findsOneWidget);
+    expect(find.textContaining('Total kas'), findsOneWidget);
     expect(find.text('Makan'), findsOneWidget);
   });
 
@@ -231,7 +231,7 @@ void main() {
     await pumpScreen(t, const CockpitScreen(),
         seed: false, session: _anak, seedExtra: _seed(makanMove: 300000));
     expect(find.byKey(const Key('sisa-kas')), findsOneWidget);
-    expect(find.text('Total kas'), findsNothing);
+    expect(find.textContaining('Total kas'), findsNothing);
     expect(find.text('Makan'), findsNothing);
   });
 
