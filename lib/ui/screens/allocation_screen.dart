@@ -70,7 +70,7 @@ class AllocationScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Alokasi'),
+        title: const Text('Atur gelas'),
         actions: [
           NyatetDateField(
             label: 'Bulan',

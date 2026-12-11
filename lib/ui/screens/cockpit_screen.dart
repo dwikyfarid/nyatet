@@ -10,11 +10,11 @@ import '../format.dart';
 import '../../home_shell.dart';
 import '../onboarding/auto_capture_banner.dart';
 import '../providers.dart';
-import 'dashboard_screen.dart';
-import 'global_search_screen.dart';
+import 'allocation_screen.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
 import '../v2/tokens.dart';
+import '../v2/water_icons.dart';
 import '../widgets/pocket_tile.dart';
 import 'draft_queue_screen.dart';
 import 'pocket_detail_screen.dart';
@@ -62,7 +62,8 @@ class CockpitScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Nyatet'),
+        title: const NyatetLogo(),
+        titleSpacing: 16,
         actions: [
           // Flexible: label bulan boleh menyempit (ellipsis) bila AppBar
           // penuh (skala teks 1.3 + Menu pengujian), bukan overflow.
@@ -77,26 +78,21 @@ class CockpitScreen extends ConsumerWidget {
                   .state = ReportService.monthKey(picked),
             ),
           ),
-          // F17/U2: cari lewat ikon ⌕, membuka layar cari global (L20).
-          IconButton(
-            tooltip: 'Cari',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const GlobalSearchScreen(),
+          // Tema air: Alokasi digabung ke Beranda sebagai mode "Atur".
+          if (showAlloc)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: OutlinedButton.icon(
+                key: const Key('atur-gelas'),
+                onPressed: () => openAturGelas(context),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Atur'),
               ),
             ),
-            icon: const Icon(Icons.search),
-          ),
-          // U8: Dashboard lewat ikon 📊 tonal; tombol bulan hanya memilih bulan.
-          IconButton.filledTonal(
-            tooltip: 'Dashboard: tren & rincian per periode',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const DashboardScreen(),
-              ),
-            ),
-            icon: const Icon(Icons.bar_chart),
-          ),
           IconButton(
             tooltip: 'Pengaturan',
             onPressed: () => Navigator.of(context).push(
@@ -382,7 +378,7 @@ class _AllocationTopCard extends ConsumerWidget {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => ref.read(homeTabProvider.notifier).state = 2,
+                  onPressed: () => openAturGelas(context),
                   child: const Text('Semua ›'),
                 ),
               ],
@@ -423,8 +419,7 @@ class _AllocationTopCard extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      onLongPress: () =>
-                          ref.read(homeTabProvider.notifier).state = 2,
+                      onLongPress: () => openAturGelas(context),
                       child: Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Column(
@@ -487,12 +482,12 @@ class _GoalsCard extends ConsumerWidget {
                 ),
                 TextButton(
                   onPressed: () => ref.read(homeTabProvider.notifier).state = 3,
-                  child: const Text('Semua tujuan'),
+                  child: const Text('Semua wishlist'),
                 ),
               ],
             ),
             if (goals.isEmpty)
-              const Text('Belum ada tujuan dana')
+              const Text('Belum ada wishlist')
             else
               ...goals.take(2).map(
                     (g) => ListTile(
@@ -592,7 +587,7 @@ class _BalanceTap extends ConsumerWidget {
         );
       },
       onLongPress: ref.watch(allocationVisibleProvider)
-          ? () => ref.read(homeTabProvider.notifier).state = 2
+          ? () => openAturGelas(context)
           : null,
       child: _BalanceCard(summary: summary, month: month),
     );
@@ -621,6 +616,13 @@ String _range(DateTime d) {
   final start = DateTime(d.year, d.month);
   final end = DateTime(d.year, d.month + 1, 0);
   return '${start.day} ${_monthShort(start)} – ${end.day} ${_monthShort(end)}';
+}
+
+/// Mode "Atur" Beranda: ubah ukuran gelas (alokasi) dan tuang.
+void openAturGelas(BuildContext context) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => const AllocationScreen()),
+  );
 }
 
 /// "Buka di Transaksi" membawa filter yang sama dengan angka yang diketuk

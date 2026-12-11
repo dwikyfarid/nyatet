@@ -446,9 +446,8 @@ extension MoneyRefreshContainer on ProviderContainer {
   }
 }
 
-/// Tab aktif beranda (indeks logis tetap): 0 beranda, 1 transaksi,
-/// 2 alokasi, 3 tujuan. Saat Alokasi disembunyikan (lihat
-/// [allocationVisibleProvider]) indeks 2 tidak dipakai, indeks lain tetap.
+/// Tab aktif: 0 beranda, 1 transaksi, 2 laporan, 3 wishlist. Alokasi
+/// dibuka dari tombol "Atur" di Beranda (lihat [allocationVisibleProvider]).
 final homeTabProvider = StateProvider<int>((ref) => 0);
 
 /// Saklar admin: anggota boleh melihat Alokasi & saldo kantong (default
