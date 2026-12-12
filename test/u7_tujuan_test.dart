@@ -131,6 +131,41 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgetsScaled('Wizard impian: ritme mingguan tersimpan + padanan bulan',
+      (t, scale) async {
+    final h = await pumpScreen(t, const GoalsScreen(),
+        textScale: scale, seed: false, seedExtra: _seed);
+    await t.tap(find.byTooltip('Tambah impian'));
+    await settleScreen(t, h);
+    final fields = find.byType(TextField);
+    await t.enterText(fields.at(0), 'Sepeda');
+    await t.enterText(fields.at(1), '6000000');
+    await t.tap(find.text('Lanjut'));
+    await settleScreen(t, h);
+    await t.tap(find.text('Mingguan'));
+    await settleScreen(t, h);
+    expect(find.text('Timba per minggu'), findsOneWidget);
+    await t.enterText(find.byKey(const Key('wish-rhythm-amount')), '100000');
+    await settleScreen(t, h);
+    expect(
+      find.text('60 minggu lagi (± 1 tahun 2 bulan) · ≈ Rp 433.334/bulan'),
+      findsOneWidget,
+    );
+    await t.tap(find.text('Lanjut'));
+    await settleScreen(t, h);
+    expect(find.text('Timba per minggu: Rp 100.000'), findsOneWidget);
+    await t.tap(find.text('Simpan impian'));
+    await settleScreen(t, h);
+    final g = await (h.db.select(h.db.goals)
+          ..where((g) => g.name.equals('Sepeda')))
+        .getSingle();
+    expect(g.rhythm, 'weekly');
+    expect(g.rhythmAmount, 100000);
+    expect(g.monthlyAllocation, 433334);
+    expect(find.text('60 minggu lagi (± 1 tahun 2 bulan) · Semangat!'),
+        findsOneWidget);
+  });
+
   testWidgetsScaled('Tujuan kosong: tidak overflow', (t, scale) async {
     await pumpScreen(t, const GoalsScreen(), textScale: scale, seed: false);
     expect(find.text('Sumurmu masih kosong'), findsOneWidget);

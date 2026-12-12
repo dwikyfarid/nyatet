@@ -26,10 +26,12 @@ const _bapak = Session(email: 'bapak@example.com', role: 'admin');
 /// `flutter test --dart-define=WRITE_SCREENSHOTS=true test/tema_air_screens_test.dart`.
 const _writeScreenshots = bool.fromEnvironment('WRITE_SCREENSHOTS');
 
-Future<void> _snapshot(WidgetTester t, String name) async {
+Future<void> _snapshot(WidgetTester t, String name, {Finder? of}) async {
   if (!_writeScreenshots) return;
   final boundary = t.renderObject<RenderRepaintBoundary>(
-    find.byType(RepaintBoundary).first,
+    of == null
+        ? find.byType(RepaintBoundary).first
+        : find.ancestor(of: of, matching: find.byType(RepaintBoundary)).last,
   );
   await t.runAsync(() async {
     final image = await boundary.toImage(pixelRatio: 2);
@@ -122,6 +124,21 @@ void main() {
     expect(find.byKey(const Key('wish-calendar')), findsOneWidget);
     await _snapshot(t, 'wishlist-detail.png');
     await t.pageBack();
+    await settleScreen(t, h);
+    // Form impian langkah 2: ritme mingguan.
+    await t.tap(find.byTooltip('Tambah impian'));
+    await settleScreen(t, h);
+    await t.enterText(find.byType(TextField).at(0), 'Sepeda');
+    await t.enterText(find.byType(TextField).at(1), '6000000');
+    await t.tap(find.text('Lanjut'));
+    await settleScreen(t, h);
+    await t.tap(find.text('Mingguan'));
+    await t.enterText(find.byKey(const Key('wish-rhythm-amount')), '100000');
+    await settleScreen(t, h);
+    expect(find.byKey(const Key('wish-rhythm-hint')), findsOneWidget);
+    await _snapshot(t, 'wishlist-ritme.png',
+        of: find.byKey(const Key('wish-rhythm')));
+    await t.tapAt(const Offset(180, 40));
     await settleScreen(t, h);
     await t.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('Beranda')));

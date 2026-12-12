@@ -249,6 +249,8 @@ void main() {
       targetAmount: 10000000,
       dueDate: DateTime(2027, 6, 30),
       monthlyAllocation: 1500000,
+      rhythm: 'monthly',
+      rhythmAmount: 0,
       status: 'active',
       updatedAt: DateTime.utc(2026, 11, 26, 8),
       isDeleted: false,
@@ -262,6 +264,54 @@ void main() {
     final back = goalFromMap(first);
     expect(back.updatedAt.value, goal.updatedAt);
     expect(back.dueDate.value, DateTime(2027, 6, 30));
+    expect(first['rhythm'], 'monthly');
+    expect(back.rhythm.value, 'monthly');
+    // Baris dari server lama tanpa kolom ritme → bulanan, nominal 0.
+    final legacy = goalFromMap(Map.of(first)
+      ..remove('rhythm')
+      ..remove('rhythm_amount'));
+    expect(legacy.rhythm.value, 'monthly');
+    expect(legacy.rhythmAmount.value, 0);
+    final weekly =
+        goalFromMap({...first, 'rhythm': 'weekly', 'rhythm_amount': 100000});
+    expect(weekly.rhythm.value, 'weekly');
+    expect(weekly.rhythmAmount.value, 100000);
+  });
+
+  test('migration v7 → v8 menambah ritme ke goals tanpa menghapus impian',
+      () async {
+    final file = File('${dir.path}/v7.sqlite');
+    final db = raw.sqlite3.open(file.path);
+    db.execute('''
+      CREATE TABLE goals (
+        id TEXT NOT NULL, name TEXT NOT NULL, target_amount REAL NOT NULL,
+        due_date INTEGER NULL, monthly_allocation REAL NOT NULL,
+        status TEXT NOT NULL DEFAULT 'active',
+        updated_at INTEGER NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id)
+      );
+      CREATE TABLE budgets (
+        id TEXT NOT NULL, month TEXT NOT NULL, category_id TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'budget',
+        limit_amount REAL NOT NULL DEFAULT 0,
+        allocated_amount REAL NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id)
+      );
+    ''');
+    db.execute(
+      "INSERT INTO goals (id,name,target_amount,monthly_allocation,updated_at) "
+      "VALUES ('g1','Motor',20000000,1000000,1765000000)",
+    );
+    db.execute('PRAGMA user_version = 7');
+    db.close();
+
+    final app = AppDatabase(NativeDatabase(File(file.path)));
+    addTearDown(app.close);
+    final g = (await app.select(app.goals).get()).single;
+    expect(g.name, 'Motor');
+    expect(g.rhythm, 'monthly');
+    expect(g.rhythmAmount, 0);
   });
 
   test('F14: upgrade v4 → v5 menambah ref_no tanpa menghapus transaksi',

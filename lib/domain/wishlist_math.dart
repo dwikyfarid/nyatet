@@ -93,3 +93,68 @@ String? roughDuration(int months) {
   final m = months % 12;
   return '± $y tahun${m == 0 ? '' : ' $m bulan'}';
 }
+
+/// Ritme timba Wishlist. Disimpan sebagai [code] di kolom `goals.rhythm`.
+enum TimbaRhythm {
+  daily('daily', 'hari', 'Harian'),
+  weekly('weekly', 'minggu', 'Mingguan'),
+  monthly('monthly', 'bulan', 'Bulanan');
+
+  const TimbaRhythm(this.code, this.unit, this.label);
+
+  final String code;
+
+  /// Satuan untuk teks: "per hari", "12 minggu lagi".
+  final String unit;
+
+  /// Label pilihan di form.
+  final String label;
+
+  static TimbaRhythm parse(String? code) => values.firstWhere(
+        (r) => r.code == code,
+        orElse: () => TimbaRhythm.monthly,
+      );
+
+  /// Rata-rata periode per bulan (hari: 365/12, minggu: 52/12).
+  double get perMonth => switch (this) {
+        TimbaRhythm.daily => 365 / 12,
+        TimbaRhythm.weekly => 52 / 12,
+        TimbaRhythm.monthly => 1,
+      };
+
+  /// Padanan per bulan dari nominal per ritme (dibulatkan ke atas, rupiah).
+  double monthlyEquivalent(double amount) =>
+      amount <= 0 ? 0 : (amount * perMonth).ceilToDouble();
+}
+
+/// Hitung mundur impian: berapa [count] periode ritme lagi.
+class TimbaCountdown {
+  const TimbaCountdown(this.count, this.rhythm);
+
+  final int count;
+  final TimbaRhythm rhythm;
+
+  /// Perkiraan dalam bulan, untuk [roughDuration].
+  int get approxMonths => (count / rhythm.perMonth).ceil();
+
+  /// "12 minggu lagi (± 1 tahun 2 bulan)".
+  String get text {
+    final rough = roughDuration(approxMonths);
+    return '$count ${rhythm.unit} lagi${rough == null ? '' : ' ($rough)'}';
+  }
+}
+
+/// Hitung mundur dari sisa harga. Nominal per ritme ≤ 0 → null.
+/// [rhythmAmount] 0 pada ritme bulanan memakai [monthlyAllocation]
+/// (baris lama sebelum kolom ritme ada).
+TimbaCountdown? timbaCountdown({
+  required double remaining,
+  required TimbaRhythm rhythm,
+  required double rhythmAmount,
+  required double monthlyAllocation,
+}) {
+  final perPeriod =
+      rhythmAmount > 0 ? rhythmAmount : monthlyAllocation / rhythm.perMonth;
+  if (perPeriod <= 0) return null;
+  return TimbaCountdown((remaining / perPeriod).ceil(), rhythm);
+}

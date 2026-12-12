@@ -2078,6 +2078,21 @@ class $GoalsTable extends Goals with TableInfo<$GoalsTable, Goal> {
   late final GeneratedColumn<double> monthlyAllocation =
       GeneratedColumn<double>('monthly_allocation', aliasedName, false,
           type: DriftSqlType.double, requiredDuringInsert: true);
+  static const VerificationMeta _rhythmMeta = const VerificationMeta('rhythm');
+  @override
+  late final GeneratedColumn<String> rhythm = GeneratedColumn<String>(
+      'rhythm', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultValue: const Constant('monthly'));
+  static const VerificationMeta _rhythmAmountMeta =
+      const VerificationMeta('rhythmAmount');
+  @override
+  late final GeneratedColumn<double> rhythmAmount = GeneratedColumn<double>(
+      'rhythm_amount', aliasedName, false,
+      type: DriftSqlType.double,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0.0));
   static const VerificationMeta _statusMeta = const VerificationMeta('status');
   @override
   late final GeneratedColumn<String> status = GeneratedColumn<String>(
@@ -2108,6 +2123,8 @@ class $GoalsTable extends Goals with TableInfo<$GoalsTable, Goal> {
         targetAmount,
         dueDate,
         monthlyAllocation,
+        rhythm,
+        rhythmAmount,
         status,
         updatedAt,
         isDeleted
@@ -2153,6 +2170,16 @@ class $GoalsTable extends Goals with TableInfo<$GoalsTable, Goal> {
     } else if (isInserting) {
       context.missing(_monthlyAllocationMeta);
     }
+    if (data.containsKey('rhythm')) {
+      context.handle(_rhythmMeta,
+          rhythm.isAcceptableOrUnknown(data['rhythm']!, _rhythmMeta));
+    }
+    if (data.containsKey('rhythm_amount')) {
+      context.handle(
+          _rhythmAmountMeta,
+          rhythmAmount.isAcceptableOrUnknown(
+              data['rhythm_amount']!, _rhythmAmountMeta));
+    }
     if (data.containsKey('status')) {
       context.handle(_statusMeta,
           status.isAcceptableOrUnknown(data['status']!, _statusMeta));
@@ -2186,6 +2213,10 @@ class $GoalsTable extends Goals with TableInfo<$GoalsTable, Goal> {
           .read(DriftSqlType.dateTime, data['${effectivePrefix}due_date']),
       monthlyAllocation: attachedDatabase.typeMapping.read(
           DriftSqlType.double, data['${effectivePrefix}monthly_allocation'])!,
+      rhythm: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}rhythm'])!,
+      rhythmAmount: attachedDatabase.typeMapping
+          .read(DriftSqlType.double, data['${effectivePrefix}rhythm_amount'])!,
       status: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
       updatedAt: attachedDatabase.typeMapping
@@ -2210,6 +2241,13 @@ class Goal extends DataClass implements Insertable<Goal> {
   final DateTime? dueDate;
   final double monthlyAllocation;
 
+  /// Ritme timba Wishlist: `daily` | `weekly` | `monthly` (Neon 0003).
+  /// `monthlyAllocation` tetap padanan per bulan untuk kantong.
+  final String rhythm;
+
+  /// Nominal per ritme yang diketik pengguna; 0 = pakai monthlyAllocation.
+  final double rhythmAmount;
+
   /// `active` | `done` — status manual dari Sheet.
   final String status;
   final DateTime updatedAt;
@@ -2220,6 +2258,8 @@ class Goal extends DataClass implements Insertable<Goal> {
       required this.targetAmount,
       this.dueDate,
       required this.monthlyAllocation,
+      required this.rhythm,
+      required this.rhythmAmount,
       required this.status,
       required this.updatedAt,
       required this.isDeleted});
@@ -2233,6 +2273,8 @@ class Goal extends DataClass implements Insertable<Goal> {
       map['due_date'] = Variable<DateTime>(dueDate);
     }
     map['monthly_allocation'] = Variable<double>(monthlyAllocation);
+    map['rhythm'] = Variable<String>(rhythm);
+    map['rhythm_amount'] = Variable<double>(rhythmAmount);
     map['status'] = Variable<String>(status);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     map['is_deleted'] = Variable<bool>(isDeleted);
@@ -2248,6 +2290,8 @@ class Goal extends DataClass implements Insertable<Goal> {
           ? const Value.absent()
           : Value(dueDate),
       monthlyAllocation: Value(monthlyAllocation),
+      rhythm: Value(rhythm),
+      rhythmAmount: Value(rhythmAmount),
       status: Value(status),
       updatedAt: Value(updatedAt),
       isDeleted: Value(isDeleted),
@@ -2263,6 +2307,8 @@ class Goal extends DataClass implements Insertable<Goal> {
       targetAmount: serializer.fromJson<double>(json['targetAmount']),
       dueDate: serializer.fromJson<DateTime?>(json['dueDate']),
       monthlyAllocation: serializer.fromJson<double>(json['monthlyAllocation']),
+      rhythm: serializer.fromJson<String>(json['rhythm']),
+      rhythmAmount: serializer.fromJson<double>(json['rhythmAmount']),
       status: serializer.fromJson<String>(json['status']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       isDeleted: serializer.fromJson<bool>(json['isDeleted']),
@@ -2277,6 +2323,8 @@ class Goal extends DataClass implements Insertable<Goal> {
       'targetAmount': serializer.toJson<double>(targetAmount),
       'dueDate': serializer.toJson<DateTime?>(dueDate),
       'monthlyAllocation': serializer.toJson<double>(monthlyAllocation),
+      'rhythm': serializer.toJson<String>(rhythm),
+      'rhythmAmount': serializer.toJson<double>(rhythmAmount),
       'status': serializer.toJson<String>(status),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'isDeleted': serializer.toJson<bool>(isDeleted),
@@ -2289,6 +2337,8 @@ class Goal extends DataClass implements Insertable<Goal> {
           double? targetAmount,
           Value<DateTime?> dueDate = const Value.absent(),
           double? monthlyAllocation,
+          String? rhythm,
+          double? rhythmAmount,
           String? status,
           DateTime? updatedAt,
           bool? isDeleted}) =>
@@ -2298,6 +2348,8 @@ class Goal extends DataClass implements Insertable<Goal> {
         targetAmount: targetAmount ?? this.targetAmount,
         dueDate: dueDate.present ? dueDate.value : this.dueDate,
         monthlyAllocation: monthlyAllocation ?? this.monthlyAllocation,
+        rhythm: rhythm ?? this.rhythm,
+        rhythmAmount: rhythmAmount ?? this.rhythmAmount,
         status: status ?? this.status,
         updatedAt: updatedAt ?? this.updatedAt,
         isDeleted: isDeleted ?? this.isDeleted,
@@ -2313,6 +2365,10 @@ class Goal extends DataClass implements Insertable<Goal> {
       monthlyAllocation: data.monthlyAllocation.present
           ? data.monthlyAllocation.value
           : this.monthlyAllocation,
+      rhythm: data.rhythm.present ? data.rhythm.value : this.rhythm,
+      rhythmAmount: data.rhythmAmount.present
+          ? data.rhythmAmount.value
+          : this.rhythmAmount,
       status: data.status.present ? data.status.value : this.status,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
@@ -2327,6 +2383,8 @@ class Goal extends DataClass implements Insertable<Goal> {
           ..write('targetAmount: $targetAmount, ')
           ..write('dueDate: $dueDate, ')
           ..write('monthlyAllocation: $monthlyAllocation, ')
+          ..write('rhythm: $rhythm, ')
+          ..write('rhythmAmount: $rhythmAmount, ')
           ..write('status: $status, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('isDeleted: $isDeleted')
@@ -2336,7 +2394,7 @@ class Goal extends DataClass implements Insertable<Goal> {
 
   @override
   int get hashCode => Object.hash(id, name, targetAmount, dueDate,
-      monthlyAllocation, status, updatedAt, isDeleted);
+      monthlyAllocation, rhythm, rhythmAmount, status, updatedAt, isDeleted);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2346,6 +2404,8 @@ class Goal extends DataClass implements Insertable<Goal> {
           other.targetAmount == this.targetAmount &&
           other.dueDate == this.dueDate &&
           other.monthlyAllocation == this.monthlyAllocation &&
+          other.rhythm == this.rhythm &&
+          other.rhythmAmount == this.rhythmAmount &&
           other.status == this.status &&
           other.updatedAt == this.updatedAt &&
           other.isDeleted == this.isDeleted);
@@ -2357,6 +2417,8 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
   final Value<double> targetAmount;
   final Value<DateTime?> dueDate;
   final Value<double> monthlyAllocation;
+  final Value<String> rhythm;
+  final Value<double> rhythmAmount;
   final Value<String> status;
   final Value<DateTime> updatedAt;
   final Value<bool> isDeleted;
@@ -2367,6 +2429,8 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
     this.targetAmount = const Value.absent(),
     this.dueDate = const Value.absent(),
     this.monthlyAllocation = const Value.absent(),
+    this.rhythm = const Value.absent(),
+    this.rhythmAmount = const Value.absent(),
     this.status = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.isDeleted = const Value.absent(),
@@ -2378,6 +2442,8 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
     required double targetAmount,
     this.dueDate = const Value.absent(),
     required double monthlyAllocation,
+    this.rhythm = const Value.absent(),
+    this.rhythmAmount = const Value.absent(),
     this.status = const Value.absent(),
     required DateTime updatedAt,
     this.isDeleted = const Value.absent(),
@@ -2393,6 +2459,8 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
     Expression<double>? targetAmount,
     Expression<DateTime>? dueDate,
     Expression<double>? monthlyAllocation,
+    Expression<String>? rhythm,
+    Expression<double>? rhythmAmount,
     Expression<String>? status,
     Expression<DateTime>? updatedAt,
     Expression<bool>? isDeleted,
@@ -2404,6 +2472,8 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
       if (targetAmount != null) 'target_amount': targetAmount,
       if (dueDate != null) 'due_date': dueDate,
       if (monthlyAllocation != null) 'monthly_allocation': monthlyAllocation,
+      if (rhythm != null) 'rhythm': rhythm,
+      if (rhythmAmount != null) 'rhythm_amount': rhythmAmount,
       if (status != null) 'status': status,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (isDeleted != null) 'is_deleted': isDeleted,
@@ -2417,6 +2487,8 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
       Value<double>? targetAmount,
       Value<DateTime?>? dueDate,
       Value<double>? monthlyAllocation,
+      Value<String>? rhythm,
+      Value<double>? rhythmAmount,
       Value<String>? status,
       Value<DateTime>? updatedAt,
       Value<bool>? isDeleted,
@@ -2427,6 +2499,8 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
       targetAmount: targetAmount ?? this.targetAmount,
       dueDate: dueDate ?? this.dueDate,
       monthlyAllocation: monthlyAllocation ?? this.monthlyAllocation,
+      rhythm: rhythm ?? this.rhythm,
+      rhythmAmount: rhythmAmount ?? this.rhythmAmount,
       status: status ?? this.status,
       updatedAt: updatedAt ?? this.updatedAt,
       isDeleted: isDeleted ?? this.isDeleted,
@@ -2452,6 +2526,12 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
     if (monthlyAllocation.present) {
       map['monthly_allocation'] = Variable<double>(monthlyAllocation.value);
     }
+    if (rhythm.present) {
+      map['rhythm'] = Variable<String>(rhythm.value);
+    }
+    if (rhythmAmount.present) {
+      map['rhythm_amount'] = Variable<double>(rhythmAmount.value);
+    }
     if (status.present) {
       map['status'] = Variable<String>(status.value);
     }
@@ -2475,6 +2555,8 @@ class GoalsCompanion extends UpdateCompanion<Goal> {
           ..write('targetAmount: $targetAmount, ')
           ..write('dueDate: $dueDate, ')
           ..write('monthlyAllocation: $monthlyAllocation, ')
+          ..write('rhythm: $rhythm, ')
+          ..write('rhythmAmount: $rhythmAmount, ')
           ..write('status: $status, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('isDeleted: $isDeleted, ')
@@ -6422,6 +6504,8 @@ typedef $$GoalsTableCreateCompanionBuilder = GoalsCompanion Function({
   required double targetAmount,
   Value<DateTime?> dueDate,
   required double monthlyAllocation,
+  Value<String> rhythm,
+  Value<double> rhythmAmount,
   Value<String> status,
   required DateTime updatedAt,
   Value<bool> isDeleted,
@@ -6433,6 +6517,8 @@ typedef $$GoalsTableUpdateCompanionBuilder = GoalsCompanion Function({
   Value<double> targetAmount,
   Value<DateTime?> dueDate,
   Value<double> monthlyAllocation,
+  Value<String> rhythm,
+  Value<double> rhythmAmount,
   Value<String> status,
   Value<DateTime> updatedAt,
   Value<bool> isDeleted,
@@ -6462,6 +6548,12 @@ class $$GoalsTableFilterComposer extends Composer<_$AppDatabase, $GoalsTable> {
   ColumnFilters<double> get monthlyAllocation => $composableBuilder(
       column: $table.monthlyAllocation,
       builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get rhythm => $composableBuilder(
+      column: $table.rhythm, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get rhythmAmount => $composableBuilder(
+      column: $table.rhythmAmount, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get status => $composableBuilder(
       column: $table.status, builder: (column) => ColumnFilters(column));
@@ -6499,6 +6591,13 @@ class $$GoalsTableOrderingComposer
       column: $table.monthlyAllocation,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get rhythm => $composableBuilder(
+      column: $table.rhythm, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get rhythmAmount => $composableBuilder(
+      column: $table.rhythmAmount,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get status => $composableBuilder(
       column: $table.status, builder: (column) => ColumnOrderings(column));
 
@@ -6532,6 +6631,12 @@ class $$GoalsTableAnnotationComposer
 
   GeneratedColumn<double> get monthlyAllocation => $composableBuilder(
       column: $table.monthlyAllocation, builder: (column) => column);
+
+  GeneratedColumn<String> get rhythm =>
+      $composableBuilder(column: $table.rhythm, builder: (column) => column);
+
+  GeneratedColumn<double> get rhythmAmount => $composableBuilder(
+      column: $table.rhythmAmount, builder: (column) => column);
 
   GeneratedColumn<String> get status =>
       $composableBuilder(column: $table.status, builder: (column) => column);
@@ -6571,6 +6676,8 @@ class $$GoalsTableTableManager extends RootTableManager<
             Value<double> targetAmount = const Value.absent(),
             Value<DateTime?> dueDate = const Value.absent(),
             Value<double> monthlyAllocation = const Value.absent(),
+            Value<String> rhythm = const Value.absent(),
+            Value<double> rhythmAmount = const Value.absent(),
             Value<String> status = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
             Value<bool> isDeleted = const Value.absent(),
@@ -6582,6 +6689,8 @@ class $$GoalsTableTableManager extends RootTableManager<
             targetAmount: targetAmount,
             dueDate: dueDate,
             monthlyAllocation: monthlyAllocation,
+            rhythm: rhythm,
+            rhythmAmount: rhythmAmount,
             status: status,
             updatedAt: updatedAt,
             isDeleted: isDeleted,
@@ -6593,6 +6702,8 @@ class $$GoalsTableTableManager extends RootTableManager<
             required double targetAmount,
             Value<DateTime?> dueDate = const Value.absent(),
             required double monthlyAllocation,
+            Value<String> rhythm = const Value.absent(),
+            Value<double> rhythmAmount = const Value.absent(),
             Value<String> status = const Value.absent(),
             required DateTime updatedAt,
             Value<bool> isDeleted = const Value.absent(),
@@ -6604,6 +6715,8 @@ class $$GoalsTableTableManager extends RootTableManager<
             targetAmount: targetAmount,
             dueDate: dueDate,
             monthlyAllocation: monthlyAllocation,
+            rhythm: rhythm,
+            rhythmAmount: rhythmAmount,
             status: status,
             updatedAt: updatedAt,
             isDeleted: isDeleted,
