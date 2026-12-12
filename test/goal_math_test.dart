@@ -57,6 +57,8 @@ void main() {
             targetAmount: 100,
             dueDate: due,
             monthlyAllocation: 0,
+            rhythm: 'monthly',
+            rhythmAmount: 0,
             status: 'active',
             updatedAt: DateTime(2026),
             isDeleted: false,

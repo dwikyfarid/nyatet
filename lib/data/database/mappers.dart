@@ -174,6 +174,8 @@ Map<String, Object?> goalToMap(Goal g) => {
       'name': g.name,
       'target_amount': g.targetAmount,
       'monthly_allocation': g.monthlyAllocation,
+      'rhythm': g.rhythm,
+      'rhythm_amount': g.rhythmAmount,
       'due_date': g.dueDate == null ? null : dateOnly(g.dueDate!),
       'status': g.status,
       'is_deleted': g.isDeleted,
@@ -186,6 +188,8 @@ GoalsCompanion goalFromMap(Map<String, Object?> m) => GoalsCompanion(
       targetAmount: Value(((m['target_amount'] as num?) ?? 0).toDouble()),
       monthlyAllocation:
           Value(((m['monthly_allocation'] as num?) ?? 0).toDouble()),
+      rhythm: Value((m['rhythm'] as String?) ?? 'monthly'),
+      rhythmAmount: Value(((m['rhythm_amount'] as num?) ?? 0).toDouble()),
       dueDate: Value(
         m['due_date'] == null || (m['due_date'] as String).isEmpty
             ? null

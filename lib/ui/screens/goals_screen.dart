@@ -74,6 +74,7 @@ class GoalsScreen extends ConsumerWidget {
     final target = TextEditingController();
     final monthly = TextEditingController();
     var step = 0;
+    var rhythm = TimbaRhythm.monthly;
     DateTime? due;
 
     final created = await showModalBottomSheet<bool>(
@@ -133,14 +134,12 @@ class GoalsScreen extends ConsumerWidget {
                           setState(() => due = DateTime(d.year, d.month)),
                     ),
                 ] else if (step == 1)
-                  TextField(
-                    controller: monthly,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [RupiahInputFormatter()],
-                    decoration: const InputDecoration(
-                      labelText: 'Timba per bulan',
-                      prefixText: 'Rp ',
-                    ),
+                  _RhythmStep(
+                    rhythm: rhythm,
+                    amount: monthly,
+                    price: parseRupiah(target.text),
+                    onRhythm: (r) => setState(() => rhythm = r),
+                    onAmount: () => setState(() {}),
                   )
                 else
                   Column(
@@ -152,7 +151,8 @@ class GoalsScreen extends ConsumerWidget {
                           ? 'Tenggat: tanpa tenggat'
                           : 'Tenggat: ${NyatetDateField.monthLabel(due!)}'),
                       Text(
-                        'Timba/bulan: ${formatRupiah(parseRupiah(monthly.text))}',
+                        'Timba per ${rhythm.unit}: '
+                        '${formatRupiah(parseRupiah(monthly.text))}',
                       ),
                     ],
                   ),
@@ -181,7 +181,10 @@ class GoalsScreen extends ConsumerWidget {
                                   policy: ref.read(accessPolicyProvider),
                                   name: nameField.text.trim(),
                                   targetAmount: parseRupiah(target.text),
-                                  monthlyAllocation: parseRupiah(monthly.text),
+                                  monthlyAllocation: rhythm.monthlyEquivalent(
+                                      parseRupiah(monthly.text)),
+                                  rhythm: rhythm.code,
+                                  rhythmAmount: parseRupiah(monthly.text),
                                   dueDate: due,
                                 );
                             if (ctx.mounted) Navigator.of(ctx).pop(true);
@@ -215,6 +218,70 @@ class GoalsScreen extends ConsumerWidget {
 }
 
 /// Kartu ringkas: total terkumpul, total target, jumlah tujuan.
+/// Langkah 2 form impian: pilih ritme timba + nominal per ritme.
+class _RhythmStep extends StatelessWidget {
+  const _RhythmStep({
+    required this.rhythm,
+    required this.amount,
+    required this.price,
+    required this.onRhythm,
+    required this.onAmount,
+  });
+
+  final TimbaRhythm rhythm;
+  final TextEditingController amount;
+  final double price;
+  final ValueChanged<TimbaRhythm> onRhythm;
+  final VoidCallback onAmount;
+
+  @override
+  Widget build(BuildContext context) {
+    final perPeriod = parseRupiah(amount.text);
+    final countdown = timbaCountdown(
+      remaining: price,
+      rhythm: rhythm,
+      rhythmAmount: perPeriod,
+      monthlyAllocation: 0,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<TimbaRhythm>(
+          key: const Key('wish-rhythm'),
+          showSelectedIcon: false,
+          segments: [
+            for (final r in TimbaRhythm.values)
+              ButtonSegment(value: r, label: Text(r.label)),
+          ],
+          selected: {rhythm},
+          onSelectionChanged: (s) => onRhythm(s.first),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const Key('wish-rhythm-amount'),
+          controller: amount,
+          keyboardType: TextInputType.number,
+          inputFormatters: [RupiahInputFormatter()],
+          onChanged: (_) => onAmount(),
+          decoration: InputDecoration(
+            labelText: 'Timba per ${rhythm.unit}',
+            prefixText: 'Rp ',
+          ),
+        ),
+        if (countdown != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            '${countdown.text}'
+            '${rhythm == TimbaRhythm.monthly ? '' : ' · ≈ ${formatRupiah(rhythm.monthlyEquivalent(perPeriod))}/bulan'}',
+            key: const Key('wish-rhythm-hint'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({required this.goals});
 
@@ -357,13 +424,17 @@ class GoalHeader extends ConsumerWidget {
             key: Key('goal-need-${g.id}'),
             style: theme.textTheme.bodySmall,
           ),
-          if (progress.monthsToTarget case final months?)
+          if (timbaCountdown(
+            remaining: progress.remaining,
+            rhythm: TimbaRhythm.parse(g.rhythm),
+            rhythmAmount: g.rhythmAmount,
+            monthlyAllocation: progress.monthlyAllocation,
+          )
+              case final countdown?)
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Text(
-                '$months bulan lagi'
-                '${roughDuration(months) == null ? '' : ' (${roughDuration(months)})'}'
-                ' · Semangat!',
+                '${countdown.text} · Semangat!',
                 key: Key('goal-countdown-${g.id}'),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: t.deepWater,

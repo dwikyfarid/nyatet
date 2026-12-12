@@ -51,4 +51,55 @@ void main() {
     expect(roughDuration(45), '± 3 tahun 9 bulan');
     expect(roughDuration(24), '± 2 tahun');
   });
+
+  group('ritme timba', () {
+    test('padanan per bulan', () {
+      expect(TimbaRhythm.monthly.monthlyEquivalent(500000), 500000);
+      expect(TimbaRhythm.weekly.monthlyEquivalent(100000), 433334);
+      expect(TimbaRhythm.daily.monthlyEquivalent(10000), 304167);
+      expect(TimbaRhythm.parse('weekly'), TimbaRhythm.weekly);
+      expect(TimbaRhythm.parse(null), TimbaRhythm.monthly);
+      expect(TimbaRhythm.parse('aneh'), TimbaRhythm.monthly);
+    });
+
+    test('hitung mundur mingguan', () {
+      final c = timbaCountdown(
+        remaining: 6000000,
+        rhythm: TimbaRhythm.weekly,
+        rhythmAmount: 100000,
+        monthlyAllocation: 433334,
+      )!;
+      expect(c.count, 60);
+      expect(c.text, '60 minggu lagi (± 1 tahun 2 bulan)');
+    });
+
+    test('hitung mundur harian tanpa tahun', () {
+      final c = timbaCountdown(
+        remaining: 300000,
+        rhythm: TimbaRhythm.daily,
+        rhythmAmount: 20000,
+        monthlyAllocation: 0,
+      )!;
+      expect(c.text, '15 hari lagi');
+    });
+
+    test('baris lama: pakai alokasi bulanan', () {
+      final c = timbaCountdown(
+        remaining: 3000000,
+        rhythm: TimbaRhythm.monthly,
+        rhythmAmount: 0,
+        monthlyAllocation: 1000000,
+      )!;
+      expect(c.text, '3 bulan lagi');
+      expect(
+        timbaCountdown(
+          remaining: 1,
+          rhythm: TimbaRhythm.monthly,
+          rhythmAmount: 0,
+          monthlyAllocation: 0,
+        ),
+        isNull,
+      );
+    });
+  });
 }

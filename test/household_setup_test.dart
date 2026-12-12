@@ -39,6 +39,8 @@ class _ThrowingAllocationRepository extends AllocationRepository {
     required double targetAmount,
     required double monthlyAllocation,
     DateTime? dueDate,
+    String rhythm = 'monthly',
+    double rhythmAmount = 0,
   }) =>
       throw Exception('boom');
 }
