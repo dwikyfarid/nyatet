@@ -373,6 +373,8 @@ class AllocationRepository {
     required double targetAmount,
     required double monthlyAllocation,
     DateTime? dueDate,
+    String rhythm = 'monthly',
+    double rhythmAmount = 0,
   }) async {
     final decision = policy.canManageGoals();
     if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
@@ -389,6 +391,8 @@ class AllocationRepository {
               targetAmount: targetAmount,
               dueDate: Value(dueDate),
               monthlyAllocation: monthlyAllocation,
+              rhythm: Value(rhythm),
+              rhythmAmount: Value(rhythmAmount),
               status: const Value('active'),
               updatedAt: now,
             ),

@@ -142,6 +142,13 @@ class Goals extends Table {
   DateTimeColumn get dueDate => dateTime().nullable()();
   RealColumn get monthlyAllocation => real()();
 
+  /// Ritme timba Wishlist: `daily` | `weekly` | `monthly` (Neon 0003).
+  /// `monthlyAllocation` tetap padanan per bulan untuk kantong.
+  TextColumn get rhythm => text().withDefault(const Constant('monthly'))();
+
+  /// Nominal per ritme yang diketik pengguna; 0 = pakai monthlyAllocation.
+  RealColumn get rhythmAmount => real().withDefault(const Constant(0.0))();
+
   /// `active` | `done` — status manual dari Sheet.
   TextColumn get status => text().withDefault(const Constant('active'))();
   // Tidak ada createdAt: Sheet tidak punya kolomnya (D-36). Urutan daftar
@@ -305,7 +312,7 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.memory() => AppDatabase(openMemoryConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -370,8 +377,21 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(pocketMoves);
             await m.createTable(familySettings);
           }
+          // Wishlist ritme (Neon 0003). Dijaga: fixture uji lama tanpa goals.
+          if (from < 8 && await _hasTable('goals')) {
+            await m.addColumn(goals, goals.rhythm);
+            await m.addColumn(goals, goals.rhythmAmount);
+          }
         },
       );
+
+  Future<bool> _hasTable(String name) async {
+    final rows = await customSelect(
+      "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+      variables: [Variable.withString(name)],
+    ).get();
+    return rows.isNotEmpty;
+  }
 
   /// Bangun ulang tabel `goals` ke bentuk terbaru (v4).
   /// Nilai `due_date` diambil dari `target_date` pada basis data v2.
