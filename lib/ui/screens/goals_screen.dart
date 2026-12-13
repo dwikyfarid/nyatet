@@ -94,10 +94,6 @@ class GoalsScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Langkah ${step + 1} dari 3',
-                  style: Theme.of(ctx).textTheme.labelLarge,
-                ),
                 LinearProgressIndicator(value: (step + 1) / 3),
                 const SizedBox(height: 16),
                 if (step == 0) ...[
