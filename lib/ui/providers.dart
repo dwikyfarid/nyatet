@@ -1,4 +1,4 @@
-import 'package:drift/drift.dart' show OrderingTerm;
+import 'package:drift/drift.dart' show OrderingTerm, ComparableExpr;
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -479,6 +479,7 @@ List<ProviderOrFamily> get moneyProviders => [
       pocketEntriesProvider,
       pocketActivityProvider,
       totalKasActivityProvider,
+      tuangMovesProvider,
       cutoverProvider,
       showAllocationToChildProvider,
       unallocatedProvider,
@@ -684,6 +685,28 @@ final globalSearchProvider = FutureProvider<GlobalSearchResult>((ref) {
 
 /// Filter transaksi (L3). null = Semua.
 final txTypeFilterProvider = StateProvider<String?>((ref) => null);
+
+/// Tab "Tuang" di Transaksi: riwayat tuang antar-gelas (pocket_moves),
+/// bukan transaksi, jadi tidak lewat filter jenis.
+final txTuangTabProvider = StateProvider<bool>((ref) => false);
+
+/// Tuang (pemindahan antar-kantong) pada bulan terpilih, terbaru dulu.
+final tuangMovesProvider =
+    FutureProvider.autoDispose<List<PocketMove>>((ref) async {
+  final db = ref.watch(databaseProvider);
+  final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
+  final next = DateTime(month.year, month.month + 1);
+  final rows = await (db.select(db.pocketMoves)
+        ..where((m) => m.isDeleted.equals(false))
+        ..where((m) => m.date.isBiggerOrEqualValue(month))
+        ..where((m) => m.date.isSmallerThanValue(next)))
+      .get();
+  return rows
+    ..sort((a, b) {
+      final byDate = b.date.compareTo(a.date);
+      return byDate != 0 ? byDate : b.createdAt.compareTo(a.createdAt);
+    });
+});
 final txSourceFilterProvider = StateProvider<String?>((ref) => null);
 final txCategoryFilterProvider = StateProvider<String?>((ref) => null);
 final txMemberFilterProvider = StateProvider<String?>((ref) => null);

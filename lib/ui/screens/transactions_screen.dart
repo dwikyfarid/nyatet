@@ -16,6 +16,7 @@ import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
 import '../v2/tokens.dart';
 import 'global_search_screen.dart';
+import 'tuang_list.dart';
 
 export '../v2/day_grouped_list.dart' show dayHeaderLabel, dayNet;
 
@@ -88,6 +89,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   Widget build(BuildContext context) {
     final txs = ref.watch(filteredTransactionsProvider);
     final typeFilter = ref.watch(txTypeFilterProvider);
+    final tuang =
+        ref.watch(txTuangTabProvider) && ref.watch(allocationVisibleProvider);
     final sourceFilter = ref.watch(txSourceFilterProvider);
     final categoryFilter = ref.watch(txCategoryFilterProvider);
     final memberFilter = ref.watch(txMemberFilterProvider);
@@ -164,7 +167,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           // Tema air: tab jenis Semua · Keluar · Masuk = filter jenis.
           _TypeTabs(
             value: typeFilter,
-            onChanged: (v) => ref.read(txTypeFilterProvider.notifier).state = v,
+            tuang: tuang,
+            showTuang: ref.watch(allocationVisibleProvider),
+            onChanged: (v) {
+              ref.read(txTuangTabProvider.notifier).state = false;
+              ref.read(txTypeFilterProvider.notifier).state = v;
+            },
+            onTuang: () => ref.read(txTuangTabProvider.notifier).state = true,
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -181,79 +190,84 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   ),
                 ),
                 const Spacer(),
-                Semantics(
-                  label: 'Filter transaksi, $activeCount aktif',
-                  button: true,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      backgroundColor: activeCount == 0
-                          ? null
-                          : Theme.of(context).colorScheme.primaryContainer,
-                    ),
-                    onPressed: () => _openFilterPanel(context),
-                    child: Text(
-                      activeCount == 0 ? 'Filter' : 'Filter · $activeCount',
+                if (!tuang)
+                  Semantics(
+                    label: 'Filter transaksi, $activeCount aktif',
+                    button: true,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        backgroundColor: activeCount == 0
+                            ? null
+                            : Theme.of(context).colorScheme.primaryContainer,
+                      ),
+                      onPressed: () => _openFilterPanel(context),
+                      child: Text(
+                        activeCount == 0 ? 'Filter' : 'Filter · $activeCount',
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
-          if (activeCount > 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  filterSummary,
-                  key: const Key('tx-filter-summary'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
+          if (tuang)
+            const Expanded(child: TuangList())
+          else ...[
+            if (activeCount > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    filterSummary,
+                    key: const Key('tx-filter-summary'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
               ),
-            ),
-          if (query.trim().isNotEmpty)
-            _SearchSummary(
-              query: query,
-              hits: txs.maybeWhen(data: (l) => l.length, orElse: () => null),
-              onClear: _clearSearch,
-            ),
-          Expanded(
-            child: txs.when(
-              loading: () => const NyatetSkeletonCard(height: 240),
-              error: (e, _) => NyatetErrorSection(
-                message: 'Transaksi gagal dimuat',
-                onRetry: () => ref.invalidate(visibleTransactionsProvider),
+            if (query.trim().isNotEmpty)
+              _SearchSummary(
+                query: query,
+                hits: txs.maybeWhen(data: (l) => l.length, orElse: () => null),
+                onClear: _clearSearch,
               ),
-              data: (list) {
-                if (list.isEmpty) {
-                  return _EmptyList(
-                    month: month,
-                    hasFilter: activeCount > 0,
-                    query: query.trim(),
-                    onReset: _resetFilters,
-                    onSearchAll: () => _searchEverywhere(context, query),
-                  );
-                }
-                return Column(
-                  children: [
-                    _ResultSummary(rows: list, month: month),
-                    Expanded(
-                      child: DayGroupedList(
-                        controller: _controller,
-                        rows: list,
-                        grouped: ref.watch(txSortProvider) == TxSort.dateDesc,
-                        categories: categories,
-                        names: names,
+            Expanded(
+              child: txs.when(
+                loading: () => const NyatetSkeletonCard(height: 240),
+                error: (e, _) => NyatetErrorSection(
+                  message: 'Transaksi gagal dimuat',
+                  onRetry: () => ref.invalidate(visibleTransactionsProvider),
+                ),
+                data: (list) {
+                  if (list.isEmpty) {
+                    return _EmptyList(
+                      month: month,
+                      hasFilter: activeCount > 0,
+                      query: query.trim(),
+                      onReset: _resetFilters,
+                      onSearchAll: () => _searchEverywhere(context, query),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      _ResultSummary(rows: list, month: month),
+                      Expanded(
+                        child: DayGroupedList(
+                          controller: _controller,
+                          rows: list,
+                          grouped: ref.watch(txSortProvider) == TxSort.dateDesc,
+                          categories: categories,
+                          names: names,
+                        ),
                       ),
-                    ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -262,10 +276,23 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
 /// Tab garis bawah Semua · Keluar · Masuk (mockup Transaksi tema air).
 class _TypeTabs extends StatelessWidget {
-  const _TypeTabs({required this.value, required this.onChanged});
+  const _TypeTabs({
+    required this.value,
+    required this.tuang,
+    required this.showTuang,
+    required this.onChanged,
+    required this.onTuang,
+  });
 
   final String? value;
+
+  /// Tab Tuang aktif (menimpa [value]).
+  final bool tuang;
+
+  /// Tab Tuang hanya untuk yang boleh melihat kantong.
+  final bool showTuang;
   final ValueChanged<String?> onChanged;
+  final VoidCallback onTuang;
 
   @override
   Widget build(BuildContext context) {
@@ -283,38 +310,66 @@ class _TypeTabs extends StatelessWidget {
       child: Row(
         children: [
           for (final (type, label) in tabs)
-            Padding(
-              padding: const EdgeInsets.only(right: 20),
-              child: Semantics(
-                selected: value == type,
-                button: true,
-                child: InkWell(
-                  key: Key('tx-tab-$label'),
-                  onTap: () => onChanged(type),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          width: 3,
-                          color: value == type ? t.primary : Colors.transparent,
-                        ),
-                      ),
-                    ),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: value == type ? t.deepWater : t.label,
-                      ),
-                    ),
-                  ),
+            Expanded(
+              child: _Tab(
+                label: label,
+                selected: !tuang && value == type,
+                onTap: () => onChanged(type),
+              ),
+            ),
+          if (showTuang)
+            Expanded(
+              child: _Tab(label: 'Tuang', selected: tuang, onTap: onTuang),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Tab extends StatelessWidget {
+  const _Tab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NyatetTokens.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: InkWell(
+          key: Key('tx-tab-$label'),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  width: 3,
+                  color: selected ? t.primary : Colors.transparent,
                 ),
               ),
             ),
-        ],
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: selected ? t.deepWater : t.label,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
