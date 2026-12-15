@@ -85,6 +85,54 @@ void main() {
     await _snapshot(t, 'wishlist-kosong.png');
   });
 
+  testWidgetsScaled('Transaksi: tab Tuang = riwayat tuang antar-gelas',
+      (t, s) async {
+    final h = await pumpScreen(t, const TransactionsScreen(),
+        textScale: s, session: _bapak, seedExtra: (db) async {
+      final cat = (await (db.select(db.categories)
+                ..where((c) => c.type.equals('out')))
+              .get())
+          .first;
+      for (final (i, (from, to, amount)) in [
+        ('unallocated', 'cat:${cat.id}', 750000.0),
+        ('cat:${cat.id}', 'unallocated', 50000.0),
+      ].indexed) {
+        final d = DateTime(2026, 11, 20 + i);
+        await db.into(db.pocketMoves).insert(PocketMovesCompanion.insert(
+              id: 'm$i',
+              date: d,
+              amount: amount,
+              fromPocket: from,
+              toPocket: to,
+              memberEmail: 'bapak@example.com',
+              createdAt: d,
+              updatedAt: d,
+            ));
+      }
+    });
+    await t.tap(find.byKey(const Key('tx-tab-Tuang')));
+    await settleScreen(t, h);
+    expect(h.container.read(txTuangTabProvider), isTrue);
+    expect(find.byKey(const Key('tuang-list')), findsOneWidget);
+    expect(find.textContaining('Belum dibagi →'), findsOneWidget);
+    expect(find.textContaining('→ Belum dibagi'), findsOneWidget);
+    expect(find.text('2 tuang · Rp 750.000 dari Belum dibagi'), findsOneWidget);
+    expect(find.text('Filter'), findsNothing);
+    if (s == 1.0) await _snapshot(t, 'transaksi-tuang.png');
+    await t.tap(find.byKey(const Key('tx-tab-Keluar')));
+    await settleScreen(t, h);
+    expect(h.container.read(txTuangTabProvider), isFalse);
+    expect(find.byKey(const Key('tuang-list')), findsNothing);
+  });
+
+  testWidgetsScaled('Transaksi: anggota tanpa akses kantong tidak lihat Tuang',
+      (t, s) async {
+    await pumpScreen(t, const TransactionsScreen(),
+        textScale: s,
+        session: const Session(email: 'adik@example.com', role: 'member'));
+    expect(find.byKey(const Key('tx-tab-Tuang')), findsNothing);
+  });
+
   testWidgetsScaled('Transaksi: tab Keluar/Masuk = filter jenis', (t, s) async {
     final h = await pumpScreen(t, const TransactionsScreen(), textScale: s);
     await t.tap(find.byKey(const Key('tx-tab-Keluar')));
