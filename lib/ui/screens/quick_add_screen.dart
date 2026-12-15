@@ -119,7 +119,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       final navigator = Navigator.of(context);
       try {
         final openSplitAfter = _type == TransactionType.inFlow &&
-            policy.isAdmin &&
+            policy.canManagePockets &&
             await ref.read(familySettingsProvider).cutover() != null;
         if (mounted && openSplitAfter) {
           await openSplit(context, ref);
@@ -240,6 +240,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   bool get _showGoalPocket =>
       _type == TransactionType.outFlow &&
       ref.read(sessionProvider).isAdmin &&
+      !ref.read(privateWalletProvider) &&
       ref.read(cutoverProvider).value != null;
 
   @override

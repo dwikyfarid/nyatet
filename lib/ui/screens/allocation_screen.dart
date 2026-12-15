@@ -66,6 +66,8 @@ class AllocationScreen extends ConsumerWidget {
     final categories = ref.watch(categoriesProvider);
     final spend = ref.watch(categorySpendProvider);
     final session = ref.watch(sessionProvider);
+    final canManage = ref.watch(canManagePocketsProvider);
+    final private = ref.watch(privateWalletProvider);
     final t = NyatetTokens.of(context);
 
     return Scaffold(
@@ -80,7 +82,7 @@ class AllocationScreen extends ConsumerWidget {
                 .read(selectedMonthProvider.notifier)
                 .state = ReportService.monthKey(picked),
           ),
-          if (session.isAdmin)
+          if (session.isAdmin && !private)
             IconButton(
               tooltip: 'Kategori',
               onPressed: () => Navigator.of(context).push(
@@ -114,7 +116,7 @@ class AllocationScreen extends ConsumerWidget {
                     orElse: () => null,
                   ),
                   month: month,
-                  editable: session.isAdmin,
+                  editable: canManage,
                 ),
               ),
             ),
@@ -123,8 +125,8 @@ class AllocationScreen extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
-                if (session.isAdmin) const _IncomeAverageCard(),
-                if (!session.isAdmin)
+                if (canManage && !private) const _IncomeAverageCard(),
+                if (!canManage)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
@@ -168,7 +170,7 @@ class AllocationScreen extends ConsumerWidget {
                               if (i > 0) Divider(height: 1, color: t.divider),
                               _AllocationRow(
                                 line: lines[i],
-                                editable: session.isAdmin,
+                                editable: canManage,
                                 allocationTotal: rows.fold<double>(
                                   0,
                                   (sum, b) => sum + b.allocatedAmount,

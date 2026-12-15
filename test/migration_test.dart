@@ -278,6 +278,59 @@ void main() {
     expect(weekly.rhythmAmount.value, 100000);
   });
 
+  test('migration v8 → v9 menambah dompet pribadi tanpa menghapus data',
+      () async {
+    final file = File('${dir.path}/v8.sqlite');
+    final db = raw.sqlite3.open(file.path);
+    db.execute('''
+      CREATE TABLE transactions (
+        id TEXT NOT NULL, date INTEGER NOT NULL, type TEXT NOT NULL,
+        amount REAL NOT NULL, category_id TEXT NULL,
+        account TEXT NOT NULL DEFAULT '', merchant TEXT NULL, note TEXT NULL,
+        member_email TEXT NOT NULL, source TEXT NOT NULL, goal_id TEXT NULL,
+        receipt_url TEXT NULL, raw_text TEXT NULL, ref_no TEXT NULL,
+        txn_no TEXT NULL, delete_reason TEXT NULL, delete_note TEXT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id)
+      );
+      CREATE TABLE budgets (
+        id TEXT NOT NULL, month TEXT NOT NULL, category_id TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'budget',
+        limit_amount REAL NOT NULL DEFAULT 0,
+        allocated_amount REAL NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id)
+      );
+      CREATE TABLE pocket_moves (
+        id TEXT NOT NULL, date INTEGER NOT NULL,
+        amount REAL NOT NULL CHECK (amount > 0),
+        from_pocket TEXT NOT NULL, to_pocket TEXT NOT NULL,
+        member_email TEXT NOT NULL, note TEXT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (id)
+      );
+    ''');
+    db.execute(
+      "INSERT INTO transactions (id,date,type,amount,member_email,source,created_at,updated_at) "
+      "VALUES ('t1',1765000000,'out',1000,'bapak@example.com','manual',1765000000,1765000000)",
+    );
+    db.execute(
+      "INSERT INTO pocket_moves (id,date,amount,from_pocket,to_pocket,member_email,created_at,updated_at) "
+      "VALUES ('m1',1765000000,500,'unallocated','cat:x','bapak@example.com',1765000000,1765000000)",
+    );
+    db.execute('PRAGMA user_version = 8');
+    db.close();
+
+    final app = AppDatabase(NativeDatabase(File(file.path)));
+    addTearDown(app.close);
+    expect(
+        (await app.select(app.transactions).get()).single.isPrivate, isFalse);
+    expect((await app.select(app.pocketMoves).get()).single.isPrivate, isFalse);
+    expect(await app.select(app.privateSettings).get(), isEmpty);
+  });
+
   test('migration v7 → v8 menambah ritme ke goals tanpa menghapus impian',
       () async {
     final file = File('${dir.path}/v7.sqlite');
@@ -547,6 +600,7 @@ void main() {
       isDeleted: true,
       deleteReason: 'other',
       deleteNote: 'salah',
+      isPrivate: false,
     );
     final m = transactionToMap(t);
     expect(m['delete_reason'], 'other');

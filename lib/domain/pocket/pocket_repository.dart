@@ -23,6 +23,9 @@ class PocketRepository {
   final AppDatabase _db;
   final FamilySettingsRepository _settings;
 
+  /// Dompet Pribadi: hanya baris `is_private` yang dihitung/ditulis.
+  bool get isPrivate => _settings.isPrivate;
+
   static const double _epsilon = 0.005;
 
   /// Pembuat baris move yang dihasilkan sistem (cutover, tutup kantong);
@@ -39,8 +42,12 @@ class PocketRepository {
     if (cutover == null) {
       return const PocketBalances(totalKas: 0, unallocated: 0, byPocket: {});
     }
-    final txns = await _db.select(_db.transactions).get();
-    final moves = await _db.select(_db.pocketMoves).get();
+    final txns = await (_db.select(_db.transactions)
+          ..where((t) => t.isPrivate.equals(isPrivate)))
+        .get();
+    final moves = await (_db.select(_db.pocketMoves)
+          ..where((m) => m.isPrivate.equals(isPrivate)))
+        .get();
     return computePockets(
       txns: txns,
       moves: moves,
@@ -102,15 +109,20 @@ class PocketRepository {
     for (final c in categories) {
       targets[CategoryPocket(c.id)] = await allocationFor(c.id, month);
     }
-    final goals = await (_db.select(_db.goals)
-          ..where((g) => g.isDeleted.equals(false) & g.status.equals('active')))
-        .get();
-    for (final g in goals) {
-      targets[GoalPocket(g.id)] = g.monthlyAllocation;
+    // Wishlist milik dompet keluarga saja.
+    if (!isPrivate) {
+      final goals = await (_db.select(_db.goals)
+            ..where(
+                (g) => g.isDeleted.equals(false) & g.status.equals('active')))
+          .get();
+      for (final g in goals) {
+        targets[GoalPocket(g.id)] = g.monthlyAllocation;
+      }
     }
 
     final moves = await (_db.select(_db.pocketMoves)
-          ..where((m) => m.isDeleted.equals(false)))
+          ..where((m) => m.isDeleted.equals(false))
+          ..where((m) => m.isPrivate.equals(isPrivate)))
         .get();
     final movedIn = <String, double>{};
     for (final m in moves) {
@@ -144,6 +156,7 @@ class PocketRepository {
           ..where(
             (b) =>
                 b.categoryId.equals(categoryId) &
+                b.isPrivate.equals(isPrivate) &
                 b.type.equals(BudgetType.allocation) &
                 b.month.isSmallerOrEqualValue(key),
           )
@@ -225,6 +238,7 @@ class PocketRepository {
   /// Setoran bersih (setor - tarik) tiap tujuan tak terhapus yang masih
   /// positif; inilah yang dibawa ke kantong tujuan saat cutover.
   Future<Map<String, double>> carriedGoalSavings() async {
+    if (isPrivate) return const {};
     final goals = await (_db.select(_db.goals)
           ..where((g) => g.isDeleted.equals(false)))
         .get();
@@ -249,7 +263,8 @@ class PocketRepository {
   }
 
   void _requireAdmin(AccessPolicy policy) {
-    if (!policy.isAdmin) {
+    // Dompet Pribadi: pemiliknya sendiri yang membagi.
+    if (!isPrivate && !policy.isAdmin) {
       throw AccessDenied('Hanya admin yang boleh memindah uang');
     }
   }
@@ -300,6 +315,7 @@ class PocketRepository {
             toPocket: to.encode(),
             memberEmail: system ? systemActor : actor,
             note: Value(note),
+            isPrivate: Value(isPrivate),
             createdAt: now,
             updatedAt: now,
           ),

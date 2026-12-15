@@ -153,7 +153,7 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
   @override
   Widget build(BuildContext context) {
     final t = NyatetTokens.of(context);
-    final isAdmin = ref.watch(sessionProvider).isAdmin;
+    final isAdmin = ref.watch(canManagePocketsProvider);
     final rows = _rows;
     return Scaffold(
       appBar: AppBar(

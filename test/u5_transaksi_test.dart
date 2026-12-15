@@ -21,6 +21,7 @@ Transaction _tx(String type, double amount, DateTime date) => Transaction(
       createdAt: date,
       updatedAt: date,
       isDeleted: false,
+      isPrivate: false,
     );
 
 Future<void> _settle(WidgetTester t) async {

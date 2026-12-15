@@ -28,6 +28,7 @@ class AccessPolicy {
     required this.role,
     this.now,
     this.memberEditWindow = const Duration(days: 7),
+    this.privateWallet = false,
   });
 
   final String email;
@@ -39,9 +40,36 @@ class AccessPolicy {
   /// Batas edit anggota: 7 hari sejak transaksi **dibuat** (D-05).
   final Duration memberEditWindow;
 
+  /// Dompet yang sedang dibuka: Pribadi (true) atau Keluarga (false).
+  /// Transaksi dompet lain tidak pernah terlihat; transaksi pribadi hanya
+  /// milik pengguna ini (Neon 0004 menegakkan hal yang sama di server).
+  final bool privateWallet;
+
   bool get isAdmin => role == MemberRole.admin;
 
+  /// Pengguna ini yang mengatur gelas & tuang di dompet terbuka.
+  bool get canManagePockets => privateWallet || isAdmin;
+
+  /// Salinan untuk dompet lain.
+  AccessPolicy forWallet({required bool private}) => AccessPolicy(
+        email: email,
+        role: role,
+        now: now,
+        memberEditWindow: memberEditWindow,
+        privateWallet: private,
+      );
+
   AccessDecision canView(Transaction t) {
+    if (t.isPrivate != privateWallet) {
+      return AccessDecision.deny(privateWallet
+          ? 'Transaksi keluarga ada di dompet Keluarga'
+          : 'Transaksi pribadi ada di dompet Pribadi');
+    }
+    if (t.isPrivate) {
+      return t.memberEmail == email
+          ? const AccessDecision.allow()
+          : const AccessDecision.deny('Transaksi pribadi milik orang lain');
+    }
     if (isAdmin) return const AccessDecision.allow();
     if (t.memberEmail == email) return const AccessDecision.allow();
     return const AccessDecision.deny(
@@ -61,6 +89,7 @@ class AccessPolicy {
       'Setoran tujuan hanya bisa dikoreksi admin.';
 
   AccessDecision canEdit(Transaction t) {
+    if (t.isPrivate) return _ownPrivate(t);
     if (isAdmin) return const AccessDecision.allow();
     if (goalTransactionTypes.contains(t.type)) {
       return const AccessDecision.deny(goalCorrectionReason);
@@ -80,6 +109,7 @@ class AccessPolicy {
   }
 
   AccessDecision canDelete(Transaction t) {
+    if (t.isPrivate) return _ownPrivate(t);
     if (isAdmin) return const AccessDecision.allow();
     // D-23: alasan khusus untuk transaksi tujuan, bukan pesan umum.
     if (goalTransactionTypes.contains(t.type)) {
@@ -87,6 +117,12 @@ class AccessPolicy {
     }
     return const AccessDecision.deny('Anggota tidak bisa menghapus transaksi');
   }
+
+  /// Ukuran gelas (alokasi): admin di dompet Keluarga, pemilik di Pribadi.
+  AccessDecision canManageAllocations() => canManagePockets
+      ? const AccessDecision.allow()
+      : const AccessDecision.deny(
+          'Hanya admin yang mengelola kategori & budget');
 
   /// Hanya admin yang mengelola kategori & budget (D-03).
   AccessDecision canManageCategories() => isAdmin
@@ -97,4 +133,8 @@ class AccessPolicy {
   AccessDecision canManageGoals() => isAdmin
       ? const AccessDecision.allow()
       : const AccessDecision.deny('Hanya admin yang mengelola tujuan dana');
+
+  AccessDecision _ownPrivate(Transaction t) => t.memberEmail == email
+      ? const AccessDecision.allow()
+      : const AccessDecision.deny('Transaksi pribadi milik orang lain');
 }

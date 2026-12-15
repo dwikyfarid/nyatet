@@ -26,6 +26,7 @@ Transaction _txn({
     createdAt: created,
     updatedAt: created,
     isDeleted: false,
+    isPrivate: false,
   );
 }
 

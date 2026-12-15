@@ -21,6 +21,20 @@ class HomeShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Dompet Pribadi: tema yang sama dengan palet pilihan pengguna.
+    if (!ref.watch(privateWalletProvider)) return const _ShellBody();
+    return Theme(
+      data: NyatetTheme.private(ref.watch(walletPaletteProvider)),
+      child: const _ShellBody(),
+    );
+  }
+}
+
+class _ShellBody extends ConsumerWidget {
+  const _ShellBody();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final index = ref.watch(homeTabProvider).clamp(0, 3);
     final pending = ref.watch(pendingDraftsProvider);
     final pendingCount = pending.maybeWhen(

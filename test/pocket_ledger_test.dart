@@ -27,6 +27,7 @@ Transaction _t(
       createdAt: _day,
       updatedAt: _day,
       isDeleted: deleted,
+      isPrivate: false,
     );
 
 PocketMove _m(double amount, PocketId from, PocketId to,
@@ -41,6 +42,7 @@ PocketMove _m(double amount, PocketId from, PocketId to,
       createdAt: _day,
       updatedAt: _day,
       isDeleted: deleted,
+      isPrivate: false,
     );
 
 PocketBalances _calc(List<Transaction> t, [List<PocketMove> m = const []]) =>
@@ -114,6 +116,7 @@ void main() {
           createdAt: created,
           updatedAt: created,
           isDeleted: false,
+          isPrivate: false,
         );
     final b = computePockets(
       txns: [

@@ -203,6 +203,7 @@ void main() {
       createdAt: DateTime.now().toUtc().subtract(const Duration(days: 10)),
       updatedAt: old.updatedAt,
       isDeleted: old.isDeleted,
+      isPrivate: false,
     );
 
     await expectLater(

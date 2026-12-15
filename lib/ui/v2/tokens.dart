@@ -147,12 +147,60 @@ class NyatetTokens extends ThemeExtension<NyatetTokens> {
   static double lerpDouble(double a, double b, double t) => a + (b - a) * t;
 }
 
+/// Palet dompet Pribadi (pilihan pengguna; default ungu). Hanya warna air &
+/// aksen yang berganti; peringatan kuning/merah tetap.
+enum WalletPalette {
+  ungu('Ungu', Color(0xFF6A4BA6), Color(0xFFEADDFF), Color(0xFFC3A9F0),
+      Color(0xFF250059), Color(0xFFFCF8FF), Color(0xFFEFE9F5)),
+  hijau('Hijau', Color(0xFF2F6A4F), Color(0xFFD0EFDD), Color(0xFF94CDB0),
+      Color(0xFF002114), Color(0xFFF7FBF7), Color(0xFFE6EEE8)),
+  oranye('Oranye', Color(0xFF9A4A12), Color(0xFFFFDBC8), Color(0xFFF2B28C),
+      Color(0xFF331200), Color(0xFFFFF8F5), Color(0xFFF3EAE5)),
+  merahMuda(
+      'Merah muda',
+      Color(0xFF9C3F6B),
+      Color(0xFFFFD8E8),
+      Color(0xFFF0A9C8),
+      Color(0xFF3E0022),
+      Color(0xFFFFF8F9),
+      Color(0xFFF3E8EC));
+
+  const WalletPalette(this.label, this.primary, this.water, this.waterMid,
+      this.deepWater, this.background, this.navBg);
+
+  final String label;
+  final Color primary;
+  final Color water;
+  final Color waterMid;
+  final Color deepWater;
+  final Color background;
+  final Color navBg;
+
+  static WalletPalette parse(String? name) => values.firstWhere(
+        (p) => p.name == name,
+        orElse: () => WalletPalette.ungu,
+      );
+
+  NyatetTokens get tokens => NyatetTokens.light.copyWith(
+        primary: primary,
+        water: water,
+        waterMid: waterMid,
+        deepWater: deepWater,
+        background: background,
+        navBg: navBg,
+      );
+}
+
 /// Tema v2: satu kelas, dipakai MaterialApp light & dark.
 class NyatetTheme {
   const NyatetTheme._();
 
   /// D-73: hanya tema terang; tidak ada mode gelap.
   static ThemeData light() => _build(NyatetTokens.light, Brightness.light);
+
+  /// Dompet Pribadi: alur & bentuk sama, warna dari [palette].
+  static ThemeData private(WalletPalette palette) =>
+      _build(palette.tokens, Brightness.light);
 
   static ThemeData _build(NyatetTokens t, Brightness brightness) {
     final scheme = ColorScheme.fromSeed(

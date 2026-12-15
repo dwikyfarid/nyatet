@@ -9,6 +9,7 @@ import '../onboarding/onboarding_flow.dart';
 import '../../update/update_models.dart';
 import '../../update/update_service.dart';
 import '../providers.dart';
+import '../v2/tokens.dart';
 import '../widgets/update_dialog.dart';
 import 'delete_reasons_screen.dart';
 
@@ -238,6 +239,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ),
               ),
           ],
+          // Palet dompet Pribadi (per HP).
+          ListTile(
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('Warna dompet pribadi'),
+            subtitle: Wrap(
+              key: const Key('wallet-palette'),
+              spacing: 8,
+              children: [
+                for (final p in WalletPalette.values)
+                  ChoiceChip(
+                    label: Text(p.label),
+                    selected: ref.watch(walletPaletteProvider) == p,
+                    avatar: CircleAvatar(backgroundColor: p.primary, radius: 6),
+                    onSelected: (_) =>
+                        ref.read(walletPaletteProvider.notifier).set(p),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );

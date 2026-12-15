@@ -151,6 +151,7 @@ void main() {
           createdAt: DateTime(2026, 11, day),
           updatedAt: DateTime(2026, 11, day),
           isDeleted: false,
+          isPrivate: false,
         );
 
     final rows = [
