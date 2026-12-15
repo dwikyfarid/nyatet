@@ -29,6 +29,7 @@ class TransactionRepository {
     String? rawText,
     String? goalId,
     String? refNo,
+    bool isPrivate = false,
   }) async {
     final id = const Uuid().v4();
     final now = DateTime.now().toUtc();
@@ -53,6 +54,7 @@ class TransactionRepository {
               refNo: Value(refNo),
               txnNo: Value(txnNo),
               goalId: Value(goalId),
+              isPrivate: Value(isPrivate),
               createdAt: now,
               updatedAt: now,
             ),

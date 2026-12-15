@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'v2/tokens.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderOrFamily;
 
@@ -117,12 +119,59 @@ final sessionProvider = StateProvider<Session>(
   ),
 );
 
+/// Dompet yang dibuka: false = Keluarga, true = Pribadi (milik pengguna ini
+/// saja). Semua repository uang, laporan, dan kebijakan akses mengikuti ini.
+final privateWalletProvider = StateProvider<bool>((ref) => false);
+
+/// Palet dompet Pribadi, disimpan per HP.
+class WalletPaletteNotifier extends Notifier<WalletPalette> {
+  static const prefsKey = 'wallet_palette';
+
+  @override
+  WalletPalette build() {
+    _load();
+    return WalletPalette.ungu;
+  }
+
+  Future<void> _load() async {
+    try {
+      final saved = (await SharedPreferences.getInstance()).getString(prefsKey);
+      if (saved != null) state = WalletPalette.parse(saved);
+    } catch (e) {
+      debugPrint('Palet pribadi tak terbaca: $e');
+    }
+  }
+
+  Future<void> set(WalletPalette palette) async {
+    state = palette;
+    try {
+      await (await SharedPreferences.getInstance())
+          .setString(prefsKey, palette.name);
+    } catch (e) {
+      debugPrint('Palet pribadi tak tersimpan: $e');
+    }
+  }
+}
+
+final walletPaletteProvider =
+    NotifierProvider<WalletPaletteNotifier, WalletPalette>(
+  WalletPaletteNotifier.new,
+);
+
 final accessPolicyProvider = Provider<AccessPolicy>(
-  (ref) => ref.watch(sessionProvider).policy,
+  (ref) => ref
+      .watch(sessionProvider)
+      .policy
+      .forWallet(private: ref.watch(privateWalletProvider)),
 );
 
 /// Kata kunci pencarian transaksi (UX-03).
 final searchQueryProvider = StateProvider<String>((ref) => '');
+
+/// Pengguna ini boleh membagi/menuang & mengubah gelas di dompet terbuka.
+final canManagePocketsProvider = Provider<bool>(
+  (ref) => ref.watch(accessPolicyProvider).canManagePockets,
+);
 
 /// Daftar transaksi yang boleh dilihat sesi berjalan.
 final visibleTransactionsProvider = FutureProvider<List<Transaction>>((ref) {
@@ -163,7 +212,10 @@ final categoriesProvider = FutureProvider<List<Category>>((ref) async {
 });
 
 final reportServiceProvider = Provider<ReportService>(
-  (ref) => ReportService(ref.watch(databaseProvider)),
+  (ref) => ReportService(
+    ref.watch(databaseProvider),
+    isPrivate: ref.watch(privateWalletProvider),
+  ),
 );
 
 final allocationRepositoryProvider = Provider<AllocationRepository>(
@@ -185,7 +237,16 @@ final budgetRepositoryProvider = Provider<BudgetRepository>(
 );
 
 /// Setelan keluarga (perkiraan pemasukan, saldo pembuka, cutover kantong).
+/// Di dompet Pribadi, setelan yang sama dibaca dari `private_settings`.
 final familySettingsProvider = Provider<FamilySettingsRepository>(
+  (ref) => FamilySettingsRepository(
+    ref.watch(databaseProvider),
+    isPrivate: ref.watch(privateWalletProvider),
+  ),
+);
+
+/// Setelan keluarga saja (saklar tampil-kantong), apa pun dompet terbuka.
+final householdSettingsProvider = Provider<FamilySettingsRepository>(
   (ref) => FamilySettingsRepository(ref.watch(databaseProvider)),
 );
 
@@ -255,10 +316,13 @@ final pocketEntriesProvider = FutureProvider<List<PocketEntry>>((ref) async {
         ..where((c) => c.type.equals(TransactionType.outFlow))
         ..orderBy([(c) => OrderingTerm.asc(c.name)]))
       .get();
-  final goals = await (db.select(db.goals)
-        ..where((g) => g.isDeleted.equals(false))
-        ..orderBy([(g) => OrderingTerm.asc(g.name)]))
-      .get();
+  // Wishlist hanya di dompet Keluarga.
+  final goals = repo.isPrivate
+      ? const <Goal>[]
+      : await (db.select(db.goals)
+            ..where((g) => g.isDeleted.equals(false))
+            ..orderBy([(g) => OrderingTerm.asc(g.name)]))
+          .get();
   final out = <PocketEntry>[];
   final seen = <PocketId>{};
   for (final c in cats) {
@@ -321,7 +385,8 @@ final pocketActivityProvider = FutureProvider.autoDispose
         ..where((t) => t.isDeleted.equals(false)))
       .get();
   final moves = await (db.select(db.pocketMoves)
-        ..where((m) => m.isDeleted.equals(false)))
+        ..where((m) => m.isDeleted.equals(false))
+        ..where((m) => m.isPrivate.equals(policy.privateWallet)))
       .get();
   bool belongs(Transaction t) => switch (id) {
         Unallocated() => t.type == TransactionType.inFlow,
@@ -365,6 +430,7 @@ final totalKasActivityProvider = FutureProvider.autoDispose<TotalKasActivity>(
     if (cutover == null) return const TotalKasActivity(count: 0, top: []);
     final rows = (await (db.select(db.transactions)
               ..where((t) => t.isDeleted.equals(false))
+              ..where((t) => t.isPrivate.equals(policy.privateWallet))
               ..where((t) => t.type
                   .isIn([TransactionType.inFlow, TransactionType.outFlow])))
             .get())
@@ -462,7 +528,7 @@ class ShowAllocationToChildNotifier extends AsyncNotifier<bool> {
 
   @override
   Future<bool> build() async {
-    final settings = ref.watch(familySettingsProvider);
+    final settings = ref.watch(householdSettingsProvider);
     final synced = await settings.showPocketsToMembers();
     if (synced != null) return synced;
     // Migrasi sekali: saklar lama per HP yang aktif dipindah ke setelan
@@ -484,7 +550,9 @@ class ShowAllocationToChildNotifier extends AsyncNotifier<bool> {
     final previous = state;
     state = AsyncData(value);
     try {
-      await ref.read(familySettingsProvider).save(showPocketsToMembers: value);
+      await ref
+          .read(householdSettingsProvider)
+          .save(showPocketsToMembers: value);
     } catch (_) {
       state = previous;
       rethrow;
@@ -501,6 +569,7 @@ final showAllocationToChildProvider =
 /// saklar aktif.
 final allocationVisibleProvider = Provider<bool>(
   (ref) =>
+      ref.watch(privateWalletProvider) ||
       ref.watch(sessionProvider).isAdmin ||
       (ref.watch(showAllocationToChildProvider).value ?? false),
 );

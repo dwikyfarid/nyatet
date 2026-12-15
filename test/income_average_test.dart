@@ -22,6 +22,7 @@ Transaction _t(DateTime date, double amount,
     isDeleted: deleted,
     createdAt: date.toUtc(),
     updatedAt: date.toUtc(),
+    isPrivate: false,
   );
 }
 

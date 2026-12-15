@@ -67,6 +67,9 @@ class Transactions extends Table {
 
   /// v7: catatan hapus; wajib bila `deleteReason == 'other'`.
   TextColumn get deleteNote => text().nullable()();
+
+  /// v9: dompet Pribadi (Neon 0004). Hanya pemilik yang melihat baris ini.
+  BoolColumn get isPrivate => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
@@ -125,6 +128,9 @@ class Budgets extends Table {
   TextColumn get type => text().withDefault(const Constant('budget'))();
   RealColumn get limitAmount => real().withDefault(const Constant(0))();
   RealColumn get allocatedAmount => real().withDefault(const Constant(0))();
+
+  /// v9: gelas dompet Pribadi.
+  BoolColumn get isPrivate => boolean().withDefault(const Constant(false))();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -259,12 +265,27 @@ class PocketMoves extends Table {
   TextColumn get toPocket => text()();
   TextColumn get memberEmail => text()();
   TextColumn get note => text().nullable()();
+
+  /// v9: tuang di dompet Pribadi.
+  BoolColumn get isPrivate => boolean().withDefault(const Constant(false))();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
   BoolColumn get isDeleted => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// v9: setelan dompet Pribadi milik pengguna ini (saldo awal, cutover).
+/// Bentuk sama dengan [FamilySettings]; tersinkron ke `private_settings`.
+@DataClassName('PrivateSetting')
+class PrivateSettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {key};
 }
 
 /// v7: pengaturan keluarga (key/value) yang ikut tersinkron.
@@ -300,6 +321,7 @@ class SyncMeta extends Table {
     AuditLogs,
     PocketMoves,
     FamilySettings,
+    PrivateSettings,
     SyncQueue,
     SyncMeta,
   ],
@@ -312,7 +334,7 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.memory() => AppDatabase(openMemoryConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -382,8 +404,29 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(goals, goals.rhythm);
             await m.addColumn(goals, goals.rhythmAmount);
           }
+          // Dompet Pribadi (Neon 0004). Dijaga untuk fixture uji lama.
+          if (from < 9) {
+            // pocket_moves yang baru dibuat di langkah v7 sudah berkolom ini.
+            if (await _lacksColumn('transactions', 'is_private')) {
+              await m.addColumn(transactions, transactions.isPrivate);
+            }
+            if (await _lacksColumn('budgets', 'is_private')) {
+              await m.addColumn(budgets, budgets.isPrivate);
+            }
+            if (await _lacksColumn('pocket_moves', 'is_private')) {
+              await m.addColumn(pocketMoves, pocketMoves.isPrivate);
+            }
+            await m.createTable(privateSettings);
+          }
         },
       );
+
+  /// Tabel ada tetapi belum punya [column].
+  Future<bool> _lacksColumn(String table, String column) async {
+    if (!await _hasTable(table)) return false;
+    final rows = await customSelect('PRAGMA table_info($table)').get();
+    return !rows.any((r) => r.read<String>('name') == column);
+  }
 
   Future<bool> _hasTable(String name) async {
     final rows = await customSelect(

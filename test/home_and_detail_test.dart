@@ -30,6 +30,7 @@ Transaction _goalDeposit({String member = 'anak@example.com'}) {
     createdAt: at,
     updatedAt: at,
     isDeleted: false,
+    isPrivate: false,
   );
 }
 

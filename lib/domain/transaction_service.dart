@@ -42,8 +42,10 @@ class TransactionService {
       ..where((t) => t.isDeleted.equals(false))
       ..orderBy([(t) => OrderingTerm.desc(t.date)]);
 
+    // Dompet terbuka saja; pribadi = milik sendiri (Neon 0004).
+    q.where((t) => t.isPrivate.equals(policy.privateWallet));
     // Anggota hanya melihat transaksinya sendiri (D-03).
-    if (!policy.isAdmin) {
+    if (!policy.isAdmin || policy.privateWallet) {
       q.where((t) => t.memberEmail.equals(policy.email));
     }
 
@@ -85,6 +87,7 @@ class TransactionService {
       throw ArgumentError(_goalOutOnly);
     }
     if (type == TransactionType.outFlow && goalId != null) {
+      if (policy.privateWallet) throw ArgumentError(_goalOutOnly);
       if (!policy.isAdmin) throw AccessDenied(_goalSpendAdminOnly);
       final balances = await _pockets.balances(policy);
       final saldo = balances.byPocket[GoalPocket(goalId)] ?? 0;
@@ -93,7 +96,10 @@ class TransactionService {
       }
     }
     // Admin boleh mencatat atas nama anggota; anggota selalu atas namanya.
-    final owner = policy.isAdmin ? (memberEmail ?? policy.email) : policy.email;
+    // Dompet Pribadi selalu atas nama pemiliknya.
+    final owner = policy.isAdmin && !policy.privateWallet
+        ? (memberEmail ?? policy.email)
+        : policy.email;
     return _repo.create(
       date: date,
       type: type,
@@ -104,6 +110,7 @@ class TransactionService {
       note: note,
       merchant: merchant,
       goalId: goalId,
+      isPrivate: policy.privateWallet,
     );
   }
 
@@ -135,6 +142,7 @@ class TransactionService {
       note: note,
       receiptUrl: receiptPath,
       rawText: rawText,
+      isPrivate: policy.privateWallet,
     );
   }
 

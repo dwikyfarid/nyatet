@@ -35,7 +35,7 @@ class PocketDetailScreen extends ConsumerWidget {
           data: (l) => {for (final e in l) e.id.encode(): e.name},
           orElse: () => <String, String>{},
         );
-    final isAdmin = ref.watch(sessionProvider).isAdmin;
+    final isAdmin = ref.watch(canManagePocketsProvider);
     final now = ref.watch(nowProvider)();
 
     String pocketName(String raw) =>

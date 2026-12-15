@@ -18,6 +18,7 @@ import '../v2/number_source_sheet.dart';
 import '../v2/tokens.dart';
 import '../v2/water_icons.dart';
 import '../widgets/pocket_glass.dart';
+import '../widgets/wallet_widgets.dart';
 import 'draft_queue_screen.dart';
 import 'pocket_detail_screen.dart';
 import 'split_screen.dart';
@@ -39,6 +40,7 @@ class CockpitScreen extends ConsumerWidget {
     final allocations = ref.watch(allocationRowsProvider);
     final pending = ref.watch(pendingDraftsProvider);
     final showAlloc = ref.watch(allocationVisibleProvider);
+    final private = ref.watch(privateWalletProvider);
 
     final legacy = <Widget>[
       summary.when(
@@ -125,7 +127,20 @@ class CockpitScreen extends ConsumerWidget {
           children: [
             // Izin notifikasi ditolak/dicabut: satu baris, ketuk → Pengaturan.
             const AutoCaptureBanner(),
+            const WalletSwitch(),
+            const SizedBox(height: 12),
             ...switch (cutover) {
+              // Dompet Pribadi belum dimulai: ketik uang sekarang.
+              AsyncData(value: null) when private => [
+                  const StartPrivateWallet(),
+                ],
+              AsyncData() when private => [
+                  const _PocketHome(),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: AllowanceButton(),
+                  ),
+                ],
               // Sebelum setup kantong: cockpit lama tanpa perubahan.
               AsyncData(value: null) => legacy,
               // Setelah setup: anak tanpa sakelar tetap melihat ringkasan
@@ -661,7 +676,7 @@ class _PocketHome extends ConsumerWidget {
           data: (s) => s.terpakai,
           orElse: () => null,
         );
-    final isAdmin = ref.watch(sessionProvider).isAdmin;
+    final isAdmin = ref.watch(canManagePocketsProvider);
     final game = ref.watch(gamificationProvider).value;
     return balances.when(
       loading: () => const _SkeletonCard(),
@@ -702,6 +717,8 @@ class _PocketHome extends ConsumerWidget {
               _MissionCard(
                 mission: mission,
                 level: game?.level,
+                owner:
+                    ref.watch(privateWalletProvider) ? 'Pribadi' : 'Keluarga',
                 monthName: _monthShort(
                   DateTime.parse('${ref.watch(selectedMonthProvider)}-01'),
                 ).split(' ').first,
@@ -932,8 +949,11 @@ class _MissionCard extends StatelessWidget {
     required this.mission,
     required this.level,
     required this.monthName,
+    required this.owner,
   });
 
+  /// "Keluarga" atau "Pribadi" (dompet terbuka).
+  final String owner;
   final MonthlyMission mission;
   final int? level;
   final String monthName;
@@ -996,7 +1016,7 @@ class _MissionCard extends StatelessWidget {
               ),
               if (level != null)
                 Text(
-                  'Keluarga Lv $level',
+                  '$owner Lv $level',
                   key: const Key('level-keluarga'),
                   style: TextStyle(fontSize: 10, color: t.label),
                 ),

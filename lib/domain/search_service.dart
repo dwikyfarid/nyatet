@@ -58,12 +58,13 @@ class SearchService {
       ..where(
         (t) =>
             t.isDeleted.equals(false) &
+            t.isPrivate.equals(policy.privateWallet) &
             (_contains(t.merchant, like) |
                 _contains(t.note, like) |
                 _contains(t.refNo, like) |
                 _contains(t.account, like)) &
             // Hanya anggota melihat transaksinya sendiri.
-            (policy.isAdmin
+            (policy.isAdmin && !policy.privateWallet
                 ? const Constant(true)
                 : t.memberEmail.equals(policy.email)),
       )

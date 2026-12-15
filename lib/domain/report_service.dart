@@ -79,9 +79,12 @@ class GroupTotal {
 /// Laporan F8/F10 yang dihitung dari database lokal, sehingga cockpit dan
 /// drill-down tetap jalan offline (D-16: total atas = jumlah baris di bawah).
 class ReportService {
-  ReportService(this._db);
+  ReportService(this._db, {this.isPrivate = false});
 
   final AppDatabase _db;
+
+  /// Dompet Pribadi: alokasi dari gelas pribadi.
+  final bool isPrivate;
 
   /// `2026-11`
   static String monthKey(DateTime date) {
@@ -111,9 +114,10 @@ class ReportService {
         (t) =>
             t.isDeleted.equals(false) &
             t.date.isBiggerOrEqualValue(start) &
-            t.date.isSmallerThanValue(end),
+            t.date.isSmallerThanValue(end) &
+            t.isPrivate.equals(policy.privateWallet),
       );
-    if (!policy.isAdmin) {
+    if (!policy.isAdmin || policy.privateWallet) {
       q.where((t) => t.memberEmail.equals(policy.email));
     }
     if (basket != null) {
@@ -166,9 +170,10 @@ class ReportService {
         (t) =>
             t.isDeleted.equals(false) &
             t.date.isBiggerOrEqualValue(s) &
-            t.date.isSmallerThanValue(e),
+            t.date.isSmallerThanValue(e) &
+            t.isPrivate.equals(policy.privateWallet),
       );
-    if (!policy.isAdmin) {
+    if (!policy.isAdmin || policy.privateWallet) {
       q.where((t) => t.memberEmail.equals(policy.email));
     }
     q.orderBy([(t) => OrderingTerm.asc(t.date)]);
@@ -263,7 +268,9 @@ class ReportService {
     final rows = await (_db.select(_db.budgets)
           ..where(
             (b) =>
-                b.month.equals(monthKey) & b.type.equals(BudgetType.allocation),
+                b.month.equals(monthKey) &
+                b.isPrivate.equals(isPrivate) &
+                b.type.equals(BudgetType.allocation),
           ))
         .get();
     return rows.fold<double>(0, (sum, b) => sum + b.allocatedAmount);

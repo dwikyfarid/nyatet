@@ -7,11 +7,18 @@ import '../../data/sync/sync_transport.dart';
 /// Setelan keluarga (key/value) yang ikut tersinkron: perkiraan pemasukan,
 /// saldo pembuka kantong, waktu mulai kantong (cutover), dan saklar
 /// "tampilkan kantong ke anggota".
+///
+/// Dengan [isPrivate] = true, repository yang sama membaca/menulis setelan
+/// dompet Pribadi pengguna ini (`private_settings`), sehingga kantong,
+/// laporan, dan alokasi bisa memakai alur yang sama untuk kedua dompet.
 class FamilySettingsRepository {
   /// Membuat repository di atas [db].
-  FamilySettingsRepository(this._db);
+  FamilySettingsRepository(this._db, {this.isPrivate = false});
 
   final AppDatabase _db;
+
+  /// Dompet Pribadi (bukan keluarga). Semua repository turunan ikut ini.
+  final bool isPrivate;
 
   /// Kunci perkiraan pemasukan bulanan.
   static const String incomeEstimateKey = 'income_estimate';
@@ -66,6 +73,27 @@ class FamilySettingsRepository {
     await _db.transaction(() async {
       final now = DateTime.now().toUtc();
       for (final e in values.entries) {
+        if (isPrivate) {
+          // Saklar tampil-kantong hanya milik dompet keluarga.
+          if (e.key == showPocketsToMembersKey) continue;
+          await _db.into(_db.privateSettings).insertOnConflictUpdate(
+                PrivateSettingsCompanion(
+                  key: Value(e.key),
+                  value: Value(e.value),
+                  updatedAt: Value(now),
+                ),
+              );
+          final saved = await (_db.select(_db.privateSettings)
+                ..where((s) => s.key.equals(e.key)))
+              .getSingle();
+          await _db.enqueueSync(
+            tableName: 'private_settings',
+            rowId: e.key,
+            action: SyncOp.update,
+            payload: privateSettingToMap(saved),
+          );
+          continue;
+        }
         await _db.into(_db.familySettings).insertOnConflictUpdate(
               FamilySettingsCompanion(
                 key: Value(e.key),
@@ -87,6 +115,13 @@ class FamilySettingsRepository {
   }
 
   Future<String?> _read(String key) async {
+    if (isPrivate) {
+      if (key == showPocketsToMembersKey) return null;
+      final own = await (_db.select(_db.privateSettings)
+            ..where((s) => s.key.equals(key)))
+          .getSingleOrNull();
+      return own?.value;
+    }
     final row = await (_db.select(_db.familySettings)
           ..where((s) => s.key.equals(key)))
         .getSingleOrNull();

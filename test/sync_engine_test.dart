@@ -441,5 +441,6 @@ Transaction _tx({
     createdAt: DateTime.utc(2026, 11, 25),
     updatedAt: updatedAt,
     isDeleted: false,
+    isPrivate: false,
   );
 }

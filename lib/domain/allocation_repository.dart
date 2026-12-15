@@ -93,6 +93,9 @@ class AllocationRepository {
   final PocketRepository _pockets;
   final FamilySettingsRepository _settings;
 
+  /// Dompet Pribadi: gelas pribadi pengguna ini.
+  bool get isPrivate => _settings.isPrivate;
+
   // ---------------------------------------------------------------------
   // Alokasi per kategori per bulan
   // ---------------------------------------------------------------------
@@ -101,7 +104,9 @@ class AllocationRepository {
     return (_db.select(_db.budgets)
           ..where(
             (b) =>
-                b.month.equals(monthKey) & b.type.equals(BudgetType.allocation),
+                b.month.equals(monthKey) &
+                b.isPrivate.equals(isPrivate) &
+                b.type.equals(BudgetType.allocation),
           ))
         .get();
   }
@@ -119,7 +124,7 @@ class AllocationRepository {
     required String categoryId,
     required double amount,
   }) async {
-    final decision = policy.canManageCategories();
+    final decision = policy.canManageAllocations();
     if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
     if (amount < 0) {
       throw AllocationRuleViolation('Alokasi tidak boleh negatif');
@@ -156,6 +161,7 @@ class AllocationRepository {
               categoryId: categoryId,
               type: const Value(BudgetType.allocation),
               allocatedAmount: Value(amount),
+              isPrivate: Value(isPrivate),
               updatedAt: Value(now),
             ),
           );
@@ -210,7 +216,7 @@ class AllocationRepository {
     required String fromMonthKey,
     required String toMonthKey,
   }) async {
-    final decision = policy.canManageCategories();
+    final decision = policy.canManageAllocations();
     if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
     if (fromMonthKey == toMonthKey) {
       throw AllocationRuleViolation('Bulan asal dan tujuan sama');
@@ -250,6 +256,7 @@ class AllocationRepository {
                   categoryId: s.categoryId,
                   type: const Value(BudgetType.allocation),
                   allocatedAmount: Value(s.allocatedAmount),
+                  isPrivate: Value(isPrivate),
                   updatedAt: Value(now),
                 ),
               );

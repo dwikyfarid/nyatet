@@ -166,6 +166,8 @@ class SyncEngine {
         await _applyPocketMove(row);
       case 'family_settings':
         await _applyFamilySetting(row);
+      case 'private_settings':
+        await _applyPrivateSetting(row);
       case 'config_parser':
         await _applyConfigParser(row);
       default:
@@ -302,6 +304,21 @@ class SyncEngine {
     if (remoteAt != null && !remoteAt.isAfter(local.updatedAt.toUtc())) return;
     await (_db.update(_db.familySettings)..where((s) => s.key.equals(key)))
         .write(familySettingFromMap(row));
+  }
+
+  Future<void> _applyPrivateSetting(Map<String, Object?> row) async {
+    final key = row['key']! as String;
+    final local = await (_db.select(_db.privateSettings)
+          ..where((s) => s.key.equals(key)))
+        .getSingleOrNull();
+    if (local == null) {
+      await _db.into(_db.privateSettings).insert(privateSettingFromMap(row));
+      return;
+    }
+    final remoteAt = _updatedAt(row);
+    if (remoteAt != null && !remoteAt.isAfter(local.updatedAt.toUtc())) return;
+    await (_db.update(_db.privateSettings)..where((s) => s.key.equals(key)))
+        .write(privateSettingFromMap(row));
   }
 
   Future<void> _applyConfigParser(Map<String, Object?> row) async {

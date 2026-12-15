@@ -128,7 +128,10 @@ class _NyatetAppState extends ConsumerState<NyatetApp> {
       title: 'Nyatet',
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
-      theme: NyatetTheme.light(),
+      // Dompet Pribadi memakai palet pilihan pengguna (default ungu).
+      theme: ref.watch(privateWalletProvider)
+          ? NyatetTheme.private(ref.watch(walletPaletteProvider))
+          : NyatetTheme.light(),
       // Web: layar lebar tetap tampil selebar HP supaya tata letak sama.
       builder: kIsWeb
           ? (context, child) => ColoredBox(

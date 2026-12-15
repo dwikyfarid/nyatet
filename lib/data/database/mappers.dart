@@ -58,6 +58,7 @@ Map<String, Object?> transactionToMap(Transaction t) => {
       'txn_no': t.txnNo,
       'delete_reason': t.deleteReason,
       'delete_note': t.deleteNote,
+      'is_private': t.isPrivate,
       'created_at': _iso(t.createdAt),
       'updated_at': _iso(t.updatedAt),
       'is_deleted': t.isDeleted,
@@ -82,6 +83,7 @@ TransactionsCompanion transactionFromMap(Map<String, Object?> m) {
     txnNo: Value(_emptyToNull(m['txn_no'])),
     deleteReason: Value(_emptyToNull(m['delete_reason'])),
     deleteNote: Value(_emptyToNull(m['delete_note'])),
+    isPrivate: Value((m['is_private'] as bool?) ?? false),
     createdAt: Value(_parseIso(m['created_at']) ?? DateTime.now().toUtc()),
     updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
     isDeleted: Value((m['is_deleted'] as bool?) ?? false),
@@ -152,6 +154,7 @@ Map<String, Object?> budgetToMap(Budget b) => {
       'type': b.type,
       'limit_amount': b.limitAmount,
       'allocated_amount': b.allocatedAmount,
+      'is_private': b.isPrivate,
       'updated_at': _iso(b.updatedAt),
     };
 
@@ -162,6 +165,7 @@ BudgetsCompanion budgetFromMap(Map<String, Object?> m) => BudgetsCompanion(
       type: Value((m['type'] as String?) ?? BudgetType.limit),
       limitAmount: Value(((m['limit_amount'] as num?) ?? 0).toDouble()),
       allocatedAmount: Value(((m['allocated_amount'] as num?) ?? 0).toDouble()),
+      isPrivate: Value((m['is_private'] as bool?) ?? false),
       updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
     );
 
@@ -241,6 +245,7 @@ Map<String, Object?> pocketMoveToMap(PocketMove p) => {
       'to_pocket': p.toPocket,
       'member_email': p.memberEmail,
       'note': p.note,
+      'is_private': p.isPrivate,
       'created_at': _iso(p.createdAt),
       'updated_at': _iso(p.updatedAt),
       'is_deleted': p.isDeleted,
@@ -255,6 +260,7 @@ PocketMovesCompanion pocketMoveFromMap(Map<String, Object?> m) =>
       toPocket: Value(m['to_pocket']! as String),
       memberEmail: Value(m['member_email']! as String),
       note: Value(_emptyToNull(m['note'])),
+      isPrivate: Value((m['is_private'] as bool?) ?? false),
       createdAt: Value(_parseIso(m['created_at']) ?? DateTime.now().toUtc()),
       updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
       isDeleted: Value((m['is_deleted'] as bool?) ?? false),
@@ -272,6 +278,23 @@ Map<String, Object?> familySettingToMap(FamilySetting s) => {
 
 FamilySettingsCompanion familySettingFromMap(Map<String, Object?> m) =>
     FamilySettingsCompanion(
+      key: Value(m['key']! as String),
+      value: Value((m['value'] as String?) ?? ''),
+      updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),
+    );
+
+// ---------------------------------------------------------------------------
+// private_settings (dompet Pribadi; server mengisi user_id = auth.uid())
+// ---------------------------------------------------------------------------
+
+Map<String, Object?> privateSettingToMap(PrivateSetting s) => {
+      'key': s.key,
+      'value': s.value,
+      'updated_at': _iso(s.updatedAt),
+    };
+
+PrivateSettingsCompanion privateSettingFromMap(Map<String, Object?> m) =>
+    PrivateSettingsCompanion(
       key: Value(m['key']! as String),
       value: Value((m['value'] as String?) ?? ''),
       updatedAt: Value(_parseIso(m['updated_at']) ?? DateTime.now().toUtc()),

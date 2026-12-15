@@ -78,7 +78,9 @@ class BudgetRepository {
     final allocations = await (_db.select(_db.budgets)
           ..where(
             (b) =>
-                b.month.equals(monthKey) & b.type.equals(BudgetType.allocation),
+                b.month.equals(monthKey) &
+                b.isPrivate.equals(policy.privateWallet) &
+                b.type.equals(BudgetType.allocation),
           ))
         .get();
     final allocationByCategory = {
