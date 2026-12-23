@@ -167,6 +167,8 @@ void main() {
       -200,
       scrollable: find.byType(Scrollable).first,
     );
+    await t.ensureVisible(find.text('Keluarga'));
+    await t.pump();
     await t.tap(find.text('Keluarga'));
     await settleScreen(t, h);
     expect(h.container.read(privateWalletProvider), isFalse);

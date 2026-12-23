@@ -87,6 +87,16 @@ class DraftRepository {
     ));
   }
 
+  /// Batalkan simpan: draf kembali menunggu. Transaksinya dibatalkan terpisah.
+  Future<void> undoSave(String draftId) async {
+    await (_db.update(_db.transactionDrafts)
+          ..where((t) => t.id.equals(draftId)))
+        .write(const TransactionDraftsCompanion(
+      status: Value(DraftStatus.pending),
+      savedTxnId: Value(null),
+    ));
+  }
+
   Future<void> setCategory(String draftId, String categoryId) async {
     await (_db.update(_db.transactionDrafts)
           ..where((t) => t.id.equals(draftId)))

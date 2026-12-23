@@ -17,7 +17,10 @@ import 'split_screen.dart';
 /// U3 — Catat (D-18/D-66): keypad sendiri, grid kategori 4×2, area field
 /// bisa digulir, keypad + Simpan freeze. Target ketuk ≥48dp.
 class QuickAddScreen extends ConsumerStatefulWidget {
-  const QuickAddScreen({super.key});
+  const QuickAddScreen({super.key, this.initialCategoryId});
+
+  /// Kategori keluar yang langsung terpilih (dibuka dari gelas).
+  final String? initialCategoryId;
 
   @override
   ConsumerState<QuickAddScreen> createState() => _QuickAddScreenState();
@@ -26,7 +29,7 @@ class QuickAddScreen extends ConsumerStatefulWidget {
 class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   String _amount = '';
   String _type = TransactionType.outFlow;
-  String? _categoryId;
+  late String? _categoryId = widget.initialCategoryId;
   bool _fromGoal = false;
   String? _goalId;
   DateTime _date = DateTime.now();

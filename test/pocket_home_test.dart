@@ -155,6 +155,8 @@ void main() {
     });
     await t.tap(find.text('Makan'));
     await settleScreen(t, h);
+    await t.tap(find.text('Riwayat'));
+    await settleScreen(t, h);
     expect(find.byType(PocketDetailScreen), findsOneWidget);
     expect(find.text('Milik bapak'), findsOneWidget);
     expect(find.text('Milik anak'), findsOneWidget);
@@ -183,6 +185,8 @@ void main() {
     expect(find.textContaining('Total kas'), findsOneWidget);
     expect(find.text('Makan'), findsOneWidget);
     await t.tap(find.text('Makan'));
+    await settleScreen(t, h);
+    await t.tap(find.text('Riwayat'));
     await settleScreen(t, h);
     expect(find.text('Milik anak'), findsOneWidget);
     expect(find.text('Milik bapak'), findsNothing);
