@@ -14,6 +14,7 @@ import '../v2/day_grouped_list.dart';
 import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
 import '../v2/tetes_style.dart';
+import '../widgets/kamus_button.dart';
 import '../widgets/quick_record.dart';
 import '../widgets/tetes.dart';
 import '../widgets/tetes_controls.dart';
@@ -186,6 +187,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               child: const Icon(Icons.filter_list_rounded),
             ),
           ),
+        if (!searching) const KamusButton(),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -532,7 +534,7 @@ class _FilterPanel extends ConsumerWidget {
       String title,
       StateProvider<T?> provider,
       T? value,
-      List<(T, String, Vessel?)> items,
+      List<(T, String, GlassLook?)> items,
     ) =>
         TetesChoices(title, [
           for (final (item, label, vessel) in items)
@@ -575,7 +577,11 @@ class _FilterPanel extends ConsumerWidget {
                   ]),
                   group('Gelas', txCategoryFilterProvider, category, [
                     for (final c in categories)
-                      (c.id, c.name, Vessel.forTxn(c.type, c.name)),
+                      (
+                        c.id,
+                        c.name,
+                        ref.watch(glassLooksProvider).txn(c.type, c.name)
+                      ),
                   ]),
                   group('Siapa', txMemberFilterProvider, member, [
                     for (final email

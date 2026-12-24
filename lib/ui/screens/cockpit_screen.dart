@@ -896,6 +896,9 @@ class _PocketHome extends ConsumerWidget {
                               game?.stars[categoryId] ?? 0,
                             _ => 0,
                           },
+                          look: e.id is CategoryPocket
+                              ? ref.watch(glassLooksProvider).glass(e.name)
+                              : null,
                           onTap: () => openGlass(context, e),
                         ),
                       ),
@@ -1065,6 +1068,26 @@ class _MissionCard extends StatelessWidget {
   }
 }
 
+/// Membuka asal Total kas dari layar lain (Kamus Tetes).
+Future<void> showTotalKas(BuildContext context, WidgetRef ref) async {
+  final sub = ref.listenManual(pocketBalancesProvider.future, (_, __) {});
+  final list = ref.listenManual(pocketEntriesProvider.future, (_, __) {});
+  try {
+    final balances = await sub.read();
+    final entries = await list.read();
+    if (!context.mounted) return;
+    await _openTotalKas(context, ref, balances, entries);
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Total kas belum bisa dibuka. Coba lagi.'),
+    ));
+  } finally {
+    sub.close();
+    list.close();
+  }
+}
+
 /// Sheet asal-usul Total kas (sejak awal pemakaian kantong).
 Future<void> _openTotalKas(
   BuildContext context,
@@ -1107,7 +1130,11 @@ Future<void> _openTotalKas(
             t.type == TransactionType.inFlow ? t.amount : -t.amount,
           ),
       ],
-      onOpenTransactions: () => openTransactionsWithFilter(ref),
+      onOpenTransactions: () {
+        openTransactionsWithFilter(ref);
+        // Dari Kamus Tetes, layar kamusnya ikut ditutup.
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      },
     ),
   );
 }

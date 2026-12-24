@@ -36,7 +36,7 @@ Future<void> _seed(AppDatabase db, {bool cutover = true}) async {
 }
 
 Future<void> _tap(WidgetTester t, String text) async {
-  await t.tap(find.widgetWithText(OutlinedButton, text));
+  await t.tap(find.byKey(Key('angka-$text')));
   await t.pump(const Duration(milliseconds: 50));
 }
 

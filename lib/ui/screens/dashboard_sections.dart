@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/database/app_database.dart';
 import '../../domain/period_report.dart';
 import '../../domain/report_service.dart';
 import '../format.dart';
@@ -192,6 +193,7 @@ class DashboardGroupSection extends ConsumerWidget {
     final groups = ref
         .watch(dashboardGroupsProvider((view: view, anchor: anchor, per: per)));
     final names = ref.watch(memberNamesProvider).value ?? const {};
+    final looks = ref.watch(glassLooksProvider);
 
     LevelDrillArgs drill(GroupTotal g, String label) => switch (per) {
           LihatPer.anggota =>
@@ -207,8 +209,8 @@ class DashboardGroupSection extends ConsumerWidget {
           per == LihatPer.anggota ? memberLabel(names, g.id) : g.label;
       final vessel = switch (per) {
         LihatPer.anggota => null,
-        LihatPer.kategori => Vessel.forName(g.label),
-        LihatPer.pemasukan => Vessel.lumbung,
+        LihatPer.kategori => looks.glass(g.label),
+        LihatPer.pemasukan => looks.txn(TransactionType.inFlow, null),
       };
       return TetesBarRow(
         key: Key('group-${g.id}'),
@@ -216,7 +218,7 @@ class DashboardGroupSection extends ConsumerWidget {
         amount: g.total,
         share: max <= 0 ? 0 : g.total / max,
         vessel: vessel,
-        tone: vessel?.tone ?? _memberTones[i % _memberTones.length],
+        tone: vessel == null ? _memberTones[i % _memberTones.length] : null,
         onTap: () => onGroup(drill(g, label)),
       );
     }

@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -9,6 +9,8 @@ import '../../data/remote/neon_auth_client.dart';
 import '../../data/remote/platform/browser_nav.dart';
 import '../../domain/onboarding/onboarding_step.dart';
 import '../providers.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/tetes_controls.dart';
 import 'step_screens.dart';
 
 /// Pesan gagal masuk, dengan kode singkat supaya penyebabnya bisa dilacak.
@@ -75,12 +77,26 @@ class _SignInStepState extends ConsumerState<SignInStep> {
   }
 
   @override
-  Widget build(BuildContext context) => StepScaffold(
+  Widget build(BuildContext context) => SignInScene(
+        onSignIn: _busy ? null : (kIsWeb ? _signInWeb : _signIn),
+      );
+}
+
+/// Tampilan masuk; [onSignIn] null = sedang masuk.
+class SignInScene extends StatelessWidget {
+  const SignInScene({super.key, required this.onSignIn});
+
+  final VoidCallback? onSignIn;
+
+  @override
+  Widget build(BuildContext context) => SkyScene(
         step: OnboardingStep.signIn,
-        body: 'Masuk dengan akun Google untuk menyimpan catatan keluarga.',
+        title: 'nyatet',
+        text: 'Catat uang keluarga, setetes demi setetes.',
         actions: [
           FilledButton(
-            onPressed: _busy ? null : (kIsWeb ? _signInWeb : _signIn),
+            style: tetesPill(Colors.white, TetesStyle.ink),
+            onPressed: onSignIn,
             child: const Text('Masuk dengan Google'),
           ),
         ],

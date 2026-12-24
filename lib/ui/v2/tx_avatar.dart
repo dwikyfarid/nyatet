@@ -1,13 +1,15 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
 import '../format.dart';
+import '../providers.dart';
 import '../widgets/vessel.dart';
 import 'tetes_style.dart';
 
 /// Gambar satu transaksi: wadah gelasnya, atau panah tukar untuk Pindah.
-class TxnIcon extends StatelessWidget {
+class TxnIcon extends ConsumerWidget {
   const TxnIcon({super.key, required this.type, this.category, this.size = 40});
 
   final String type;
@@ -15,7 +17,7 @@ class TxnIcon extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => ExcludeSemantics(
+  Widget build(BuildContext context, WidgetRef ref) => ExcludeSemantics(
         child: type == TransactionType.transfer
             ? Container(
                 width: size,
@@ -31,7 +33,10 @@ class TxnIcon extends StatelessWidget {
                   color: SkyColors.of(context).deep,
                 ),
               )
-            : VesselIcon(Vessel.forTxn(type, category), size: size),
+            : VesselIcon.look(
+                ref.watch(glassLooksProvider).txn(type, category),
+                size: size,
+              ),
       );
 }
 

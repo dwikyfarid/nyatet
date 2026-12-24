@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,7 +11,15 @@ import '../format.dart';
 import '../providers.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
+import '../v2/state_views.dart';
+import '../v2/tetes_style.dart';
 import '../v2/tokens.dart';
+import '../widgets/kamus_button.dart';
+import '../widgets/amount_dialog.dart';
+import '../widgets/glass_picker.dart';
+import '../widgets/quick_record.dart';
+import '../widgets/tetes_controls.dart';
+import '../widgets/vessel.dart';
 import 'budget_screen.dart';
 import 'cockpit_screen.dart';
 
@@ -51,154 +61,401 @@ List<AllocationLine> sortAllocationLines(Iterable<AllocationLine> lines) {
     });
 }
 
-/// L4 — Alokasi dana per kategori (F10, U6). Alokasi = rencana bulan ini yang
-/// mengisi kantong kategori. "Belum dialokasikan" mengikuti D-15/D-19.
-class AllocationScreen extends ConsumerWidget {
+/// L4 — Atur gelas (F10): jatah tiap gelas bulan ini. "Belum dijatah"
+/// mengikuti D-15/D-19. Perubahan dikumpulkan dulu, lalu disimpan sekaligus.
+class AllocationScreen extends ConsumerStatefulWidget {
   const AllocationScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AllocationScreen> createState() => _AllocationScreenState();
+}
+
+class _AllocationScreenState extends ConsumerState<AllocationScreen> {
+  /// Jatah yang diubah tetapi belum disimpan, per kategori.
+  final Map<String, double> _draft = {};
+  bool _saving = false;
+
+  /// Menyimpan semua perubahan; false = ada yang ditolak.
+  Future<bool> _save(BuildContext context, Map<String, double> saved) async {
+    final recorder = QuickRecorder.of(context);
+    final repo = ref.read(allocationRepositoryProvider);
+    final policy = ref.read(accessPolicyProvider);
+    final month = ref.read(selectedMonthProvider);
+    setState(() => _saving = true);
+    double change(String id) => _draft[id]! - (saved[id] ?? 0);
+    // Yang turun dulu, supaya yang naik kebagian tempat.
+    final order = _draft.keys.toList()
+      ..sort((a, b) => change(a).compareTo(change(b)));
+    String? refused;
+    var planned = false;
+    try {
+      for (final id in order) {
+        final result = await repo.setAllocation(
+          policy: policy,
+          monthKey: month,
+          categoryId: id,
+          amount: _draft[id]!,
+        );
+        planned = planned || result.planned;
+        _draft.remove(id);
+      }
+    } on AllocationRuleViolation catch (e) {
+      refused = e.message;
+    } finally {
+      ref.refreshMoneyProviders();
+      if (mounted) setState(() => _saving = false);
+    }
+    if (refused == null) {
+      recorder.hint(planned
+          ? 'Disimpan sebagai rencana, uangnya belum masuk'
+          : 'Jatah gelas disimpan');
+    } else {
+      recorder.warn('Belum disimpan: $refused');
+    }
+    return refused == null;
+  }
+
+  Future<void> _leave(BuildContext context, Map<String, double> saved) async {
+    final navigator = Navigator.of(context);
+    final keep = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text('Simpan perubahan?', style: TetesStyle.title(21)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialog).pop(false),
+            child: const Text('Buang'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    if (keep == null || !context.mounted) return;
+    if (keep) {
+      if (!await _save(context, saved)) return;
+    } else {
+      setState(_draft.clear);
+    }
+    navigator.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final monthKey = ref.watch(selectedMonthProvider);
     final month = DateTime.parse('$monthKey-01');
     final summary = ref.watch(cashSummaryProvider);
     final allocations = ref.watch(allocationRowsProvider);
-    final unallocated = ref.watch(unallocatedProvider);
     final categories = ref.watch(categoriesProvider);
-    final spend = ref.watch(categorySpendProvider);
-    final session = ref.watch(sessionProvider);
+    final spend = ref.watch(categorySpendProvider).value ?? const {};
     final canManage = ref.watch(canManagePocketsProvider);
     final private = ref.watch(privateWalletProvider);
-    final t = NyatetTokens.of(context);
+    final manage = ref.watch(sessionProvider).isAdmin && !private;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Atur gelas'),
-        actions: [
-          NyatetDateField(
-            label: 'Bulan',
-            value: month,
-            monthOnly: true,
-            onPicked: (picked) => ref
-                .read(selectedMonthProvider.notifier)
-                .state = ReportService.monthKey(picked),
+    final saved = {
+      for (final b in allocations.value ?? const <Budget>[])
+        b.categoryId: b.allocatedAmount,
+    };
+    final lines = sortAllocationLines([
+      // D-34: hanya kategori keluar.
+      for (final c in categories.value ?? const <Category>[])
+        if (c.type == TransactionType.outFlow)
+          AllocationLine(
+            category: c,
+            allocation: saved[c.id],
+            spent: spend[c.id] ?? 0,
           ),
-          if (session.isAdmin && !private)
-            IconButton(
-              tooltip: 'Kategori',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const BudgetScreen(),
-                ),
-              ),
-              icon: const Icon(Icons.edit_outlined),
-            ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Kartu atas tetap (freeze); hanya daftar yang menggulir.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: summary.when(
-              loading: () => const LinearProgressIndicator(),
-              error: (e, _) => Text('Ringkasan gagal: $e'),
-              data: (s) => allocations.when(
-                loading: () => const LinearProgressIndicator(),
-                error: (e, _) => Text('Alokasi gagal: $e'),
-                data: (rows) => _TopCard(
-                  summary: s,
-                  allocationTotal: rows.fold<double>(
-                    0,
-                    (sum, b) => sum + b.allocatedAmount,
+    ]);
+    double limitOf(String id) => _draft[id] ?? saved[id] ?? 0;
+    final total = {...saved, ..._draft}.values.fold(0.0, (a, b) => a + b);
+    final failed =
+        summary.hasError || allocations.hasError || categories.hasError;
+    final ready = summary.hasValue && allocations.hasValue;
+
+    return TetesPage(
+      bottom: !canManage || lines.isEmpty
+          ? null
+          : Builder(
+              builder: (context) => SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: FilledButton(
+                    key: const Key('alokasi-simpan'),
+                    style: tetesPill(TetesStyle.gold, TetesStyle.ink),
+                    onPressed: _draft.isEmpty || _saving
+                        ? null
+                        : () => _save(context, saved),
+                    child: const Text('Simpan'),
                   ),
-                  unallocated: unallocated.maybeWhen(
-                    data: (v) => v,
-                    orElse: () => null,
-                  ),
-                  month: month,
-                  editable: canManage,
                 ),
               ),
             ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              children: [
-                if (canManage && !private) const _IncomeAverageCard(),
-                if (!canManage)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      'Hanya admin yang bisa mengubah alokasi',
-                      style: TextStyle(fontSize: 12, color: t.label),
+      body: Builder(
+        builder: (context) => PopScope(
+          canPop: _draft.isEmpty,
+          onPopInvokedWithResult: (popped, _) {
+            if (!popped) _leave(context, saved);
+          },
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              SkyHeader(
+                title: SkyHeader.heading('Atur gelas'),
+                mascot: false,
+                actions: [
+                  NyatetDateField(
+                    label: 'Bulan',
+                    value: month,
+                    monthOnly: true,
+                    onPicked: (picked) {
+                      setState(_draft.clear);
+                      ref.read(selectedMonthProvider.notifier).state =
+                          ReportService.monthKey(picked);
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(NyatetDateField.monthLabel(month),
+                              style: TetesStyle.title(16, color: Colors.white)),
+                          const Icon(Icons.arrow_drop_down_rounded,
+                              color: Colors.white),
+                        ],
+                      ),
                     ),
                   ),
-                categories.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Text('Kategori gagal dimuat: $e'),
-                  data: (cats) => allocations.when(
-                    loading: () => const SizedBox.shrink(),
-                    error: (e, _) => Text('Alokasi gagal: $e'),
-                    data: (rows) {
-                      final spentOf = spend.maybeWhen(
-                        data: (m) => m,
-                        orElse: () => const <String, double>{},
-                      );
-                      // D-34: hanya kategori keluar.
-                      final lines = sortAllocationLines([
-                        for (final c in cats
-                            .where((c) => c.type == TransactionType.outFlow))
-                          AllocationLine(
-                            category: c,
-                            allocation: rows
-                                .where((b) => b.categoryId == c.id)
-                                .map((b) => b.allocatedAmount)
-                                .firstOrNull,
-                            spent: spentOf[c.id] ?? 0,
-                          ),
-                      ]);
-                      if (lines.isEmpty) {
-                        return const Text('Belum ada kategori pengeluaran');
-                      }
-                      return Card(
-                        margin: EdgeInsets.zero,
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < lines.length; i++) ...[
-                              if (i > 0) Divider(height: 1, color: t.divider),
-                              _AllocationRow(
-                                line: lines[i],
-                                editable: canManage,
-                                allocationTotal: rows.fold<double>(
-                                  0,
-                                  (sum, b) => sum + b.allocatedAmount,
-                                ),
-                                masuk: summary.maybeWhen(
-                                  data: (s) => s.masuk,
-                                  orElse: () => 0.0,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+                  if (manage)
+                    IconButton(
+                      tooltip: 'Kelola gelas',
+                      color: Colors.white,
+                      onPressed: () => Navigator.of(context).push(
+                          tetesRoute<void>(context, const BudgetScreen())),
+                      icon: const Icon(Icons.grid_view_rounded),
+                    ),
+                  const KamusButton(),
+                ],
+                child: !ready
+                    ? const SizedBox(height: 96)
+                    : _Unassigned(
+                        masuk: summary.value!.masuk,
+                        wishlist: summary.value!.disisihkan,
+                        total: total,
+                        month: month,
+                        parts: [
+                          for (final l in lines)
+                            (l.category.name, limitOf(l.category.id)),
+                        ],
+                      ),
+              ),
+              if (failed)
+                NyatetErrorSection(
+                  message: 'Jatah gagal dimuat',
+                  onRetry: () => ref
+                    ..invalidate(categoriesProvider)
+                    ..refreshMoneyProviders(),
                 ),
-              ],
-            ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (canManage)
+                      FilledButton(
+                        key: const Key('alokasi-salin'),
+                        style:
+                            tetesPill(kTetesSoft, SkyColors.of(context).deep),
+                        onPressed: () async {
+                          if (await _copyFromPrevious(context, ref, month) &&
+                              mounted) {
+                            setState(_draft.clear);
+                          }
+                        },
+                        child: Text('Salin dari '
+                            '${NyatetDateField.monthLabel(_previous(month))}'),
+                      )
+                    else
+                      Text(
+                        'Hanya admin yang bisa mengubah jatah',
+                        style: TetesStyle.body(15, color: TetesStyle.grey),
+                      ),
+                    if (canManage && !private) const _IncomeAverageCard(),
+                    const SizedBox(height: 8),
+                    if (categories.hasValue && lines.isEmpty)
+                      Text('Belum ada gelas',
+                          style: TetesStyle.body(15, color: TetesStyle.grey)),
+                    for (final l in lines)
+                      _GlassRow(
+                        line: AllocationLine(
+                          category: l.category,
+                          allocation: _draft[l.category.id] ?? l.allocation,
+                          spent: l.spent,
+                        ),
+                        onChanged: !canManage || _saving
+                            ? null
+                            : (v) => setState(() {
+                                  final id = l.category.id;
+                                  v == (saved[id] ?? 0)
+                                      ? _draft.remove(id)
+                                      : _draft[id] = v;
+                                }),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// Saran "Rata-rata pemasukan Rp X · Pakai": median 3 bulan penuh terakhir,
-/// disimpan sebagai perkiraan pemasukan. Tersembunyi bila belum ada bulan
-/// penuh atau perkiraan sudah sama.
+/// "Belum dijatah" dan batang isi per gelas. Ketuk = hitungannya.
+class _Unassigned extends ConsumerWidget {
+  const _Unassigned({
+    required this.masuk,
+    required this.wishlist,
+    required this.total,
+    required this.month,
+    required this.parts,
+  });
+
+  final double masuk;
+  final double wishlist;
+  final double total;
+  final DateTime month;
+  final List<(String, double)> parts;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final looks = ref.watch(glassLooksProvider);
+    final left = masuk - total - wishlist;
+    final over = left < 0;
+    final whole = math.max(masuk, total + wishlist);
+    final label = over ? 'Lewat dari uang masuk' : 'Belum dijatah';
+    int flex(double v) =>
+        whole <= 0 ? 0 : (math.max(0.0, v) / whole * 1000).round();
+    final period = NyatetDateField.monthLabel(month);
+    // Gelas nonaktif tidak tampil di daftar, tetapi jatahnya ikut dihitung.
+    final hidden = total - parts.fold(0.0, (a, p) => a + p.$2);
+
+    void open() => showNumberSourceSheet(
+          context,
+          NumberSourceData(
+            title: label,
+            periodLabel: period,
+            value: left.abs(),
+            formulaLines: [
+              ('Masuk', masuk),
+              for (final (name, v) in parts)
+                if (v > 0) (name, -v),
+              if (hidden > 0) ('Gelas nonaktif', -hidden),
+              if (wishlist != 0) ('Wishlist', -wishlist),
+            ],
+            count: parts.where((p) => p.$2 > 0).length,
+            unit: 'gelas dijatah',
+            rangeLabel: period,
+            topRows: const [],
+          ),
+        );
+
+    return Semantics(
+      button: true,
+      label: '$label ${formatRupiah(left.abs())}, dijatah '
+          '${formatRupiah(total)} dari uang masuk ${formatRupiah(masuk)}',
+      excludeSemantics: true,
+      onTap: open,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: open,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (over) ...[
+                    const Icon(Icons.warning_rounded,
+                        size: 20, color: TetesStyle.cream),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(label,
+                      key: const Key('alokasi-label'),
+                      style: TetesStyle.body(16, color: Colors.white)),
+                ],
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  formatRupiah(left.abs()),
+                  key: const Key('alokasi-unallocated'),
+                  style: TetesStyle.title(34,
+                      color: over ? TetesStyle.cream : Colors.white),
+                ),
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  key: const Key('alokasi-bar'),
+                  height: 20,
+                  color: Colors.white,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final (name, v) in parts)
+                        if (flex(v) > 0)
+                          Expanded(
+                            flex: flex(v),
+                            child: Container(
+                              key: Key('bar-$name'),
+                              margin: const EdgeInsets.only(right: 2),
+                              color: looks.glass(name).fill,
+                            ),
+                          ),
+                      if (flex(wishlist) > 0)
+                        Expanded(
+                          flex: flex(wishlist),
+                          child: Container(
+                            key: const Key('bar-wishlist'),
+                            margin: const EdgeInsets.only(right: 2),
+                            color: TetesStyle.gold,
+                          ),
+                        ),
+                      if (!over && flex(left) > 0)
+                        Expanded(
+                          key: const Key('bar-belum'),
+                          flex: flex(left),
+                          child: const SizedBox(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                masuk <= 0
+                    ? 'Rencana ${formatRupiah(total)}, uang belum masuk'
+                    : 'Dijatah ${formatRupiah(total)} '
+                        'dari ${formatRupiah(masuk)}',
+                key: const Key('alokasi-dijatah'),
+                style: TetesStyle.body(14, color: Colors.white),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Saran memakai rata-rata pemasukan: median 3 bulan penuh terakhir, disimpan
+/// sebagai perkiraan. Tersembunyi bila belum ada bulan penuh atau sudah sama.
 class _IncomeAverageCard extends ConsumerWidget {
   const _IncomeAverageCard();
 
@@ -209,446 +466,208 @@ class _IncomeAverageCard extends ConsumerWidget {
     if (average == null || average <= 0 || estimate == average) {
       return const SizedBox.shrink();
     }
-    final t = NyatetTokens.of(context);
-    return Card(
+    return Container(
       key: const Key('alokasi-saran-pemasukan'),
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Rata-rata pemasukan ${formatRupiah(average)}',
-                style: TextStyle(color: t.label),
-              ),
-            ),
-            TextButton(
-              key: const Key('alokasi-saran-pakai'),
-              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                await ref
-                    .read(familySettingsProvider)
-                    .save(incomeEstimate: average);
-                ref.invalidate(incomeEstimateProvider);
-                messenger.showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Perkiraan pemasukan ${formatRupiah(average)} disimpan',
-                    ),
-                  ),
-                );
-              },
-              child: const Text('Pakai'),
-            ),
-          ],
-        ),
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.fromLTRB(18, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: TetesStyle.cream,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('Rata-rata pemasukan ${formatRupiah(average)}',
+                style: TetesStyle.body(15)),
+          ),
+          TextButton(
+            key: const Key('alokasi-saran-pakai'),
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: () async {
+              final recorder = QuickRecorder.of(context);
+              await ref
+                  .read(familySettingsProvider)
+                  .save(incomeEstimate: average);
+              ref.invalidate(incomeEstimateProvider);
+              recorder.hint(
+                  'Perkiraan pemasukan ${formatRupiah(average)} disimpan');
+            },
+            child: Text('Pakai',
+                style: TetesStyle.title(16, color: TetesStyle.ink)),
+          ),
+        ],
       ),
     );
   }
 }
 
-String _prevMonthKey(DateTime month) =>
-    ReportService.monthKey(DateTime(month.year, month.month - 1));
+DateTime _previous(DateTime month) => DateTime(month.year, month.month - 1);
 
-class _TopCard extends ConsumerWidget {
-  const _TopCard({
-    required this.summary,
-    required this.allocationTotal,
-    required this.unallocated,
-    required this.month,
-    required this.editable,
-  });
-
-  final CashSummary summary;
-  final double allocationTotal;
-  final double? unallocated;
-  final DateTime month;
-  final bool editable;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = NyatetTokens.of(context);
-    final masuk = summary.masuk;
-    final tujuan = summary.disisihkan;
-    final belum = unallocated ?? (masuk - allocationTotal - tujuan);
-    final lewat = belum < 0;
-    final prev = DateTime(month.year, month.month - 1);
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Masuk ${formatRupiah(masuk)}',
-              key: const Key('alokasi-masuk'),
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            Semantics(
-              label: 'Alokasi ${formatRupiah(allocationTotal)}, '
-                  'tujuan ${formatRupiah(tujuan)}, '
-                  'belum dialokasikan ${formatRupiah(belum)}',
-              child: ExcludeSemantics(
-                child: _StackedBar(
-                  alokasi: allocationTotal,
-                  tujuan: tujuan,
-                  masuk: masuk,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 16,
-              runSpacing: 4,
-              children: [
-                _LegendItem(
-                  swatch: _Swatch.solid(t.primary),
-                  text: 'Alokasi ${formatShortRupiah(allocationTotal)}',
-                ),
-                _LegendItem(
-                  swatch: _Swatch.solid(t.primary.withOpacity(0.5)),
-                  text: 'Tujuan ${formatShortRupiah(tujuan)}',
-                ),
-                _LegendItem(
-                  swatch: _Swatch.outline(lewat ? t.redText : t.controlLine),
-                  text: lewat
-                      ? '▲ Lewat ${formatShortRupiah(-belum)}'
-                      : 'Belum ${formatShortRupiah(belum)}',
-                  color: lewat ? t.redText : null,
-                  bold: lewat,
-                  key: const Key('alokasi-unallocated'),
-                ),
-              ],
-            ),
-            if (masuk <= 0 && allocationTotal > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Rencana',
-                  key: const Key('alokasi-rencana'),
-                  style: TextStyle(fontSize: 12, color: t.label),
-                ),
-              ),
-            if (editable) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.tonal(
-                  key: const Key('alokasi-salin'),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                  onPressed: () => _copyFromPrevious(context, ref, month),
-                  child: Text(
-                    'Salin dari ${NyatetDateField.monthLabel(prev)}',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-Future<void> _copyFromPrevious(
+/// true = jatah bulan lalu tersalin.
+Future<bool> _copyFromPrevious(
   BuildContext context,
   WidgetRef ref,
   DateTime month,
 ) async {
   final repo = ref.read(allocationRepositoryProvider);
-  final messenger = ScaffoldMessenger.of(context);
-  final fromKey = _prevMonthKey(month);
+  final recorder = QuickRecorder.of(context);
+  final fromKey = ReportService.monthKey(_previous(month));
   final toKey = ReportService.monthKey(month);
-  final prevLabel =
-      NyatetDateField.monthLabel(DateTime(month.year, month.month - 1));
+  final from = NyatetDateField.monthLabel(_previous(month));
   final source = await repo.allocationsFor(fromKey);
   if (source.isEmpty) {
-    messenger.showSnackBar(
-      SnackBar(content: Text('Tidak ada alokasi di $prevLabel')),
-    );
-    return;
+    recorder.warn('Belum ada jatah di $from');
+    return false;
   }
   final current = await repo.allocationsFor(toKey);
   if (current.isNotEmpty) {
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Timpa alokasi ${NyatetDateField.monthLabel(month)}?'),
-        content: Text(
-          'Bulan ini sudah punya alokasi. Kategori yang ada di $prevLabel '
-          'akan diganti nilainya.',
-        ),
+      builder: (dialog) => AlertDialog(
+        title: Text('Timpa jatah ${NyatetDateField.monthLabel(month)}?',
+            style: TetesStyle.title(21)),
+        content: Text('Gelas yang punya jatah di $from akan diganti.'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            onPressed: () => Navigator.of(dialog).pop(false),
             child: const Text('Batal'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
+            onPressed: () => Navigator.of(dialog).pop(true),
             child: const Text('Timpa'),
           ),
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true) return false;
   }
   try {
-    final r = await repo.copyAllocations(
+    final result = await repo.copyAllocations(
       policy: ref.read(accessPolicyProvider),
       fromMonthKey: fromKey,
       toMonthKey: toKey,
     );
     ref.refreshMoneyProviders();
-    final buf = StringBuffer('${r.copied} alokasi disalin dari $prevLabel');
-    messenger.showSnackBar(SnackBar(content: Text(buf.toString())));
+    recorder.hint('${result.copied} gelas disalin dari $from');
+    return true;
   } on AllocationRuleViolation catch (e) {
-    messenger.showSnackBar(
-      SnackBar(content: Text('Tidak disalin — ${e.message}')),
-    );
+    recorder.warn('Belum disalin: ${e.message}');
+    return false;
   }
 }
 
-/// Bar bertumpuk: alokasi (primary), tujuan (primary 50%), sisanya kosong.
-class _StackedBar extends StatelessWidget {
-  const _StackedBar({
-    required this.alokasi,
-    required this.tujuan,
-    required this.masuk,
-  });
-
-  final double alokasi;
-  final double tujuan;
-  final double masuk;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    final whole = [masuk, alokasi + tujuan].reduce((a, b) => a > b ? a : b);
-    int flex(double v) => whole <= 0 ? 0 : (v / whole * 1000).round();
-    final a = flex(alokasi < 0 ? 0 : alokasi);
-    final g = flex(tujuan < 0 ? 0 : tujuan);
-    final rest = (1000 - a - g).clamp(0, 1000);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: SizedBox(
-        height: 12,
-        child: Row(
-          key: const Key('alokasi-bar'),
-          children: [
-            if (a > 0)
-              Expanded(
-                flex: a,
-                child: ColoredBox(
-                  key: const Key('bar-alokasi'),
-                  color: t.primary,
-                ),
-              ),
-            if (g > 0)
-              Expanded(
-                flex: g,
-                child: ColoredBox(
-                  key: const Key('bar-tujuan'),
-                  color: t.primary.withOpacity(0.5),
-                ),
-              ),
-            if (rest > 0)
-              Expanded(
-                flex: rest,
-                child: ColoredBox(
-                  key: const Key('bar-belum'),
-                  color: t.divider,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Swatch extends StatelessWidget {
-  const _Swatch.solid(this.color) : outline = false;
-  const _Swatch.outline(this.color) : outline = true;
-
-  final Color color;
-  final bool outline;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: 10,
-        height: 10,
-        decoration: BoxDecoration(
-          color: outline ? null : color,
-          border: outline ? Border.all(color: color, width: 1.5) : null,
-        ),
-      );
-}
-
-class _LegendItem extends StatelessWidget {
-  const _LegendItem({
-    required this.swatch,
-    required this.text,
-    this.color,
-    this.bold = false,
-    super.key,
-  });
-
-  final Widget swatch;
-  final String text;
-  final Color? color;
-  final bool bold;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        swatch,
-        const SizedBox(width: 6),
-        Text(
-          text,
-          style: TextStyle(
-            fontSize: 13,
-            color: color,
-            fontWeight: bold ? FontWeight.w600 : null,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AllocationRow extends ConsumerWidget {
-  const _AllocationRow({
-    required this.line,
-    required this.editable,
-    required this.allocationTotal,
-    required this.masuk,
-  });
+/// Satu gelas: airnya = sisa jatah. Ketuk nama = asal terpakainya.
+class _GlassRow extends ConsumerWidget {
+  const _GlassRow({required this.line, required this.onChanged});
 
   final AllocationLine line;
-  final bool editable;
-  final double allocationTotal;
-  final double masuk;
+
+  /// null = hanya melihat.
+  final ValueChanged<double>? onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = NyatetTokens.of(context);
-    final alloc = line.allocation ?? 0;
-    final pct = line.percent;
-    final Color barColor = line.over
+    final category = line.category;
+    final limit = line.allocation ?? 0;
+    final look = ref.watch(glassLooksProvider).glass(category.name);
+    final left = limit - line.spent;
+    final level = limit <= 0 ? 0.0 : (left / limit).clamp(0.0, 1.0);
+    final color = line.over
         ? t.redText
         : line.showTag
             ? t.amberText
-            : t.primary;
-    final String sub;
-    if (line.allocation == null) {
-      sub = 'Belum dialokasikan';
-    } else if (line.spent > alloc) {
-      sub = 'Lewat ${formatRupiah(line.spent - alloc)}';
-    } else {
-      sub = 'Sisa ${formatRupiah(alloc - line.spent)}';
-    }
-    return InkWell(
-      key: Key('alokasi-row-${line.category.id}'),
+            : TetesStyle.grey;
+    final info = [
+      'Terpakai ${limitAmount(line.spent)}',
+      if (line.over && left < 0) 'lewat ${limitAmount(-left)}',
+    ].join(', ');
+    final change = onChanged;
+
+    final about = InkWell(
+      key: Key('alokasi-row-${category.id}'),
       onTap: () => _showSource(context, ref),
-      onLongPress: editable ? () => _edit(context, ref) : null,
+      borderRadius: BorderRadius.circular(16),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
-                runSpacing: 4,
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: VesselIcon.look(
+                look,
+                size: 42,
+                level: level,
+                face: line.showTag
+                    ? VesselFace.cemas
+                    : limit <= 0
+                        ? VesselFace.tidur
+                        : VesselFace.biasa,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 170),
-                        child: Text(
-                          line.category.name,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      if (line.showTag) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          key: Key('alokasi-tag-${line.category.id}'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: line.over ? t.redBg : t.amberBg,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            '▲ $pct%',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: line.over ? t.redText : t.amberText,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                  Text(category.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TetesStyle.body(16, heavy: true)),
                   Text(
-                    '${_plain(line.spent)} / '
-                    '${line.allocation == null ? '–' : _plain(alloc)}',
-                    style: TextStyle(fontSize: 14, color: t.label),
+                    info,
+                    key: Key('alokasi-terpakai-${category.id}'),
+                    style: TetesStyle.body(14, color: color),
                   ),
                 ],
               ),
-              const SizedBox(height: 6),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: allocationRatio(line.spent, alloc),
-                  minHeight: 6,
-                  backgroundColor: t.divider,
-                  valueColor: AlwaysStoppedAnimation<Color>(barColor),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                sub,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: line.over ? t.redText : t.label,
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
+    final amount = change == null
+        ? Text(line.allocation == null ? 'Belum ada' : limitAmount(limit),
+            style: TetesStyle.title(18))
+        : AmountStepper(
+            name: category.name,
+            text: limitAmount(limit),
+            color: look.soft,
+            onMinus: limit <= 0
+                ? null
+                : () => change(AmountStepper.next(limit, up: false)),
+            onPlus: () => change(AmountStepper.next(limit, up: true)),
+            onType: () async {
+              final v = await askAmount(context,
+                  title: 'Jatah ${category.name}', initial: limit);
+              if (v != null) change(v);
+            },
+          );
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.15;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: TetesStyle.line, width: 2)),
+      ),
+      child: large && change != null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [about, amount],
+            )
+          : Row(
+              children: [
+                Expanded(child: about),
+                const SizedBox(width: 6),
+                amount,
+              ],
+            ),
+    );
   }
 
-  /// Nominal ringkas tanpa "Rp": `2.080.000`.
-  static String _plain(double v) => formatRupiah(v).replaceFirst('Rp ', '');
-
   Future<void> _showSource(BuildContext context, WidgetRef ref) async {
-    final monthKey = ref.read(selectedMonthProvider);
-    final month = DateTime.parse('$monthKey-01');
+    final month = DateTime.parse('${ref.read(selectedMonthProvider)}-01');
+    final name = line.category.name;
     final rows = await ref.read(reportServiceProvider).listBasket(
           ref.read(accessPolicyProvider),
           month,
@@ -657,19 +676,22 @@ class _AllocationRow extends ConsumerWidget {
         );
     if (!context.mounted) return;
     final end = DateTime(month.year, month.month + 1, 0);
-    final label = NyatetDateField.monthLabel(month);
+    final period = NyatetDateField.monthLabel(month);
     await showNumberSourceSheet(
       context,
       NumberSourceData(
-        title: 'Terpakai ${line.category.name}',
-        periodLabel: label,
+        title: 'Terpakai $name',
+        periodLabel: period,
         value: line.spent,
-        formulaLines: [('terpakai = Σ trx ${line.category.name}', line.spent)],
+        formulaLines: [
+          ('Jumlah yang keluar dari $name', line.spent),
+          if (line.allocation case final limit?) ('Jatah', limit),
+        ],
         count: rows.length,
-        rangeLabel: '1 $label – ${end.day} $label',
+        rangeLabel: '1–${end.day} $period',
         topRows: [
           for (final t in rows.take(5))
-            (t.merchant ?? t.note ?? 'Transaksi', t.amount),
+            (t.merchant ?? t.note ?? name, t.amount),
         ],
         onOpenTransactions: () => openTransactionsWithFilter(
           ref,
@@ -677,134 +699,6 @@ class _AllocationRow extends ConsumerWidget {
           categoryId: line.category.id,
         ),
       ),
-    );
-  }
-
-  Future<void> _edit(BuildContext context, WidgetRef ref) async {
-    final category = line.category;
-    final current = line.allocation;
-    final otherTotal = allocationTotal - (current ?? 0);
-    final messenger = ScaffoldMessenger.of(context);
-    final text = await showDialog<String>(
-      context: context,
-      builder: (ctx) => _AllocationDialog(
-        title: 'Alokasi ${category.name}',
-        initial: current == null ? '' : _plain(current),
-        otherTotal: otherTotal,
-        masuk: masuk,
-        current: current ?? 0,
-      ),
-    );
-    if (text == null) return;
-
-    final monthKey = ref.read(selectedMonthProvider);
-    try {
-      final result = await ref.read(allocationRepositoryProvider).setAllocation(
-            policy: ref.read(accessPolicyProvider),
-            monthKey: monthKey,
-            categoryId: category.id,
-            amount: parseRupiah(text),
-          );
-      ref.refreshMoneyProviders();
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            result.planned
-                ? 'Alokasi disimpan sebagai rencana — pemasukan belum masuk'
-                : 'Alokasi tersimpan',
-          ),
-        ),
-      );
-    } on AllocationRuleViolation catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    }
-  }
-}
-
-/// Dialog atur alokasi: bila total melebihi masuk, peringatan merah muncul
-/// dan Simpan dinonaktifkan — kecuali nilai diturunkan, yang selalu boleh
-/// (aturan sama dengan repository, D-15).
-class _AllocationDialog extends StatefulWidget {
-  const _AllocationDialog({
-    required this.title,
-    required this.initial,
-    required this.otherTotal,
-    required this.masuk,
-    required this.current,
-  });
-
-  final String title;
-  final String initial;
-  final double otherTotal;
-  final double masuk;
-
-  /// Alokasi tersimpan kategori ini; nilai lebih kecil selalu bisa disimpan.
-  final double current;
-
-  @override
-  State<_AllocationDialog> createState() => _AllocationDialogState();
-}
-
-class _AllocationDialogState extends State<_AllocationDialog> {
-  late final TextEditingController _controller =
-      TextEditingController(text: widget.initial);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    final value = parseRupiah(_controller.text);
-    final total = widget.otherTotal + value;
-    final over = widget.masuk > 0 && total > widget.masuk;
-    final lowering = value < widget.current;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            controller: _controller,
-            keyboardType: TextInputType.number,
-            inputFormatters: [RupiahInputFormatter()],
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Alokasi per bulan',
-              prefixText: 'Rp ',
-            ),
-          ),
-          if (over)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                '▲ Total alokasi melebihi masuk '
-                '${formatRupiah(total - widget.masuk)}',
-                key: const Key('alokasi-dialog-over'),
-                style: TextStyle(
-                  color: t.redText,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: over && !lowering
-              ? null
-              : () => Navigator.of(context).pop(_controller.text),
-          child: const Text('Simpan alokasi'),
-        ),
-      ],
     );
   }
 }

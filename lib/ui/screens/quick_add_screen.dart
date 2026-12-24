@@ -15,6 +15,7 @@ import '../v2/date_field.dart';
 import '../v2/state_views.dart';
 import '../v2/tetes_style.dart';
 import '../widgets/hold_button.dart';
+import '../widgets/number_keypad.dart';
 import '../widgets/pocket_glass.dart' show glassAmount;
 import '../widgets/quick_record.dart';
 import '../widgets/tetes.dart';
@@ -66,7 +67,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   void _tapKey(String key) {
     setState(() {
       _error = null;
-      if (key == _backspace) {
+      if (key == kBackspace) {
         if (_amount.isNotEmpty) {
           _amount = _amount.substring(0, _amount.length - 1);
         }
@@ -301,7 +302,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            if (!typing) _Keypad(onKey: _tapKey),
+                            if (!typing) NumberKeypad(onKey: _tapKey),
                             const SizedBox(height: 8),
                             _saveButton(context),
                           ],
@@ -512,7 +513,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 }
 
 /// Gelas berjajar, digeser menyamping; yang terpilih dibawa ke pandangan.
-class _GlassStrip extends StatefulWidget {
+class _GlassStrip extends ConsumerStatefulWidget {
   const _GlassStrip({
     required this.categories,
     required this.selected,
@@ -524,10 +525,10 @@ class _GlassStrip extends StatefulWidget {
   final ValueChanged<String> onSelected;
 
   @override
-  State<_GlassStrip> createState() => _GlassStripState();
+  ConsumerState<_GlassStrip> createState() => _GlassStripState();
 }
 
-class _GlassStripState extends State<_GlassStrip> {
+class _GlassStripState extends ConsumerState<_GlassStrip> {
   final _selectedKey = GlobalKey();
 
   @override
@@ -544,6 +545,7 @@ class _GlassStripState extends State<_GlassStrip> {
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
+    final looks = ref.watch(glassLooksProvider);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
@@ -556,7 +558,7 @@ class _GlassStripState extends State<_GlassStrip> {
               key: c.id == widget.selected ? _selectedKey : ValueKey(c.id),
               child: _GlassChoice(
                 name: c.name,
-                vessel: Vessel.forTxn(c.type, c.name),
+                vessel: looks.txn(c.type, c.name),
                 width: 88 * scale,
                 selected: c.id == widget.selected,
                 onTap: () => widget.onSelected(c.id),
@@ -578,7 +580,7 @@ class _GlassChoice extends StatelessWidget {
   });
 
   final String name;
-  final Vessel vessel;
+  final GlassLook vessel;
   final double width;
   final bool selected;
   final VoidCallback onTap;
@@ -607,7 +609,8 @@ class _GlassChoice extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(4, 8, 4, 7),
               child: Column(
                 children: [
-                  VesselIcon(vessel, size: 50, level: selected ? 0.75 : 0.45),
+                  VesselIcon.look(vessel,
+                      size: 50, level: selected ? 0.75 : 0.45),
                   const SizedBox(height: 3),
                   Text(
                     // Nama gabungan boleh patah di garis miringnya.
@@ -623,63 +626,6 @@ class _GlassChoice extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-const String _backspace = '⌫';
-
-class _Keypad extends StatelessWidget {
-  const _Keypad({required this.onKey});
-
-  final ValueChanged<String> onKey;
-
-  @override
-  Widget build(BuildContext context) {
-    // HP pendek: tombol sedikit lebih rendah, tetap ≥48dp.
-    final height = MediaQuery.sizeOf(context).height < 700 ? 48.0 : 54.0;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
-      children: [
-        for (final row in const [
-          ['1', '2', '3'],
-          ['4', '5', '6'],
-          ['7', '8', '9'],
-          ['000', '0', _backspace],
-        ])
-          Row(
-            spacing: 8,
-            children: [
-              for (final k in row)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    label: k == _backspace ? 'Hapus angka' : k,
-                    excludeSemantics: true,
-                    onTap: () => onKey(k),
-                    child: Material(
-                      key: Key('angka-$k'),
-                      color: const Color(0xFFF1F3FB),
-                      borderRadius: BorderRadius.circular(20),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => onKey(k),
-                        child: SizedBox(
-                          height: height,
-                          child: Center(
-                            child: k == _backspace
-                                ? const Icon(Icons.backspace_outlined)
-                                : Text(k, style: TetesStyle.title(24)),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-      ],
     );
   }
 }

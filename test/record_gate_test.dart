@@ -75,7 +75,7 @@ void main() {
 
   testWidgets('selesaikan langkah dari sheet → Catat terbuka otomatis',
       (t) async {
-    // Probe lokal asli: tombol tiruan "Buat buku keluarga baru" menyetel flag.
+    // Probe lokal asli: tombol tiruan "Buat keluarga" menyetel flag.
     final h = await pumpScreen(t, const _RecordButton(),
         seed: false,
         onboardingGate: true,
@@ -93,8 +93,8 @@ void main() {
     await settleScreen(t, h);
     await t.tap(find.text('Lanjutkan'));
     await settleScreen(t, h);
-    expect(find.text('Langkah 2 dari 5'), findsOneWidget);
-    await t.tap(find.text('Buat buku keluarga baru'));
+    expect(find.bySemanticsLabel('Langkah 2 dari 5'), findsOneWidget);
+    await t.tap(find.text('Buat keluarga'));
     await settleScreen(t, h);
     expect(find.text('CATAT'), findsOneWidget);
   });
@@ -149,9 +149,9 @@ void main() {
     expect(find.text('Selesaikan dulu: Catat otomatis'), findsOneWidget);
     await t.tap(find.text('Lanjutkan'));
     await settleScreen(t, h);
-    expect(find.text('Langkah 4 dari 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Langkah 4 dari 5'), findsOneWidget);
     probe.notif = true;
-    await t.tap(find.text('Buka Pengaturan'));
+    await t.tap(find.text('Aktifkan'));
     await settleScreen(t, h);
     expect(find.text('CATAT'), findsOneWidget);
   });
@@ -167,7 +167,7 @@ void main() {
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settleScreen(t, h);
-    expect(find.text('Catat otomatis'), findsOneWidget);
+    expect(find.text('Biar Tetes yang baca'), findsOneWidget);
     await t.tap(find.text('Catat manual saja'));
     await settleScreen(t, h);
     await t.tap(find.text('Tetap manual'));

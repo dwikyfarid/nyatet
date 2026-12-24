@@ -71,8 +71,8 @@ void main() {
   testWidgetsScaled('Pengaturan: admin menyalakan & tersimpan', (t, s) async {
     final h = await pumpScreen(t, const SettingsScreen(),
         textScale: s, session: _bapak);
-    final tile = find.widgetWithText(
-        SwitchListTile, 'Tampilkan alokasi & saldo kantong untuk anak');
+    final tile =
+        find.widgetWithText(SwitchListTile, 'Anak bisa lihat isi gelas');
     expect(tile, findsOneWidget);
     expect(t.widget<SwitchListTile>(tile).value, isFalse);
     await t.tap(tile);
@@ -99,8 +99,8 @@ void main() {
       (t) async {
     final h = await pumpScreen(t, const SettingsScreen(),
         session: _bapak, prefs: _on);
-    final tile = find.widgetWithText(
-        SwitchListTile, 'Tampilkan alokasi & saldo kantong untuk anak');
+    final tile =
+        find.widgetWithText(SwitchListTile, 'Anak bisa lihat isi gelas');
     expect(t.widget<SwitchListTile>(tile).value, isTrue);
     expect(
       await t.runAsync(FamilySettingsRepository(h.db).showPocketsToMembers),
@@ -114,16 +114,16 @@ void main() {
         prefs: _on,
         seedExtra: (db) =>
             FamilySettingsRepository(db).save(showPocketsToMembers: false));
-    final tile = find.widgetWithText(
-        SwitchListTile, 'Tampilkan alokasi & saldo kantong untuk anak');
+    final tile =
+        find.widgetWithText(SwitchListTile, 'Anak bisa lihat isi gelas');
     expect(t.widget<SwitchListTile>(tile).value, isFalse);
   });
 
   testWidgetsScaled('Pengaturan: anak melihat saklar nonaktif', (t, s) async {
     final h = await pumpScreen(t, const SettingsScreen(),
         textScale: s, session: _anak);
-    final tile = find.widgetWithText(
-        SwitchListTile, 'Tampilkan alokasi & saldo kantong untuk anak');
+    final tile =
+        find.widgetWithText(SwitchListTile, 'Anak bisa lihat isi gelas');
     expect(t.widget<SwitchListTile>(tile).onChanged, isNull);
     await t.tap(tile, warnIfMissed: false);
     await settleScreen(t, h);

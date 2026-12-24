@@ -35,13 +35,17 @@ void main() {
     await tester.pumpWidget(wrap(const DraftQueueScreen()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Tidak ada draf notifikasi'), findsOneWidget);
+    expect(find.text('Belum ada draf'), findsOneWidget);
     expect(find.text('Muat draf contoh (uji F4)'), findsOneWidget);
   });
 
   testWidgets('antrean menampilkan progres dan draf bisa disimpan',
       (tester) async {
     await tester.runAsync(() async {
+      final makan = (await (db.select(db.categories)
+                ..where((c) => c.name.equals('Makan')))
+              .getSingle())
+          .id;
       await db.into(db.transactionDrafts).insert(
             TransactionDraftsCompanion.insert(
               id: 'd1',
@@ -50,6 +54,7 @@ void main() {
               amount: 25000,
               type: TransactionType.outFlow,
               merchant: const Value('GoFood'),
+              categoryId: Value(makan),
               occurredAt: DateTime.now().toUtc(),
               receivedAt: DateTime.now().toUtc(),
             ),
@@ -73,18 +78,26 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
 
-    expect(find.text('0 dari 2 draf dikonfirmasi'), findsOneWidget);
+    expect(find.text('2 belum dicatat'), findsOneWidget);
     expect(find.text('GoFood'), findsOneWidget);
-    expect(find.text('Simpan'), findsNWidgets(2));
+    expect(find.text('Tahan'), findsNWidgets(2));
 
-    // Simpan draf pertama (1 tap).
-    await tester.tap(find.text('Simpan').first);
+    // Ketuk biasa tidak mencatat, tahan mencatat.
+    final hold = find.byKey(const Key('draf-tahan-d1'));
+    await tester.tap(hold);
+    await tester.pumpAndSettle();
+    expect(find.text('2 belum dicatat'), findsOneWidget);
+    final press = await tester.startGesture(tester.getCenter(hold));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 600));
+    await press.up();
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 400)));
     await tester.pumpAndSettle();
 
-    expect(find.text('1 dari 2 draf dikonfirmasi'), findsOneWidget);
-    expect(find.text('Sudah disimpan sebagai transaksi'), findsOneWidget);
+    expect(find.text('1 belum dicatat'), findsOneWidget);
+    expect(find.text('Sudah tercatat'), findsOneWidget);
 
     await tester.runAsync(() async {
       final txs = await db.select(db.transactions).get();

@@ -58,6 +58,7 @@ class PocketGlassTile extends StatelessWidget {
     required this.spent,
     this.stars = 0,
     this.onTap,
+    this.look,
   });
 
   final PocketId id;
@@ -71,6 +72,9 @@ class PocketGlassTile extends StatelessWidget {
   /// Bulan beruntun gelas ini aman (gamifikasi), 0 = tanpa bintang.
   final int stars;
   final VoidCallback? onTap;
+
+  /// null = rupa bawaan dari [name].
+  final GlassLook? look;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +112,10 @@ class PocketGlassTile extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               _LiveVessel(
-                vessel: Vessel.forName(name, wish: id is GoalPocket),
+                look: look ??
+                    (id is GoalPocket
+                        ? GlassLooks.wish(name)
+                        : GlassLook.of(Vessel.forName(name))),
                 balance: balance,
                 level: level,
                 face: vesselFace(state, level),
@@ -182,13 +189,13 @@ VesselFace vesselFace(GlassState state, double level) => switch (state) {
 /// pengguna meminta kurangi gerakan.
 class _LiveVessel extends StatefulWidget {
   const _LiveVessel({
-    required this.vessel,
+    required this.look,
     required this.balance,
     required this.level,
     required this.face,
   });
 
-  final Vessel vessel;
+  final GlassLook look;
   final double balance;
   final double level;
   final VesselFace face;
@@ -232,7 +239,7 @@ class _LiveVesselState extends State<_LiveVessel>
       _pour = PourSimulation(
         from: old.level,
         to: widget.level,
-        size: Size(100, widget.vessel.depth),
+        size: Size(100, widget.look.vessel.depth),
       );
       _last = Duration.zero;
       _ticker.start();
@@ -267,7 +274,8 @@ class _LiveVesselState extends State<_LiveVessel>
   @override
   Widget build(BuildContext context) {
     final pour = _pour;
-    final v = widget.vessel;
+    final look = widget.look;
+    final v = look.vessel;
     return SizedBox.square(
       dimension: _size,
       child: AnimatedBuilder(
@@ -290,6 +298,7 @@ class _LiveVesselState extends State<_LiveVessel>
                     level: p < 1 ? level : widget.level,
                     face: widget.face,
                     pour: pour,
+                    tone: look.tone,
                   ),
                 ),
               ),
@@ -301,7 +310,8 @@ class _LiveVesselState extends State<_LiveVessel>
                   child: Transform.translate(
                     offset: Offset(0, v.bottom - v.depth),
                     child: CustomPaint(
-                      painter: PourPainter(pour, stream: v.fill, drops: v.dark),
+                      painter: PourPainter(pour,
+                          stream: look.fill, drops: look.dark),
                     ),
                   ),
                 ),

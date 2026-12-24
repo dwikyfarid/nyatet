@@ -14,6 +14,9 @@ class TetesStyle {
   static const Color goldDeep = Color(0xFFE0930F);
   static const Color cream = Color(0xFFFFE9BD);
   static const Color onSky = Color(0xFFD5DFFF);
+
+  /// Latar foto nota dan Kamus Tetes.
+  static const Color night = Color(0xFF131C39);
   static const Color line = Color(0xFFECEEF6);
 
   /// Judul dan angka.

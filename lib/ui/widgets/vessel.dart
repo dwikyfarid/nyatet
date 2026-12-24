@@ -150,10 +150,78 @@ enum Vessel {
       Offset(50, 62),
       Color(0xFFF5B63C),
       Color(0xFFFFE9BD),
-      Color(0xFF8A5A00));
+      Color(0xFF8A5A00)),
+  kucing(
+      'M14 42 L18 10 L38 25 H62 L82 10 L86 42 V78 Q86 92 72 92 H28 '
+          'Q14 92 14 78Z',
+      'M4 58 H10 M4 70 H10 M90 58 H96 M90 70 H96',
+      22,
+      92,
+      Offset(50, 56),
+      Color(0xFFF28A45),
+      Color(0xFFFFE3D0),
+      Color(0xFFA84A12)),
+  hati(
+      'M50 92 C10 66 3 46 8 30 C14 9 40 9 50 28 C60 9 86 9 92 30 '
+          'C97 46 90 66 50 92Z',
+      '',
+      14,
+      92,
+      Offset(50, 46),
+      Color(0xFFF07FAE),
+      Color(0xFFFFDDEA),
+      Color(0xFFA32E63)),
+  ovo(
+      'M50 14 C76 14 92 31 92 53 C92 76 76 92 50 92 C24 92 8 76 8 53 '
+          'C8 31 24 14 50 14Z',
+      'M34 14 Q50 -3 66 14',
+      16,
+      92,
+      Offset(50, 46),
+      Color(0xFFA48FE3),
+      Color(0xFFECE6FF),
+      Color(0xFF4C2A86),
+      tag: 'OVO'),
+  dana(
+      'M14 26 H80 Q90 26 90 36 V82 Q90 92 80 92 H18 Q8 92 8 82 V32 '
+          'Q8 26 14 26Z',
+      'M12 26 L70 10 V24 M90 50 H98 V68 H90',
+      28,
+      92,
+      Offset(49, 50),
+      Color(0xFF6DB8F5),
+      Color(0xFFDDF0FF),
+      Color(0xFF0B5FA8),
+      tag: 'DANA'),
+  gopay(
+      'M28 6 H72 Q84 6 84 18 V82 Q84 94 72 94 H28 Q16 94 16 82 V18 '
+          'Q16 6 28 6Z',
+      '',
+      8,
+      94,
+      Offset(50, 44),
+      Color(0xFF5CCBE0),
+      Color(0xFFD8F5FA),
+      Color(0xFF00697F),
+      tag: 'GoPay'),
+  mandiri(
+      'M12 26 H88 Q97 26 97 35 V79 Q97 88 88 88 H12 Q3 88 3 79 V35 '
+          'Q3 26 12 26Z',
+      'M16 16 H84',
+      28,
+      88,
+      Offset(50, 49),
+      Color(0xFFFFC73A),
+      Color(0xFFFFF1CC),
+      Color(0xFF0A3A73),
+      tag: 'Mandiri'),
+  bca('M50 8 L95 34 V44 H87 V80 H95 V92 H5 V80 H13 V44 H5 V34Z', '', 12, 92,
+      Offset(50, 52), Color(0xFF79A9E6), Color(0xFFDEEAFB), Color(0xFF0A4E96),
+      tag: 'BCA');
 
   const Vessel(this._body, this._trim, this.top, this.bottom, this.face,
-      this.fill, this.soft, this.dark);
+      this.fill, this.soft, this.dark,
+      {this.tag});
 
   final String _body;
   final String _trim;
@@ -165,6 +233,9 @@ enum Vessel {
   final Color fill;
   final Color soft;
   final Color dark;
+
+  /// Nama dompet atau bank di badannya; warnanya tetap.
+  final String? tag;
 
   VesselTone get tone => VesselTone(fill, soft, dark);
 
@@ -232,13 +303,117 @@ enum Vessel {
     }
     return wish ? koper : gelas;
   }
+}
+
+/// Rupa satu gelas: bentuk dan warnanya. Disimpan di `categories.icon`
+/// sebagai `bentuk` atau `bentuk:warna`.
+class GlassLook {
+  const GlassLook(this.vessel, this.tone);
+
+  /// Rupa bawaan [vessel].
+  GlassLook.of(this.vessel) : tone = vessel.tone;
+
+  final Vessel vessel;
+  final VesselTone tone;
+
+  Color get fill => tone.fill;
+  Color get soft => tone.soft;
+  Color get dark => tone.dark;
+
+  /// Bentuk yang bisa dipilih, lalu dompet dan bank.
+  static const List<Vessel> shapes = [
+    Vessel.mangkuk,
+    Vessel.keranjang,
+    Vessel.jeriken,
+    Vessel.es,
+    Vessel.lampu,
+    Vessel.rumah,
+    Vessel.botol,
+    Vessel.tas,
+    Vessel.gelas,
+    Vessel.koper,
+    Vessel.tameng,
+    Vessel.kucing,
+    Vessel.hati,
+  ];
+  static const List<Vessel> wallets = [
+    Vessel.ovo,
+    Vessel.dana,
+    Vessel.gopay,
+    Vessel.mandiri,
+    Vessel.bca,
+  ];
+
+  static const Map<String, Vessel> _colors = {
+    'oranye': Vessel.mangkuk,
+    'emas': Vessel.lumbung,
+    'kuning': Vessel.lampu,
+    'hijau': Vessel.keranjang,
+    'toska': Vessel.jeriken,
+    'biru': Vessel.rumah,
+    'ungu': Vessel.tas,
+    'pink': Vessel.es,
+    'merah': Vessel.botol,
+    'abu': Vessel.gelas,
+  };
+
+  /// Sepuluh warna pilihan menurut namanya.
+  static final Map<String, VesselTone> tones = {
+    for (final e in _colors.entries) e.key: e.value.tone,
+  };
+
+  String encode() {
+    final color = tones.entries.where((e) => e.value == tone).firstOrNull;
+    return vessel.tag != null || tone == vessel.tone || color == null
+        ? vessel.name
+        : '${vessel.name}:${color.key}';
+  }
+
+  /// null = belum pernah dipilih atau tidak dikenal.
+  static GlassLook? decode(String icon) {
+    final [shape, ...color] = icon.split(':');
+    final vessel = Vessel.values.asNameMap()[shape];
+    if (vessel == null) return null;
+    final tone = vessel.tag == null ? tones[color.firstOrNull] : null;
+    return GlassLook(vessel, tone ?? vessel.tone);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is GlassLook && other.vessel == vessel && other.tone == tone;
+
+  @override
+  int get hashCode => Object.hash(vessel, tone);
+}
+
+/// Rupa semua gelas menurut namanya: pilihan keluarga, atau bawaan dari nama.
+class GlassLooks {
+  const GlassLooks(this._chosen);
+
+  GlassLooks.from(Iterable<Category> categories)
+      : _chosen = {
+          for (final c in categories)
+            if (GlassLook.decode(c.icon) case final look?)
+              (c.type, c.name): look,
+        };
+
+  final Map<(String, String), GlassLook> _chosen;
+
+  GlassLook glass(String name) =>
+      _chosen[(TransactionType.outFlow, name)] ??
+      GlassLook.of(Vessel.forName(name));
+
+  static GlassLook wish(String name) =>
+      GlassLook.of(Vessel.forName(name, wish: true));
 
   /// Wadah untuk satu transaksi: uang masuk ke lumbung (Belum dibagi),
   /// wishlist ke koper, selain itu gelas kategorinya.
-  static Vessel forTxn(String type, String? category) => switch (type) {
-        TransactionType.inFlow => lumbung,
-        TransactionType.goalDeposit || TransactionType.goalWithdrawal => koper,
-        _ => forName(category ?? ''),
+  GlassLook txn(String type, String? category) => switch (type) {
+        TransactionType.inFlow => GlassLook.of(Vessel.lumbung),
+        TransactionType.goalDeposit ||
+        TransactionType.goalWithdrawal =>
+          GlassLook.of(Vessel.koper),
+        _ => glass(category ?? ''),
       };
 }
 
@@ -314,6 +489,18 @@ class VesselPainter extends CustomPainter {
       ..restore()
       ..drawPath(v.body, outline..strokeWidth = 4.5)
       ..translate(v.face.dx, v.face.dy);
+    if (v.tag case final tag?) {
+      final label = TextPainter(
+        text: TextSpan(
+          text: tag,
+          style: TetesStyle.title(15, color: tone.dark),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label
+        ..paint(canvas, Offset(-label.width / 2, 13))
+        ..dispose();
+    }
     if (face.openEyes) {
       for (final s in const [-1.0, 1.0]) {
         canvas
@@ -351,6 +538,15 @@ class VesselIcon extends StatelessWidget {
     this.face = VesselFace.biasa,
     this.tone,
   });
+
+  VesselIcon.look(
+    GlassLook look, {
+    super.key,
+    this.size = 40,
+    this.level = 0.5,
+    this.face = VesselFace.biasa,
+  })  : vessel = look.vessel,
+        tone = look.tone;
 
   final Vessel vessel;
   final double size;

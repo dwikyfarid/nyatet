@@ -12,7 +12,13 @@ import '../../ocr/receipt_parser.dart';
 import '../../ocr/receipt_scan_service.dart';
 import '../format.dart';
 import '../providers.dart';
-import '../widgets/category_selector.dart';
+import '../v2/tetes_style.dart';
+import '../v2/tokens.dart';
+import '../widgets/amount_dialog.dart';
+import '../widgets/quick_record.dart';
+import '../widgets/tetes.dart';
+import '../widgets/tetes_controls.dart';
+import '../widgets/vessel.dart';
 
 /// Hasil dari [ReceiptScanScreen] untuk layar pemanggil.
 enum ReceiptScanOutcome { saved, retake, manual }
@@ -20,8 +26,8 @@ enum ReceiptScanOutcome { saved, retake, manual }
 /// Field yang sedang aktif: ketuk kotak teks di foto = isi field ini.
 enum _Field { amount, date, merchant }
 
-/// Layar 7 — "Hasil baca nota" (spec UI v2 §6.2). OCR on-device: PP-OCR,
-/// cadangan ML Kit. Field yang tidak terbaca ditandai amber + ▲.
+/// Layar 7, "Ini isinya" (spec UI v2 §6.2). OCR on-device: PP-OCR,
+/// cadangan ML Kit. Field yang tidak terbaca ditandai kuning.
 class ReceiptScanScreen extends ConsumerStatefulWidget {
   const ReceiptScanScreen({super.key, required this.sourcePath});
 
@@ -34,7 +40,6 @@ class ReceiptScanScreen extends ConsumerStatefulWidget {
 
 class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
   static const Color _amberText = Color(0xFF9A6700);
-  static const Color _amberBg = Color(0xFFFFEFCF);
 
   ReceiptScan? _scan;
   Size? _imageSize;
@@ -131,37 +136,12 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
     });
   }
 
-  Future<void> _editAmount() async {
+  Future<void> _editAmount(BuildContext context) async {
     setState(() => _active = _Field.amount);
-    final controller = TextEditingController(
-      text:
-          _amount == null ? '' : formatRupiah(_amount!).replaceFirst('Rp ', ''),
-    );
-    final value = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nominal'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [RupiahInputFormatter()],
-          decoration: const InputDecoration(prefixText: 'Rp '),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text),
-            child: const Text('OK'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (value == null) return;
-    final parsed = parseRupiah(value).round();
-    setState(() => _amount = parsed > 0 ? parsed : null);
+    final value = await askAmount(context,
+        title: 'Nominal', initial: (_amount ?? 0).toDouble());
+    if (value == null || !mounted) return;
+    setState(() => _amount = value > 0 ? value.round() : null);
   }
 
   Future<void> _editDate() async {
@@ -184,43 +164,42 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
     });
   }
 
-  Future<void> _editMerchant() async {
+  Future<void> _editMerchant(BuildContext context) async {
     setState(() => _active = _Field.merchant);
+    final theme = Theme.of(context);
     final controller = TextEditingController(text: _merchant ?? '');
     final value = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Merchant'),
-        content: TextField(controller: controller, autofocus: true),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text),
-            child: const Text('OK'),
+      builder: (ctx) => Theme(
+        data: theme,
+        child: AlertDialog(
+          title: Text('Tempat', style: TetesStyle.title(21)),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            style: TetesStyle.body(16, heavy: true),
+            decoration: tetesInput('Nama tempat'),
           ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (value == null) return;
-    setState(() => _merchant = value.trim().isEmpty ? null : value.trim());
-  }
-
-  Future<void> _pickCategory(List<Category> categories) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: CategorySelector(
-          categories: categories,
-          selectedId: _categoryId,
-          onSelected: (id) => Navigator.pop(ctx, id),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Batal')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, controller.text),
+              child: const Text('Pakai'),
+            ),
+          ],
         ),
       ),
     );
-    if (picked != null) setState(() => _categoryId = picked);
+    controller.dispose();
+    if (value == null || !mounted) return;
+    setState(() => _merchant = value.trim().isEmpty ? null : value.trim());
+  }
+
+  Future<void> _pickCategory() async {
+    final picked = await pickGlass(context, ref, TransactionType.outFlow);
+    if (picked != null && mounted) setState(() => _categoryId = picked);
   }
 
   void _showItems(List<ReceiptItem> items) {
@@ -233,9 +212,9 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
         children: [
           for (final item in items)
             ListTile(
-              dense: true,
-              title: Text(item.name),
-              trailing: Text(formatRupiah(item.amount)),
+              title: Text(item.name, style: TetesStyle.body(15)),
+              trailing:
+                  Text(formatRupiah(item.amount), style: TetesStyle.title(16)),
             ),
         ],
       ),
@@ -285,231 +264,157 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Hasil baca nota'),
-        actions: [
-          IconButton(
-            tooltip: 'Foto ulang',
-            onPressed: _saving ? null : _retake,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: _body(context),
-      bottomNavigationBar: _scan == null
+    final scan = _scan;
+    return TetesPage(
+      top: TetesStyle.night,
+      bottom: scan == null
           ? null
           : SafeArea(
               minimum: const EdgeInsets.all(16),
-              child: SizedBox(
-                height: 52,
-                child: FilledButton(
-                  onPressed: _saving ? null : _save,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Simpan'),
-                ),
+              child: FilledButton(
+                style: tetesPill(TetesStyle.gold, TetesStyle.ink),
+                onPressed: _saving ? null : _save,
+                child: const Text('Simpan'),
               ),
             ),
-    );
-  }
-
-  Widget _body(BuildContext context) {
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Nota tidak bisa dibaca'),
-              const SizedBox(height: 12),
-              FilledButton.tonal(
-                  onPressed: _retake, child: const Text('Foto ulang')),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                // D-43: dua aksi — foto ulang atau isi manual. Layar ini
-                // dibuka dari Catat, jadi "isi manual" = kembali ke Catat.
-                onPressed: _manual,
-                child: const Text('Isi manual'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    final scan = _scan;
-    if (scan == null) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 12),
-            Text('Membaca nota…'),
-          ],
-        ),
-      );
-    }
-    final categories = ref.watch(categoriesProvider);
-    final parsed = scan.parsed;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        _photo(context, scan),
-        const SizedBox(height: 16),
-        Card(
-          elevation: 0,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
+      body: Column(
+        children: [
+          ColoredBox(
+            color: TetesStyle.night,
             child: Column(
               children: [
-                _fieldTile(
-                  context,
-                  label: 'Nominal',
-                  value: _amount == null ? null : formatRupiah(_amount!),
-                  missingText: 'tidak terbaca',
-                  active: _active == _Field.amount,
-                  bold: true,
-                  onTap: _editAmount,
-                ),
-                _fieldTile(
-                  context,
-                  label: 'Tanggal',
-                  value: _dateRead ? formatTanggalWaktu(_date) : null,
-                  missingText: 'tidak terbaca',
-                  active: _active == _Field.date,
-                  onTap: _editDate,
-                ),
-                _fieldTile(
-                  context,
-                  label: 'Merchant',
-                  value: _merchant,
-                  missingText: 'tidak terbaca',
-                  active: _active == _Field.merchant,
-                  onTap: _editMerchant,
-                ),
-                categories.when(
-                  data: (list) {
-                    final outs = list
-                        .where((c) => c.type == 'out' && c.isActive)
-                        .toList();
-                    final name = outs
-                        .where((c) => c.id == _categoryId)
-                        .map((c) => c.name)
-                        .firstOrNull;
-                    return _fieldTile(
-                      context,
-                      label: 'Kategori',
-                      value: name,
-                      missingText: 'belum dipilih',
-                      active: false,
-                      trailingIcon: Icons.arrow_drop_down,
-                      onTap: () => _pickCategory(outs),
-                    );
-                  },
-                  loading: () => const LinearProgressIndicator(),
-                  error: (e, _) => Text('Kategori gagal dimuat: $e'),
-                ),
-                if (parsed.items.isNotEmpty)
-                  ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    title: Text('${parsed.items.length} item terbaca'),
-                    trailing: const Text('Lihat ›'),
-                    onTap: () => _showItems(parsed.items),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 60),
+                  child: Row(
+                    children: [
+                      const BackButton(color: Colors.white),
+                      Expanded(
+                        child: SkyHeader.heading(
+                            scan == null ? 'Foto nota' : 'Ini isinya'),
+                      ),
+                      if (scan != null)
+                        IconButton(
+                          tooltip: 'Foto ulang',
+                          color: Colors.white,
+                          onPressed: _saving ? null : _retake,
+                          icon: const Icon(Icons.photo_camera_outlined),
+                        ),
+                    ],
                   ),
-                if (_saveError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _saveError!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ),
+                ),
+                if (scan != null) _photo(context, scan),
+                const SizedBox(height: 22, child: WaveEdge()),
               ],
             ),
           ),
+          Expanded(
+            child: _error != null
+                ? TetesMessage(
+                    title: 'Nota tidak terbaca',
+                    mood: TetesMood.cemas,
+                    actions: [
+                      FilledButton(
+                          onPressed: _retake, child: const Text('Foto ulang')),
+                      // D-43: "isi manual" = kembali ke Catat.
+                      TextButton(
+                          onPressed: _manual, child: const Text('Isi manual')),
+                    ],
+                  )
+                : scan == null
+                    ? const TetesMessage(title: 'Tetes sedang membaca')
+                    : Builder(
+                        builder: (context) => _fields(context, scan.parsed),
+                      ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fields(BuildContext context, ParsedReceipt parsed) {
+    final outs = [
+      for (final c in ref.watch(categoriesProvider).value ?? const <Category>[])
+        if (c.type == TransactionType.outFlow && c.isActive) c,
+    ];
+    final glass = outs.where((c) => c.id == _categoryId).firstOrNull?.name;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      children: [
+        if (_saveError case final error?)
+          Text(
+            error,
+            style: TetesStyle.body(15,
+                heavy: true, color: NyatetTokens.of(context).redText),
+          ),
+        _fieldRow('Nominal', _amount == null ? null : formatRupiah(_amount!),
+            active: _active == _Field.amount,
+            onTap: () => _editAmount(context)),
+        _fieldRow('Tempat', _merchant,
+            active: _active == _Field.merchant,
+            onTap: () => _editMerchant(context)),
+        _fieldRow('Tanggal', _dateRead ? formatTanggalWaktu(_date) : null,
+            active: _active == _Field.date, onTap: _editDate),
+        _fieldRow(
+          'Gelas',
+          glass,
+          missing: 'Pilih gelas',
+          leading: glass == null
+              ? null
+              : VesselIcon.look(ref.watch(glassLooksProvider).glass(glass),
+                  size: 32),
+          onTap: _pickCategory,
         ),
+        if (parsed.items.isNotEmpty)
+          TetesRow(
+            strong: true,
+            label: 'Barang',
+            value: '${parsed.items.length} terbaca',
+            onTap: () => _showItems(parsed.items),
+          ),
       ],
     );
   }
 
-  Widget _fieldTile(
-    BuildContext context, {
-    required String label,
-    required String? value,
-    required String missingText,
-    required bool active,
+  /// Satu isian nota; yang belum terbaca ditandai tanda seru dan warna kuning.
+  Widget _fieldRow(
+    String label,
+    String? value, {
     required VoidCallback onTap,
-    bool bold = false,
-    IconData? trailingIcon,
-  }) {
-    final scheme = Theme.of(context).colorScheme;
-    final missing = value == null;
-    final textStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
-          fontWeight: bold || missing ? FontWeight.w700 : FontWeight.w400,
-          color: missing ? _amberText : null,
-        );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: missing ? _amberBg : scheme.surfaceContainerHighest,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: active
-              ? BorderSide(color: scheme.primary, width: 2)
-              : BorderSide.none,
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-            child: Row(
-              children: [
-                if (missing)
-                  const Padding(
-                    padding: EdgeInsets.only(right: 4),
-                    child: Text('▲',
-                        style: TextStyle(color: _amberText, fontSize: 12)),
-                  ),
-                Text(
-                  label,
-                  style: TextStyle(color: missing ? _amberText : null),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    value ?? missingText,
-                    textAlign: TextAlign.end,
-                    style: textStyle,
-                  ),
-                ),
-                if (trailingIcon != null)
-                  Icon(trailingIcon, color: missing ? _amberText : null),
-              ],
-            ),
+    String missing = 'Belum terbaca',
+    bool active = false,
+    Widget? leading,
+  }) =>
+      Semantics(
+        selected: active,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: active
+                ? const Border(
+                    bottom: BorderSide(color: TetesStyle.gold, width: 4))
+                : null,
+          ),
+          child: TetesRow(
+            strong: true,
+            label: label,
+            leading: value == null
+                ? const Icon(Icons.error_outline_rounded,
+                    size: 20, color: _amberText)
+                : leading,
+            value: value ?? missing,
+            valueColor: value == null ? _amberText : null,
+            onTap: onTap,
           ),
         ),
-      ),
-    );
-  }
+      );
 
   Widget _photo(BuildContext context, ReceiptScan scan) {
-    final scheme = Theme.of(context).colorScheme;
     final parsed = scan.parsed;
     final highlighted = {parsed.amountRow, parsed.dateRow, parsed.merchantRow};
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: SizedBox(
         height: 220,
-        color: const Color(0xFF2A2B33),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final img = _imageSize;
@@ -544,9 +449,9 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                           decoration: BoxDecoration(
                             border: Border.all(
                               color: isKey
-                                  ? scheme.primary
+                                  ? TetesStyle.gold
                                   : Colors.white.withValues(alpha: 0.25),
-                              width: isKey ? 2 : 1,
+                              width: isKey ? 3 : 1,
                             ),
                             borderRadius: BorderRadius.circular(4),
                           ),

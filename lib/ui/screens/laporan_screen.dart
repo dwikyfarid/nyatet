@@ -10,6 +10,7 @@ import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
 import '../v2/tetes_style.dart';
+import '../widgets/kamus_button.dart';
 import '../widgets/pocket_glass.dart' show glassAmount;
 import '../widgets/tetes.dart';
 import '../widgets/tetes_controls.dart';
@@ -216,6 +217,7 @@ class _Header extends ConsumerWidget {
             ),
           ),
         ),
+        const KamusButton(),
       ],
       child: current == null
           ? const SizedBox.shrink()
@@ -374,8 +376,7 @@ class _PerGelas extends ConsumerWidget {
             label: r.label,
             amount: r.total,
             share: max <= 0 ? 0 : r.total / max,
-            vessel: Vessel.forName(r.label),
-            tone: Vessel.forName(r.label).tone,
+            vessel: ref.watch(glassLooksProvider).glass(r.label),
             onTap: () => openTransactionsWithFilter(
               ref,
               type: TransactionType.outFlow,

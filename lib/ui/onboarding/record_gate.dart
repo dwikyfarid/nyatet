@@ -1,9 +1,11 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/onboarding/onboarding_step.dart';
 import '../providers.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/tetes.dart';
 import 'onboarding_flow.dart';
 import 'step_screens.dart';
 
@@ -34,24 +36,31 @@ Future<bool> ensureReadyToRecord(BuildContext context) async {
     if (!context.mounted) return false;
     final go = await showModalBottomSheet<bool>(
       context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Selesaikan dulu: ${stepTitle(step)}',
-                  style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              Text(
-                  'Langkah ${stepNumber(step)} dari $kStepCount belum selesai.'),
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text('Lanjutkan'),
-              ),
-            ],
+      showDragHandle: true,
+      builder: (context) => TetesTheme(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Center(child: Tetes(mood: TetesMood.senang, width: 96)),
+                const SizedBox(height: 12),
+                Text(
+                  'Selesaikan dulu: ${stepTitle(step)}',
+                  textAlign: TextAlign.center,
+                  style: TetesStyle.title(22),
+                ),
+                const SizedBox(height: 20),
+                Builder(
+                  builder: (context) => FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Lanjutkan'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

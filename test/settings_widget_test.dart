@@ -49,7 +49,7 @@ void main() {
         network: network ?? _Offline(),
       );
 
-  testWidgets('REL-04: build play tidak punya baris "Cek update sekarang"',
+  testWidgets('REL-04: build play tidak punya baris "Cek pembaruan"',
       (tester) async {
     await tester.pumpWidget(
       app(updateEnabled: false, service: service(InMemoryUpdateStore())),
@@ -59,8 +59,8 @@ void main() {
     expect(find.text('Pengaturan'), findsOneWidget);
     expect(find.text('Versi aplikasi'), findsOneWidget);
     expect(find.text('0.1.0 (1)'), findsOneWidget);
-    expect(find.text('Cek update sekarang'), findsNothing);
-    expect(find.textContaining('Terakhir dicek'), findsNothing);
+    expect(find.text('Cek pembaruan'), findsNothing);
+    expect(find.textContaining('Dicek'), findsNothing);
   });
 
   testWidgets('REL-03: build sideload menampilkan versi, tombol, dan waktu cek',
@@ -73,8 +73,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Cek update sekarang'), findsOneWidget);
-    expect(find.textContaining('Terakhir dicek'), findsOneWidget);
+    expect(find.text('Cek pembaruan'), findsOneWidget);
+    expect(find.textContaining('Dicek'), findsOneWidget);
     expect(find.text('0.1.0 (1)'), findsOneWidget);
   });
 
@@ -108,10 +108,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Repo belum punya rilis → status upToDate, tetapi user harus melihat hasil.
-    await tester.tap(find.text('Cek update sekarang'));
+    await tester.ensureVisible(find.text('Cek pembaruan'));
+    await tester.pump();
+    await tester.tap(find.text('Cek pembaruan'));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    expect(find.textContaining('sudah versi terbaru'), findsOneWidget);
+    expect(find.text('Sudah versi terbaru'), findsOneWidget);
   });
 }
 

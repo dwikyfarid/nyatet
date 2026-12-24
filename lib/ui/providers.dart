@@ -47,6 +47,7 @@ import '../update/apk_bridge.dart';
 import '../update/github_api.dart';
 import '../update/update_models.dart';
 import '../update/update_service.dart';
+import 'widgets/vessel.dart' show GlassLooks;
 
 /// D-47: status alat uji (Menu pengujian). Bisa di-override di widget test.
 final devToolsEnabledProvider = Provider<bool>((ref) => kDevToolsEnabled);
@@ -258,6 +259,17 @@ final categoriesProvider = FutureProvider<List<Category>>((ref) async {
         ..orderBy([(c) => OrderingTerm.asc(c.name)]))
       .get();
 });
+
+/// Bentuk dan warna tiap gelas, termasuk yang nonaktif (riwayatnya tampil).
+final _glassLooksLoader = FutureProvider<GlassLooks>((ref) async {
+  await ref.watch(categoriesProvider.future);
+  final db = ref.watch(databaseProvider);
+  return GlassLooks.from(await db.select(db.categories).get());
+});
+
+final glassLooksProvider = Provider<GlassLooks>(
+  (ref) => ref.watch(_glassLooksLoader).value ?? const GlassLooks({}),
+);
 
 final reportServiceProvider = Provider<ReportService>(
   (ref) => ReportService(

@@ -1,9 +1,10 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/onboarding/onboarding_step.dart';
 import '../providers.dart';
+import '../v2/tetes_style.dart';
 import 'onboarding_flow.dart';
 import 'step_screens.dart';
 
@@ -21,14 +22,13 @@ class AutoCaptureBanner extends ConsumerWidget {
     if (status == null || !autoCaptureOff(status)) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(12),
+        color: TetesStyle.cream,
+        borderRadius: BorderRadius.circular(24),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(24),
           onTap: () async {
             final ctrl = ref.read(onboardingStatusProvider.notifier);
             await ref.read(openNotificationSettingsProvider)();
@@ -40,9 +40,15 @@ class AutoCaptureBanner extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
                 children: [
-                  const Icon(Icons.notifications_off_outlined, size: 20),
+                  const Icon(Icons.notifications_off_outlined,
+                      size: 20, color: TetesStyle.ink),
                   const SizedBox(width: 12),
-                  const Expanded(child: Text('Catat otomatis mati · Aktifkan')),
+                  Expanded(
+                      child: Text('Catat otomatis mati',
+                          style: TetesStyle.body(15,
+                              heavy: true, color: TetesStyle.ink))),
+                  Text('Aktifkan',
+                      style: TetesStyle.title(16, color: TetesStyle.ink)),
                 ],
               ),
             ),

@@ -38,12 +38,12 @@ void main() {
           openNotificationSettingsProvider
               .overrideWithValue(() async => opened++),
         ]);
-    expect(find.text('Catat otomatis mati · Aktifkan'), findsOneWidget);
+    expect(find.text('Catat otomatis mati'), findsOneWidget);
     probe.notif = true;
-    await t.tap(find.text('Catat otomatis mati · Aktifkan'));
+    await t.tap(find.text('Catat otomatis mati'));
     await settleScreen(t, h);
     expect(opened, 1);
-    expect(find.text('Catat otomatis mati · Aktifkan'), findsNothing);
+    expect(find.text('Catat otomatis mati'), findsNothing);
   });
 
   testWidgets('izin menyala → tanpa banner', (t) async {
@@ -51,6 +51,6 @@ void main() {
         onboardingGate: true,
         prefs: {OnboardingStore.tutorialKey: true},
         overrides: [onboardingProbeProvider.overrideWithValue(_Probe(true))]);
-    expect(find.text('Catat otomatis mati · Aktifkan'), findsNothing);
+    expect(find.text('Catat otomatis mati'), findsNothing);
   });
 }
