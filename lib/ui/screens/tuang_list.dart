@@ -9,11 +9,47 @@ import '../format.dart';
 import '../providers.dart';
 import '../v2/day_grouped_list.dart';
 import '../v2/state_views.dart';
-import '../v2/tokens.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/vessel.dart';
 import 'pocket_detail_screen.dart';
 
-/// Tab "Tuang" di Transaksi: uang yang dituang dari Belum dibagi ke gelas,
-/// atau dipindah antar-gelas, pada bulan terpilih. Ketuk baris → gelas tujuan.
+const String _unallocated = 'unallocated';
+
+/// Total yang dituang dari Belum dibagi pada bulan terpilih.
+class TuangTotal extends ConsumerWidget {
+  const TuangTotal({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list = ref.watch(tuangMovesProvider).value;
+    if (list == null) return const SizedBox.shrink();
+    final poured = [
+      for (final m in list)
+        if (m.fromPocket == _unallocated) m.amount,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            formatRupiah(poured.fold<double>(0, (a, b) => a + b)),
+            key: const Key('tuang-total'),
+            style: TetesStyle.title(34, color: Colors.white, height: 1.15),
+          ),
+        ),
+        Text(
+          '${poured.length} kali tuang',
+          style: TetesStyle.body(14, color: TetesStyle.onSky),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tab "Tuang" di Transaksi (sliver): uang yang dituang dari Belum dibagi ke
+/// gelas, atau dipindah antar-gelas, pada bulan terpilih. Ketuk baris → gelas
+/// tujuan.
 class TuangList extends ConsumerWidget {
   const TuangList({super.key});
 
@@ -24,29 +60,35 @@ class TuangList extends ConsumerWidget {
           data: (l) => {for (final e in l) e.id.encode(): e.name},
           orElse: () => const <String, String>{},
         );
-    final names = ref.watch(memberNamesProvider).maybeWhen(
-          data: (m) => m,
-          orElse: () => const <String, String>{},
-        );
+    final names = ref.watch(memberNamesProvider).value ?? const {};
     final now = ref.watch(nowProvider)();
     String pocketName(String raw) =>
-        raw == 'unallocated' ? 'Belum dibagi' : (pockets[raw] ?? 'Gelas');
+        raw == _unallocated ? 'Belum dibagi' : (pockets[raw] ?? 'Gelas');
 
     return moves.when(
-      loading: () => const NyatetSkeletonCard(height: 240),
-      error: (e, _) => NyatetErrorSection(
-        message: 'Riwayat tuang gagal dimuat',
-        onRetry: () => ref.invalidate(tuangMovesProvider),
+      loading: () => const SliverPadding(
+        padding: EdgeInsets.all(16),
+        sliver: SliverToBoxAdapter(child: NyatetSkeletonCard(height: 240)),
+      ),
+      error: (e, _) => SliverPadding(
+        padding: const EdgeInsets.all(16),
+        sliver: SliverToBoxAdapter(
+          child: NyatetErrorSection(
+            message: 'Riwayat tuang gagal dimuat',
+            onRetry: () => ref.invalidate(tuangMovesProvider),
+          ),
+        ),
       ),
       data: (list) {
         if (list.isEmpty) {
-          return const Center(
-            key: Key('tuang-empty'),
+          return SliverToBoxAdapter(
+            key: const Key('tuang-empty'),
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(32),
               child: Text(
-                'Belum ada uang yang dituang bulan ini',
+                'Belum ada yang dituang',
                 textAlign: TextAlign.center,
+                style: TetesStyle.title(20),
               ),
             ),
           );
@@ -56,29 +98,16 @@ class TuangList extends ConsumerWidget {
           final d = m.date.toLocal();
           groups.putIfAbsent(DateTime(d.year, d.month, d.day), () => []).add(m);
         }
-        final total = list
-            .where((m) => m.fromPocket == 'unallocated')
-            .fold<double>(0, (a, m) => a + m.amount);
-        return ListView(
+        return SliverList.list(
           key: const Key('tuang-list'),
-          padding: const EdgeInsets.only(bottom: 96),
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Text(
-                '${list.length} tuang · ${formatRupiah(total)} dari Belum dibagi',
-                key: const Key('tuang-summary'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
             for (final g in groups.entries) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
                 child: Text(
                   dayHeaderLabel(g.key, now: now),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: NyatetTokens.of(context).label,
-                      ),
+                  style:
+                      TetesStyle.body(14, color: TetesStyle.grey, heavy: true),
                 ),
               ),
               for (final m in g.value)
@@ -111,74 +140,73 @@ class _TuangRow extends StatelessWidget {
   final String to;
   final String who;
 
+  static Vessel _vessel(String raw, String name) => raw == _unallocated
+      ? Vessel.lumbung
+      : Vessel.forName(name, wish: raw.startsWith('goal:'));
+
   @override
   Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    final theme = Theme.of(context);
     final note = move.note;
     return Semantics(
       button: true,
       label: 'Tuang ${formatRupiah(move.amount)} dari $from ke $to',
       excludeSemantics: true,
+      onTap: () => _open(context),
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => PocketDetailScreen(
-              id: PocketId.decode(move.toPocket),
-              name: to,
-            ),
+        onTap: () => _open(context),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          constraints: const BoxConstraints(minHeight: 66),
+          decoration: const BoxDecoration(
+            border:
+                Border(bottom: BorderSide(color: TetesStyle.line, width: 2)),
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: t.water,
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child:
-                    Icon(Icons.water_drop_outlined, size: 20, color: t.primary),
-              ),
-              const SizedBox(width: 12),
+              VesselIcon(_vessel(move.fromPocket, from), size: 32),
+              const Icon(Icons.arrow_right_alt_rounded,
+                  size: 20, color: TetesStyle.grey),
+              VesselIcon(_vessel(move.toPocket, to), size: 32),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      '$from → $to',
-                      maxLines: 1,
+                      move.fromPocket == _unallocated ? to : '$from ke $to',
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
+                      style: TetesStyle.body(16, heavy: true),
                     ),
                     Text(
                       [
                         who,
                         if (note != null && note.isNotEmpty) note,
-                      ].join(' · '),
+                      ].join(', '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
+                      style: TetesStyle.body(14, color: TetesStyle.grey),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                formatRupiah(move.amount).replaceFirst('Rp ', ''),
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: t.deepWater,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+              Text(formatRupiah(move.amount), style: TetesStyle.title(17)),
             ],
           ),
         ),
       ),
     );
   }
+
+  void _open(BuildContext context) => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PocketDetailScreen(
+            id: PocketId.decode(move.toPocket),
+            name: to,
+          ),
+        ),
+      );
 }

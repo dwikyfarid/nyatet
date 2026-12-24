@@ -149,8 +149,8 @@ void main() {
       find.text('Setoran tujuan hanya bisa dikoreksi admin.'),
       findsOneWidget,
     );
-    expect(find.text('Hapus transaksi'), findsNothing);
-    expect(find.text('Edit transaksi'), findsNothing);
+    expect(find.text('Hapus'), findsNothing);
+    expect(find.byTooltip('Ubah transaksi'), findsNothing);
   });
 
   testWidgets('D-23: admin tetap melihat tombol edit/hapus setoran tujuan',
@@ -184,7 +184,7 @@ void main() {
     await tester.tap(find.text('buka detail'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Edit transaksi'), findsOneWidget);
-    expect(find.text('Hapus transaksi'), findsOneWidget);
+    expect(find.byTooltip('Ubah transaksi'), findsOneWidget);
+    expect(find.text('Hapus'), findsOneWidget);
   });
 }

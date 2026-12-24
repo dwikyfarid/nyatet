@@ -63,7 +63,7 @@ String labelTipe(String type) {
     case 'out':
       return 'Keluar';
     case 'transfer':
-      return 'Transfer';
+      return 'Pindah';
     case 'goal_deposit':
       return 'Setoran tujuan';
     case 'goal_withdrawal':

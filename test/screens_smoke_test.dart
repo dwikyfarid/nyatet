@@ -112,6 +112,6 @@ void main() {
     );
     await t.tap(find.text('buka detail'));
     await settleScreen(t, h);
-    expect(find.textContaining('No. transaksi'), findsOneWidget);
+    expect(find.text('Sumber'), findsOneWidget);
   });
 }

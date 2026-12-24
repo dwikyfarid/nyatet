@@ -808,6 +808,7 @@ final tuangMovesProvider =
   final next = DateTime(month.year, month.month + 1);
   final rows = await (db.select(db.pocketMoves)
         ..where((m) => m.isDeleted.equals(false))
+        ..where((m) => m.isPrivate.equals(ref.watch(privateWalletProvider)))
         ..where((m) => m.date.isBiggerOrEqualValue(month))
         ..where((m) => m.date.isSmallerThanValue(next)))
       .get();

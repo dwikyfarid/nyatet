@@ -55,12 +55,12 @@ void main() {
       await _pump(tester, scale: scale);
 
       // Keypad ada dan tombolnya ≥48dp.
-      final keyOne = find.widgetWithText(OutlinedButton, '1');
+      final keyOne = find.byKey(const Key('angka-1'));
       expect(keyOne, findsOneWidget);
       expect(tester.getSize(keyOne).height, greaterThanOrEqualTo(48));
 
       // Simpan terlihat (keypad + Simpan freeze di bawah).
-      expect(find.text('Simpan transaksi'), findsOneWidget);
+      expect(find.text('Tahan untuk simpan'), findsOneWidget);
       expect(find.byKey(const Key('quick-add-amount')), findsOneWidget);
 
       // Tidak ada keyboard sistem yang muncul saat layar dibuka.
@@ -73,12 +73,12 @@ void main() {
     final db = await _pump(tester);
 
     for (final k in ['3', '0', '000']) {
-      await tester.tap(find.widgetWithText(OutlinedButton, k));
+      await tester.tap(find.byKey(Key('angka-$k')));
       await tester.pump(const Duration(milliseconds: 80));
     }
     expect(find.text('Rp 30.000'), findsOneWidget);
 
-    await tester.tap(find.text('Simpan transaksi'));
+    await holdToSave(tester);
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }

@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import '../../data/database/app_database.dart';
 import '../v2/svg_path.dart';
 import '../v2/tetes_style.dart';
 import 'water_pour.dart';
@@ -112,7 +113,16 @@ enum Vessel {
       Offset(50, 50),
       Color(0xFFF0776E),
       Color(0xFFFFDEDB),
-      Color(0xFF9C2A23));
+      Color(0xFF9C2A23)),
+  lumbung(
+      'M12 30 H88 V82 Q88 92 78 92 H22 Q12 92 12 82Z',
+      'M12 28 L50 8 L88 28',
+      32,
+      92,
+      Offset(50, 62),
+      Color(0xFFF5B63C),
+      Color(0xFFFFE9BD),
+      Color(0xFF8A5A00));
 
   const Vessel(this._body, this._trim, this.top, this.bottom, this.face,
       this.fill, this.soft, this.dark);
@@ -192,6 +202,14 @@ enum Vessel {
     }
     return wish ? koper : gelas;
   }
+
+  /// Wadah untuk satu transaksi: uang masuk ke lumbung (Belum dibagi),
+  /// wishlist ke koper, selain itu gelas kategorinya.
+  static Vessel forTxn(String type, String? category) => switch (type) {
+        TransactionType.inFlow => lumbung,
+        TransactionType.goalDeposit || TransactionType.goalWithdrawal => koper,
+        _ => forName(category ?? ''),
+      };
 }
 
 enum VesselFace {
@@ -287,4 +305,23 @@ class VesselPainter extends CustomPainter {
       o.level != level ||
       o.face != face ||
       o.pour != pour;
+}
+
+/// Wadah kecil sebagai ikon (daftar, pilihan gelas, filter).
+class VesselIcon extends StatelessWidget {
+  const VesselIcon(this.vessel, {super.key, this.size = 40, this.level = 0.5});
+
+  final Vessel vessel;
+  final double size;
+  final double level;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+        size: Size.square(size),
+        painter: VesselPainter(
+          vessel: vessel,
+          level: level,
+          face: VesselFace.biasa,
+        ),
+      );
 }

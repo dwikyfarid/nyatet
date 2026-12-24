@@ -114,10 +114,17 @@ void main() {
     await settleScreen(t, h);
     expect(h.container.read(txTuangTabProvider), isTrue);
     expect(find.byKey(const Key('tuang-list')), findsOneWidget);
-    expect(find.textContaining('Belum dibagi →'), findsOneWidget);
-    expect(find.textContaining('→ Belum dibagi'), findsOneWidget);
-    expect(find.text('2 tuang · Rp 750.000 dari Belum dibagi'), findsOneWidget);
-    expect(find.text('Filter'), findsNothing);
+    expect(find.textContaining('ke Belum dibagi'), findsOneWidget);
+    expect(find.text('1 kali tuang'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('tuang-total')),
+        matching: find.text('Rp 750.000'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('tx-filter')), findsNothing);
     if (s == 1.0) await _snapshot(t, 'transaksi-tuang.png');
     await t.tap(find.byKey(const Key('tx-tab-Keluar')));
     await settleScreen(t, h);
@@ -138,11 +145,11 @@ void main() {
     await t.tap(find.byKey(const Key('tx-tab-Keluar')));
     await settleScreen(t, h);
     expect(h.container.read(txTypeFilterProvider), TransactionType.outFlow);
-    expect(find.textContaining('masuk ke Belum dibagi'), findsNothing);
+    expect(find.textContaining('+Rp'), findsNothing);
     await t.tap(find.byKey(const Key('tx-tab-Masuk')));
     await settleScreen(t, h);
     expect(h.container.read(txTypeFilterProvider), TransactionType.inFlow);
-    expect(find.textContaining('masuk ke Belum dibagi'), findsWidgets);
+    expect(find.textContaining('+Rp'), findsWidgets);
     await t.tap(find.byKey(const Key('tx-tab-Semua')));
     await settleScreen(t, h);
     expect(h.container.read(txTypeFilterProvider), isNull);

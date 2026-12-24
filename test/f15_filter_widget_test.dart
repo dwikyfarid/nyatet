@@ -51,14 +51,20 @@ void main() {
       (tester) async {
     await pumpTransactions(tester);
 
-    await tester.tap(find.text('Filter'));
+    await tester.tap(find.byKey(const Key('tx-filter')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 150));
     }
     expectNoFlutterErrors(tester);
 
-    expect(find.text('Belum ada filter dipilih'), findsOneWidget);
-    expect(find.text('Terapkan filter'), findsOneWidget);
+    expect(find.text('Lihat 0 transaksi'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Reset'))
+          .onPressed,
+      isNull,
+      reason: 'belum ada filter',
+    );
 
     await tester.tap(find.byTooltip('Tutup panel filter'));
     for (var i = 0; i < 10; i++) {
@@ -66,7 +72,7 @@ void main() {
     }
     expectNoFlutterErrors(tester);
 
-    expect(find.text('Belum ada filter dipilih'), findsNothing);
+    expect(find.byKey(const Key('filter-lihat')), findsNothing);
   });
 
   testWidgets('L15(b)/D-70: ringkasan filter satu baris, Reset semua kosongkan',
@@ -77,29 +83,29 @@ void main() {
       source: TransactionSource.notif,
     );
 
-    expect(find.text('Filter · 2'), findsOneWidget);
+    // Keluar sudah terlihat di tab; yang dihitung hanya Notifikasi.
+    expect(find.byTooltip('Filter, 1 aktif'), findsOneWidget);
     // D-70 #9: tidak ada chip yang dilepas satu per satu.
     expect(find.byType(InputChip), findsNothing);
     expect(
       tester.widget<Text>(find.byKey(const Key('tx-filter-summary'))).data,
-      'Keluar · Notifikasi',
+      'Notifikasi',
     );
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Filter · 2'));
+    await tester.tap(find.byKey(const Key('tx-filter')));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 150));
     }
     expectNoFlutterErrors(tester);
 
-    await tester
-        .ensureVisible(find.widgetWithText(OutlinedButton, 'Reset semua'));
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Reset semua'));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Reset'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Reset'));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
     expectNoFlutterErrors(tester);
-    await tester.ensureVisible(find.text('Terapkan filter'));
-    await tester.tap(find.text('Terapkan filter'));
+    await tester.ensureVisible(find.byKey(const Key('filter-lihat')));
+    await tester.tap(find.byKey(const Key('filter-lihat')));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
@@ -126,15 +132,15 @@ void main() {
   testWidgets('L15(d): ikon cari dan tombol filter punya label Semantics',
       (tester) async {
     final handle = tester.ensureSemantics();
-    await pumpTransactions(tester, type: TransactionType.outFlow);
+    await pumpTransactions(tester, source: TransactionSource.notif);
 
     expect(find.byTooltip('Cari transaksi'), findsOneWidget);
     await tester.tap(find.byTooltip('Cari transaksi'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.bySemanticsLabel('Cari transaksi'), findsAtLeastNWidgets(1));
     expect(
-      find.bySemanticsLabel(RegExp('Filter transaksi, 1 aktif')),
-      findsAtLeastNWidgets(1),
+      find.byTooltip('Filter, 1 aktif'),
+      findsOneWidget,
     );
     handle.dispose();
   });

@@ -110,7 +110,7 @@ void main() {
   });
 
   testWidgetsScaled(
-      'delete sheet lists 7 reasons and Simpan disabled until chosen',
+      'delete sheet lists 7 reasons and Hapus disabled until chosen',
       (tester, scale) async {
     DeleteChoice? result;
     await pumpScreen(
@@ -132,24 +132,24 @@ void main() {
     for (final r in DeleteReason.values) {
       expect(find.text(r.label), findsOneWidget, reason: r.code);
     }
-    FilledButton simpan() =>
-        tester.widget(find.widgetWithText(FilledButton, 'Simpan'));
-    expect(simpan().onPressed, isNull);
+    FilledButton hapus() =>
+        tester.widget(find.widgetWithText(FilledButton, 'Hapus'));
+    expect(hapus().onPressed, isNull);
 
     await tester.tap(find.text(DeleteReason.duplicate.label));
     await tester.pumpAndSettle();
-    expect(simpan().onPressed, isNotNull);
+    expect(hapus().onPressed, isNotNull);
 
     // "Lainnya" tanpa catatan: tetap mati.
     await tester.ensureVisible(find.text(DeleteReason.other.label));
     await tester.tap(find.text(DeleteReason.other.label));
     await tester.pumpAndSettle();
-    expect(simpan().onPressed, isNull);
+    expect(hapus().onPressed, isNull);
     await tester.enterText(find.byType(TextField), 'salah orang');
     await tester.pumpAndSettle();
-    expect(simpan().onPressed, isNotNull);
+    expect(hapus().onPressed, isNotNull);
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Simpan'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Hapus'));
     await tester.pumpAndSettle();
     expect(result?.reason, DeleteReason.other);
     expect(result?.note, 'salah orang');

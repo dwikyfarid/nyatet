@@ -11,6 +11,7 @@ import 'package:nyatet/domain/pocket/family_settings_repository.dart';
 import 'package:nyatet/domain/pocket/pocket_id.dart';
 import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/ui/screens/goals_screen.dart';
+import 'package:nyatet/ui/widgets/transaction_detail.dart';
 
 import 'helpers/screen_harness.dart';
 
@@ -116,7 +117,7 @@ void main() {
 
     await t.tap(find.textContaining('◆ Rp 4.000.000'));
     await settleScreen(t, h);
-    expect(find.textContaining('No. transaksi'), findsOneWidget);
+    expect(find.byType(TransactionDetailScreen), findsOneWidget);
   });
 
   testWidgetsScaled('Wizard buat tujuan punya tenggat bulan', (t, scale) async {
