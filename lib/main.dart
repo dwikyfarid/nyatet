@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show LicenseEntryWithLineBreaks, LicenseRegistry, kIsWeb;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Pengganti yang disarankan (package:material_ui) belum tersedia di SDK ini,
 // jadi import Flutter Material tetap dipakai.
@@ -39,6 +41,14 @@ Future<void> bootstrap({
   // terpasang (logcat: "Nyatet distribution=play").
   debugPrint('Nyatet distribution=$distribution '
       'updateChecker=$enableUpdateChecker');
+  LicenseRegistry.addLicense(() async* {
+    for (final font in ['Fredoka', 'Nunito']) {
+      yield LicenseEntryWithLineBreaks(
+        [font],
+        await rootBundle.loadString('assets/fonts/OFL-$font.txt'),
+      );
+    }
+  });
   final container = ProviderContainer(
     overrides: [
       updateEnabledProvider.overrideWithValue(enableUpdateChecker),

@@ -4,6 +4,14 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## Belum dirilis
+
+### Untuk pengguna
+- **Beranda baru bersama Tetes.** Maskot Tetes mengapung di air "Jatah hari ini", bereaksi saat kamu mencatat, dan cemas saat jatah menipis.
+- **Jatah hari ini:** isi gelas harian dibagi sisa hari bulan ini. Ketuk angkanya untuk melihat hitungannya.
+- Tiap gelas punya bentuk, warna, dan wajah sendiri sesuai keperluannya.
+- Hitungan hari mencatat berturut-turut, dan tombol Catat di tengah menu dari semua tab.
+
 ## v0.4.3+9 — 2026-12-09
 
 ### Diperbaiki

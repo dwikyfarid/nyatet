@@ -6,8 +6,10 @@ import 'package:flutter/scheduler.dart';
 
 import '../../domain/pocket/pocket_id.dart';
 import '../format.dart';
+import '../v2/tetes_style.dart';
 import '../v2/tokens.dart';
 import 'pocket_tile.dart';
+import 'vessel.dart';
 import 'water_pour.dart';
 
 /// Nominal ringkas tanpa "Rp" untuk label gelas: 1,2 jt · 450 rb.
@@ -36,14 +38,6 @@ GlassState glassState({
   };
 }
 
-String glassTag(GlassState s) => switch (s) {
-      GlassState.minus => 'MINUS',
-      GlassState.hampir => 'HAMPIR',
-      GlassState.kosong => 'KOSONG',
-      GlassState.wishlist => 'WISHLIST',
-      GlassState.aman => '',
-    };
-
 String glassStatusText(GlassState s) => switch (s) {
       GlassState.minus => 'Minus',
       GlassState.hampir => 'Hampir habis',
@@ -52,9 +46,8 @@ String glassStatusText(GlassState s) => switch (s) {
       GlassState.aman => 'Aman',
     };
 
-/// Satu gelas kantong di Beranda (mockup tema air): tinggi gelas =
-/// alokasi bulan ini, air = saldo kantong, arsir di atas air = yang sudah
-/// keluar bulan ini.
+/// Satu gelas kantong di Beranda: wadah sesuai keperluannya, air = saldo
+/// dibanding alokasi bulan ini, mukanya mengikuti keadaannya.
 class PocketGlassTile extends StatelessWidget {
   const PocketGlassTile({
     super.key,
@@ -72,7 +65,7 @@ class PocketGlassTile extends StatelessWidget {
   final double balance;
   final double monthAllocation;
 
-  /// Pengeluaran kantong ini pada bulan terpilih (arsir).
+  /// Pengeluaran kantong ini pada bulan terpilih.
   final double spent;
 
   /// Bulan beruntun gelas ini aman (gamifikasi), 0 = tanpa bintang.
@@ -87,37 +80,16 @@ class PocketGlassTile extends StatelessWidget {
       balance: balance,
       monthAllocation: monthAllocation,
     );
-    // Kapasitas gelas: alokasi; tanpa alokasi, gelas seukuran isinya.
-    final double capacity = math.max(
-      monthAllocation,
-      math.max(balance, 0.0) + math.max(spent, 0.0),
+    final level = glassLevel(
+      balance: balance,
+      monthAllocation: monthAllocation,
+      spent: spent,
     );
-    final level =
-        capacity <= 0 ? 0.0 : (balance / capacity).clamp(0.0, 1.0).toDouble();
-    final out = capacity <= 0
-        ? 0.0
-        : ((math.max(balance, 0.0) + spent) / capacity)
-            .clamp(0.0, 1.0)
-            .toDouble();
-    final (edge, water, tagColor, numColor) = switch (state) {
-      GlassState.minus => (t.redText, t.water, t.redText, t.redText),
-      GlassState.hampir => (
-          t.amberText,
-          const Color(0xFFF2D58A),
-          t.amberText,
-          null
-        ),
-      GlassState.kosong => (t.controlLine, t.water, t.label, t.label),
-      GlassState.wishlist => (
-          t.primary,
-          const Color(0xFFE0E2EC),
-          t.label,
-          null
-        ),
-      GlassState.aman => (t.primary, t.water, t.label, null),
+    final warning = switch (state) {
+      GlassState.minus => t.redText,
+      GlassState.hampir => t.amberText,
+      _ => null,
     };
-    final tag = glassTag(state);
-    final double alloc = monthAllocation > 0 ? monthAllocation : capacity;
     final semantic = '$name, sisa ${formatRupiah(balance)}'
         '${monthAllocation > 0 ? ' dari ${id is GoalPocket ? 'setoran' : 'alokasi'} ${formatRupiah(monthAllocation)}' : ''}'
         ', ${glassStatusText(state)}'
@@ -129,65 +101,53 @@ class PocketGlassTile extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(20),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _LiveGlass(
+              _LiveVessel(
+                vessel: Vessel.forName(name, wish: id is GoalPocket),
                 balance: balance,
                 level: level,
-                out: out,
-                edge: edge,
-                water: water,
-                dashed: state == GlassState.kosong,
-                tag: tag,
-                tagColor: tagColor,
+                face: vesselFace(state, level),
               ),
-              const SizedBox(height: 2),
-              Text.rich(
-                TextSpan(
-                  text: name,
-                  children: [
-                    if (stars > 0)
-                      TextSpan(
-                        text: ' ★$stars',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: t.amberText,
-                        ),
-                      ),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11.5, height: 1.25),
-              ),
-              Text.rich(
-                TextSpan(
-                  text: state == GlassState.kosong ? '0' : glassAmount(balance),
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: numColor,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+              const SizedBox(height: 5),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TetesStyle.body(14),
+                    ),
                   ),
-                  children: [
-                    // Wishlist tidak berbatas bulanan: cukup saldonya.
-                    if (id is! GoalPocket)
-                      TextSpan(
-                        text: ' /${glassAmount(alloc)}',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w400,
-                          color: t.label,
-                        ),
-                      ),
+                  if (stars > 0) ...[
+                    const SizedBox(width: 3),
+                    const Icon(Icons.star_rounded,
+                        size: 16, color: TetesStyle.goldDeep),
+                    Text('$stars', style: TetesStyle.body(13, heavy: true)),
                   ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                ],
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (warning != null)
+                    Icon(Icons.arrow_drop_down_rounded,
+                        size: 22, color: warning),
+                  Flexible(
+                    child: Text(
+                      glassAmount(balance),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TetesStyle.title(18, color: warning),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -197,36 +157,49 @@ class PocketGlassTile extends StatelessWidget {
   }
 }
 
-/// Gambar gelas yang bereaksi pada perubahan saldo: bertambah = diguyur dari
-/// atas, berkurang = air turun dan nominalnya melayang. Diam bila pengguna
-/// meminta kurangi gerakan.
-class _LiveGlass extends StatefulWidget {
-  const _LiveGlass({
-    required this.balance,
-    required this.level,
-    required this.out,
-    required this.edge,
-    required this.water,
-    required this.dashed,
-    required this.tag,
-    required this.tagColor,
-  });
-
-  final double balance;
-  final double level;
-  final double out;
-  final Color edge;
-  final Color water;
-  final bool dashed;
-  final String tag;
-  final Color tagColor;
-
-  @override
-  State<_LiveGlass> createState() => _LiveGlassState();
+/// Isi gelas 0..1. Kapasitasnya alokasi; tanpa alokasi, seukuran isinya.
+double glassLevel({
+  required double balance,
+  required double monthAllocation,
+  required double spent,
+}) {
+  final capacity = math.max(
+    monthAllocation,
+    math.max(balance, 0.0) + math.max(spent, 0.0),
+  );
+  return capacity <= 0 ? 0 : (balance / capacity).clamp(0.0, 1.0);
 }
 
-class _LiveGlassState extends State<_LiveGlass> with TickerProviderStateMixin {
-  static const Size _size = Size(60, 62);
+VesselFace vesselFace(GlassState state, double level) => switch (state) {
+      GlassState.minus || GlassState.hampir => VesselFace.cemas,
+      _ when level <= 0 => VesselFace.tidur,
+      _ when level >= 0.85 => VesselFace.senang,
+      _ => VesselFace.biasa,
+    };
+
+/// Wadah yang bereaksi pada perubahan saldo: bertambah = diguyur dari atas,
+/// berkurang = air turun, wadah bergoyang, dan nominalnya melayang. Diam bila
+/// pengguna meminta kurangi gerakan.
+class _LiveVessel extends StatefulWidget {
+  const _LiveVessel({
+    required this.vessel,
+    required this.balance,
+    required this.level,
+    required this.face,
+  });
+
+  final Vessel vessel;
+  final double balance;
+  final double level;
+  final VesselFace face;
+
+  @override
+  State<_LiveVessel> createState() => _LiveVesselState();
+}
+
+class _LiveVesselState extends State<_LiveVessel>
+    with TickerProviderStateMixin {
+  static const double _size = 92;
 
   late final Ticker _ticker;
   Duration _last = Duration.zero;
@@ -248,7 +221,7 @@ class _LiveGlassState extends State<_LiveGlass> with TickerProviderStateMixin {
   }
 
   @override
-  void didUpdateWidget(_LiveGlass old) {
+  void didUpdateWidget(_LiveVessel old) {
     super.didUpdateWidget(old);
     final diff = widget.balance - old.balance;
     if (diff.abs() < 0.005) return;
@@ -256,7 +229,11 @@ class _LiveGlassState extends State<_LiveGlass> with TickerProviderStateMixin {
     _drop.value = 1;
     if (MediaQuery.disableAnimationsOf(context)) return;
     if (diff > 0) {
-      _pour = PourSimulation(from: old.level, to: widget.level, size: _size);
+      _pour = PourSimulation(
+        from: old.level,
+        to: widget.level,
+        size: Size(100, widget.vessel.depth),
+      );
       _last = Duration.zero;
       _ticker.start();
     } else {
@@ -289,13 +266,13 @@ class _LiveGlassState extends State<_LiveGlass> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
     final pour = _pour;
-    return SizedBox.fromSize(
-      size: _size,
+    final v = widget.vessel;
+    return SizedBox.square(
+      dimension: _size,
       child: AnimatedBuilder(
         animation: _drop,
-        builder: (context, tag) {
+        builder: (context, _) {
           final p = _drop.value;
           final settle = Curves.easeOutBack.transform(math.min(1, p / 0.75));
           final level =
@@ -303,29 +280,28 @@ class _LiveGlassState extends State<_LiveGlass> with TickerProviderStateMixin {
           return Stack(
             clipBehavior: Clip.none,
             children: [
-              Positioned.fill(
+              Transform.rotate(
+                angle: 0.13 * math.sin(p * 4 * math.pi) * (1 - p),
+                alignment: const Alignment(0, 0.9),
                 child: CustomPaint(
-                  painter: GlassPainter(
+                  size: const Size.square(_size),
+                  painter: VesselPainter(
+                    vessel: v,
                     level: p < 1 ? level : widget.level,
-                    out: widget.out,
-                    edge: widget.edge,
-                    water: widget.water,
-                    hatch: t.divider,
-                    hatchLine: t.controlLine,
-                    dashed: widget.dashed,
+                    face: widget.face,
                     pour: pour,
                   ),
                 ),
               ),
-              if (tag != null) tag,
               if (pour != null)
-                Positioned.fill(
+                Transform.scale(
                   key: const Key('gelas-diguyur'),
-                  child: CustomPaint(
-                    painter: PourPainter(
-                      pour,
-                      stream: t.waterMid,
-                      drops: Color.lerp(t.waterMid, t.primary, 0.45)!,
+                  scale: _size / 100,
+                  alignment: Alignment.topLeft,
+                  child: Transform.translate(
+                    offset: Offset(0, v.bottom - v.depth),
+                    child: CustomPaint(
+                      painter: PourPainter(pour, stream: v.fill, drops: v.dark),
                     ),
                   ),
                 ),
@@ -333,18 +309,24 @@ class _LiveGlassState extends State<_LiveGlass> with TickerProviderStateMixin {
                 Positioned(
                   left: -12,
                   right: -12,
-                  top: 8 - 30 * p,
+                  top: 14 - 30 * p,
                   child: Opacity(
                     opacity: math.min(1, (1 - p) * 2),
-                    child: Text(
-                      '−${glassAmount(_spent)}',
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: t.deepWater,
+                    child: Center(
+                      child: DecoratedBox(
+                        decoration: const ShapeDecoration(
+                          color: Colors.white,
+                          shape: StadiumBorder(),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            '−${glassAmount(_spent)}',
+                            maxLines: 1,
+                            textScaler: TextScaler.noScaling,
+                            style: TetesStyle.title(18, color: TetesStyle.ink),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -352,24 +334,6 @@ class _LiveGlassState extends State<_LiveGlass> with TickerProviderStateMixin {
             ],
           );
         },
-        child: widget.tag.isEmpty
-            ? null
-            : Positioned(
-                left: 0,
-                right: 0,
-                top: 4,
-                child: Text(
-                  widget.tag,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  textScaler: TextScaler.noScaling,
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                    color: widget.tagColor,
-                  ),
-                ),
-              ),
       ),
     );
   }
@@ -506,78 +470,4 @@ class GlassPainter extends CustomPainter {
       o.water != water ||
       o.pour != pour ||
       o.dashed != dashed;
-}
-
-/// Kartu "Belum dibagi" bertema air: tinggi air = Belum dibagi ÷ Total kas.
-class UnallocatedWaterCard extends StatelessWidget {
-  const UnallocatedWaterCard({
-    super.key,
-    required this.ratio,
-    required this.child,
-    this.minus = false,
-  });
-
-  final double ratio;
-  final bool minus;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: minus ? t.redBg : t.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x0F000000), blurRadius: 2, offset: Offset(0, 1)),
-          BoxShadow(
-              color: Color(0x0D000000), blurRadius: 8, offset: Offset(0, 2)),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: Stack(
-          children: [
-            if (!minus && ratio > 0)
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: _CardWaterPainter(
-                    ratio.clamp(0.0, 1.0).toDouble(),
-                    t.water,
-                  ),
-                ),
-              ),
-            child,
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _CardWaterPainter extends CustomPainter {
-  const _CardWaterPainter(this.ratio, this.color);
-
-  final double ratio;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final top = size.height * (1 - ratio);
-    final path = Path()..moveTo(0, top);
-    final step = size.width / 8;
-    for (var x = 0.0; x < size.width; x += step) {
-      path.quadraticBezierTo(x + step / 2, top - 5, x + step, top);
-    }
-    path
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(_CardWaterPainter o) =>
-      o.ratio != ratio || o.color != color;
 }

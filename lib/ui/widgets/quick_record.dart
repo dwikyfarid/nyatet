@@ -13,9 +13,12 @@ import '../providers.dart';
 import '../screens/draft_queue_screen.dart';
 import '../screens/pocket_detail_screen.dart';
 import '../screens/transactions_screen.dart';
+import '../v2/tetes_style.dart';
 import '../v2/tokens.dart';
 import 'hold_button.dart';
 import 'pocket_glass.dart';
+import 'tetes.dart';
+import 'vessel.dart';
 
 /// Nominal sekali tuang dari lembar gelas.
 const double _pourAmount = 100000;
@@ -29,12 +32,10 @@ const Duration _tapGuard = Duration(milliseconds: 450);
 class QuickRecorder {
   QuickRecorder.of(BuildContext context)
       : _container = ProviderScope.containerOf(context, listen: false),
-        _messenger = ScaffoldMessenger.of(context),
-        _undoColor = NyatetTokens.of(context).gold;
+        _messenger = ScaffoldMessenger.of(context);
 
   final ProviderContainer _container;
   final ScaffoldMessengerState _messenger;
-  final Color _undoColor;
 
   Future<void> spend({
     required String name,
@@ -90,60 +91,84 @@ class QuickRecorder {
             undo: () => move(glass.id, const Unallocated()));
       });
 
-  void hint(String text) => _messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(text),
-      duration: const Duration(seconds: 2),
-    ));
+  void hint(String text) =>
+      _show(text, TetesMood.senang, const Duration(seconds: 2));
+
+  void _show(
+    String text,
+    TetesMood mood,
+    Duration duration, {
+    SnackBarAction? action,
+  }) =>
+      _messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Row(
+            children: [
+              ExcludeSemantics(
+                child: CustomPaint(
+                  size: const Size(32, 37),
+                  painter: TetesPainter(mood),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child:
+                    Text(text, style: TetesStyle.body(15, color: Colors.white)),
+              ),
+            ],
+          ),
+          backgroundColor: TetesStyle.ink,
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(30),
+          ),
+          duration: duration,
+          // Hilang sendiri walau punya tombol.
+          persist: false,
+          action: action,
+        ));
 
   Future<void> _run(Future<void> Function() action) async {
     try {
       await action();
     } catch (e) {
-      hint('Gagal: $e');
+      _show('Gagal: $e', TetesMood.cemas, const Duration(seconds: 4));
     }
     _container.refreshMoneyProviders();
   }
 
-  void _done(String text, {required Future<void> Function() undo}) => _messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(text),
-      duration: const Duration(seconds: 5),
-      // Hilang sendiri walau punya tombol.
-      persist: false,
-      action: SnackBarAction(
-        label: 'Batal',
-        textColor: _undoColor,
-        onPressed: () => unawaited(_run(undo)),
-      ),
-    ));
+  void _done(String text, {required Future<void> Function() undo}) => _show(
+        text,
+        TetesMood.girang,
+        const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'Batal',
+          textColor: TetesStyle.gold,
+          onPressed: () => unawaited(_run(undo)),
+        ),
+      );
 }
 
 void _holdHint(BuildContext context) =>
     QuickRecorder.of(context).hint('Tahan sebentar untuk mencatat');
 
-TextStyle _caption(BuildContext context) =>
-    TextStyle(fontSize: 12, color: NyatetTokens.of(context).label);
+/// Draf notifikasi terbaru di balon ucapan Tetes: tahan = tercatat.
+class DraftBubble extends ConsumerWidget {
+  const DraftBubble({super.key, required this.draft});
 
-/// Draf notifikasi terbaru: tahan = tercatat. Sisanya lewat antrean.
-class DraftSection extends ConsumerWidget {
-  const DraftSection({super.key, required this.drafts});
-
-  final List<TransactionDraft> drafts;
+  final TransactionDraft draft;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (drafts.isEmpty) return const SizedBox.shrink();
-    final t = NyatetTokens.of(context);
-    final draft = drafts.first;
     final categories = ref.watch(categoriesProvider).value ?? const [];
     final guess = ref.watch(draftCategoryProvider(draft)).value;
     final category = categories.where((c) => c.id == guess).firstOrNull;
     final transfer = draft.type == TransactionType.transfer;
+    final income = draft.type == TransactionType.inFlow;
     final name = draft.merchant ?? 'Tanpa nama';
-    final now = ref.watch(nowProvider)();
 
     Future<void> save({bool choose = false}) async {
       if (!await ensureReadyToRecord(context) || !context.mounted) return;
@@ -156,117 +181,126 @@ class DraftSection extends ConsumerWidget {
       await recorder.saveDraft(draft, categoryId: id);
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const DraftQueueScreen(),
-              ),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
+    final what = InkWell(
+      onTap: () => openDraftQueue(context),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Text('Dari notifikasi', style: _caption(context)),
-                  ),
-                  Text('${drafts.length} belum dicatat ›',
-                      style: _caption(context)),
+                  if (income)
+                    const Icon(Icons.arrow_drop_up_rounded,
+                        semanticLabel: 'Masuk'),
+                  Text(formatRupiah(draft.amount), style: TetesStyle.title(21)),
                 ],
               ),
             ),
-          ),
-          AnimatedSwitcher(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 300),
-            child: Card(
-              key: ValueKey(draft.id),
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TetesStyle.body(14, color: TetesStyle.grey),
+            ),
+          ],
+        ),
+      ),
+    );
+    final glass = transfer
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text('Pindah', style: TetesStyle.body(14, heavy: true)),
+          )
+        : Tooltip(
+            message: 'Ganti gelas',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => unawaited(save(choose: true)),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            draft.type == TransactionType.inFlow
-                                ? '▲ ${formatRupiah(draft.amount)}'
-                                : formatRupiah(draft.amount),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          Text(
-                            '$name, ${_shortWhen(draft.occurredAt, now)}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _caption(context),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (transfer)
-                      Text('Transfer', style: _caption(context))
-                    else
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 104),
-                        child: TextButton(
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: () => unawaited(save(choose: true)),
-                          child: Text(
-                            '${category?.name ?? 'Pilih'} ▾',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                    if (category != null) ...[
+                      Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Vessel.forName(category.name).fill,
                         ),
                       ),
-                    const SizedBox(width: 4),
-                    HoldButton(
-                      key: const Key('draf-tahan'),
-                      semanticLabel:
-                          'Catat $name ${formatRupiah(draft.amount)}',
-                      fillColor: t.deepWater,
-                      onShortTap: () => _holdHint(context),
-                      onHeld: save,
-                      child: const Text(
-                        'Tahan',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      const SizedBox(width: 5),
+                    ],
+                    Flexible(
+                      child: Text(
+                        category?.name ?? 'Pilih gelas',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TetesStyle.body(14, heavy: true),
                       ),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
-        ],
+          );
+    final hold = HoldButton(
+      key: const Key('draf-tahan'),
+      semanticLabel: 'Catat $name ${formatRupiah(draft.amount)}',
+      color: TetesStyle.gold,
+      fillColor: TetesStyle.goldDeep,
+      radius: 25,
+      minHeight: 50,
+      onShortTap: () => _holdHint(context),
+      onHeld: save,
+      child: Text('Tahan', style: TetesStyle.title(17, color: TetesStyle.ink)),
+    );
+    // Teks besar: dua baris, supaya nominal dan nama tidak terjepit.
+    final large = MediaQuery.textScalerOf(context).scale(1) > 1.15;
+    return AnimatedSwitcher(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 300),
+      child: KeyedSubtree(
+        key: ValueKey(draft.id),
+        child: large
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  what,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [Flexible(child: glass), hold],
+                  ),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: what),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 104),
+                    child: glass,
+                  ),
+                  hold,
+                ],
+              ),
       ),
     );
   }
 }
 
-/// Jam bila hari ini, selain itu tanggal pendek.
-String _shortWhen(DateTime at, DateTime now) {
-  final d = at.toLocal();
-  final today = DateUtils.isSameDay(d, now);
-  final full = formatTanggalWaktu(d);
-  return today
-      ? full.substring(full.length - 5)
-      : '${d.day} ${kBulanPendek[d.month - 1]}';
-}
+/// Antrean lengkap draf notifikasi.
+void openDraftQueue(BuildContext context) => Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const DraftQueueScreen()),
+    );
 
 /// Pilih gelas untuk satu draf; langsung mencatat begitu dipilih.
 Future<String?> _pickGlass(
@@ -286,7 +320,15 @@ Future<String?> _pickGlass(
           for (final c in categories)
             if (c.type == type)
               ListTile(
-                title: Text(c.name),
+                leading: CustomPaint(
+                  size: const Size.square(36),
+                  painter: VesselPainter(
+                    vessel: Vessel.forName(c.name),
+                    level: 0.6,
+                    face: VesselFace.biasa,
+                  ),
+                ),
+                title: Text(c.name, style: TetesStyle.body(16, heavy: true)),
                 onTap: () => Navigator.of(sheet).pop(c.id),
               ),
         ],
@@ -308,30 +350,23 @@ class FrequentSection extends ConsumerWidget {
         c.id: c.name,
     };
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        spacing: 8,
         children: [
-          Text('Sering dicatat, tahan untuk mencatat',
-              style: _caption(context)),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              for (var i = 0; i < 4; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                Expanded(
-                  child: i < entries.length
-                      ? _FrequentChip(
-                          entry: entries[i],
-                          name: entries[i].label ??
-                              names[entries[i].categoryId] ??
-                              'Keluar',
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ],
-          ),
+          for (var i = 0; i < 4; i++)
+            Expanded(
+              child: i < entries.length
+                  ? _FrequentChip(
+                      entry: entries[i],
+                      name: entries[i].label ??
+                          names[entries[i].categoryId] ??
+                          'Keluar',
+                      vessel:
+                          Vessel.forName(names[entries[i].categoryId] ?? ''),
+                    )
+                  : const SizedBox.shrink(),
+            ),
         ],
       ),
     );
@@ -339,20 +374,24 @@ class FrequentSection extends ConsumerWidget {
 }
 
 class _FrequentChip extends StatelessWidget {
-  const _FrequentChip({required this.entry, required this.name});
+  const _FrequentChip({
+    required this.entry,
+    required this.name,
+    required this.vessel,
+  });
 
+  final Vessel vessel;
   final FrequentEntry entry;
   final String name;
 
   @override
   Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
     return HoldButton(
-      semanticLabel: 'Catat $name ${formatRupiah(entry.amount)}',
-      color: t.water,
-      fillColor: t.waterMid,
-      radius: 14,
-      minHeight: 52,
+      semanticLabel: 'Tahan untuk mencatat $name ${formatRupiah(entry.amount)}',
+      color: vessel.soft,
+      fillColor: vessel.fill.withValues(alpha: 0.55),
+      radius: 18,
+      minHeight: 56,
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
       onShortTap: () => _holdHint(context),
       onHeld: () async {
@@ -372,16 +411,12 @@ class _FrequentChip extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: t.deepWater),
+            style: TetesStyle.body(13, color: TetesStyle.ink),
           ),
           Text(
             glassAmount(entry.amount),
             maxLines: 1,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: t.deepWater,
-            ),
+            style: TetesStyle.title(17, color: TetesStyle.ink),
           ),
         ],
       ),
@@ -493,24 +528,23 @@ class _GlassSheetState extends ConsumerState<_GlassSheet> {
     final pour = free < _pourAmount ? free : _pourAmount;
     final canPour = ref.watch(canManagePocketsProvider) && free > 0.005;
 
+    final vessel = Vessel.forName(glass.name);
+    final sky = SkyColors.of(context);
+
     Widget cell(String label, _SheetExit exit, {Color? color}) => Expanded(
           child: Material(
-            color: color ?? t.water,
-            borderRadius: BorderRadius.circular(14),
+            color: color ?? vessel.soft,
+            borderRadius: BorderRadius.circular(22),
+            clipBehavior: Clip.antiAlias,
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
               onTap: () => _exit(exit),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
+                constraints: const BoxConstraints(minHeight: 60),
                 child: Center(
                   child: Text(
                     label,
                     maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: t.deepWater,
-                    ),
+                    style: TetesStyle.title(19, color: TetesStyle.ink),
                   ),
                 ),
               ),
@@ -519,28 +553,61 @@ class _GlassSheetState extends ConsumerState<_GlassSheet> {
         );
     final cells = [
       for (final a in amounts) cell(glassAmount(a), _Spend(a)),
-      cell('Lain', const _OtherAmount(), color: t.navBg),
+      cell('Lain', const _OtherAmount(), color: TetesStyle.line),
     ];
+    final minus = glass.balance < -0.005;
+    final level = glassLevel(
+      balance: glass.balance,
+      monthAllocation: glass.monthAllocation,
+      spent: 0,
+    );
+    final state = glassState(
+      id: glass.id,
+      balance: glass.balance,
+      monthAllocation: glass.monthAllocation,
+    );
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(glass.name, style: Theme.of(context).textTheme.titleMedium),
-            Text(
-              formatRupiah(glass.balance),
-              style: TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.w700,
-                color: glass.balance < -0.005 ? t.redText : null,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            Row(
+              children: [
+                ExcludeSemantics(
+                  child: CustomPaint(
+                    size: const Size.square(64),
+                    painter: VesselPainter(
+                      vessel: vessel,
+                      level: level,
+                      face: vesselFace(state, level),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(glass.name, style: TetesStyle.body(16)),
+                      Text(
+                        formatRupiah(glass.balance),
+                        style: TetesStyle.title(28,
+                            color: minus ? t.redText : null),
+                      ),
+                      if (glass.monthAllocation > 0)
+                        Text(
+                          'sisa dari ${formatRupiah(glass.monthAllocation)}',
+                          style: TetesStyle.body(14, color: TetesStyle.grey),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            Text('sisa di gelas', style: _caption(context)),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             for (var i = 0; i < cells.length; i += 4) ...[
               Row(spacing: 8, children: cells.sublist(i, i + 4)),
               const SizedBox(height: 8),
@@ -549,31 +616,28 @@ class _GlassSheetState extends ConsumerState<_GlassSheet> {
               const SizedBox(height: 4),
               HoldButton(
                 semanticLabel: 'Tuang ${formatRupiah(pour)} ke ${glass.name}',
-                color: t.surface,
-                fillColor: t.waterMid,
-                border: BorderSide(color: t.primary, width: 1.5),
-                radius: 24,
+                color: sky.deep,
+                fillColor: sky.back,
+                radius: 27,
+                minHeight: 54,
                 onHeld: () async => _exit(_Pour(pour)),
                 child: Text(
                   'Tahan untuk tuang ${glassAmount(pour)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: t.deepWater,
-                  ),
+                  style: TetesStyle.title(17, color: Colors.white),
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 'Belum dibagi ${formatRupiah(free)}',
                 textAlign: TextAlign.center,
-                style: _caption(context),
+                style: TetesStyle.body(14, color: TetesStyle.grey),
               ),
             ],
             const SizedBox(height: 4),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Riwayat'),
-              trailing: const Icon(Icons.chevron_right),
+              title: Text('Riwayat', style: TetesStyle.body(16, heavy: true)),
+              trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => _exit(const _History()),
             ),
           ],

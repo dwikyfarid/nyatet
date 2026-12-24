@@ -44,8 +44,10 @@ void main() {
       await t.tap(_nav(label));
       await settleScreen(t, h);
       expect(h.container.read(homeTabProvider), tab);
-      expect(t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-          tab);
+      expect(
+          t.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+          // Slot ketiga menu = tombol Catat, bukan tab.
+          tab < 2 ? tab : tab + 1);
     }
   });
 

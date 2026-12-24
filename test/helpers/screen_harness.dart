@@ -52,7 +52,7 @@ const String kHarnessMonth = '2026-11';
 /// Skala teks yang wajib lolos tiap layar.
 const List<double> kTextScales = [1.0, 1.3];
 
-/// Muat font Roboto bundel (Ahem membuat lebar teks tak realistis).
+/// Muat font Roboto bundel dan font app (Ahem membuat lebar teks tak realistis).
 void setUpScreenHarness() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -61,9 +61,21 @@ void setUpScreenHarness() {
       throw StateError('Font uji hilang: test/fonts/Roboto-Regular.ttf '
           '(tanpanya Ahem membuat hasil overflow tidak realistis).');
     }
-    final loader = FontLoader('Roboto')
-      ..addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
-    await loader.load();
+    for (final (family, files) in [
+      ('Roboto', [f.path]),
+      ('Fredoka', ['assets/fonts/Fredoka-600.ttf']),
+      (
+        'Nunito',
+        ['assets/fonts/Nunito-700.ttf', 'assets/fonts/Nunito-800.ttf'],
+      ),
+    ]) {
+      final loader = FontLoader(family);
+      for (final path in files) {
+        loader.addFont(
+            Future.value(ByteData.sublistView(File(path).readAsBytesSync())));
+      }
+      await loader.load();
+    }
   });
 }
 

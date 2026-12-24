@@ -13,10 +13,14 @@ class NyatetDateField extends StatelessWidget {
     required this.onPicked,
     this.monthOnly = false,
     this.dense = false,
+    this.child,
   });
 
   /// Padding samping lebih kecil untuk AppBar yang padat (Beranda + 📊).
   final bool dense;
+
+  /// Pengganti chip bawaan; ketukan dan semantiknya tetap di sini.
+  final Widget? child;
 
   final String label;
   final DateTime value;
@@ -66,6 +70,7 @@ class NyatetDateField extends StatelessWidget {
     return Semantics(
       label: '$label: ${display(value, monthOnly: monthOnly)}',
       button: true,
+      excludeSemantics: child != null,
       child: InkWell(
         onTap: () async {
           final picked = await showDatePicker(
@@ -80,36 +85,37 @@ class NyatetDateField extends StatelessWidget {
           if (picked != null) onPicked(picked);
         },
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding:
-              EdgeInsets.symmetric(horizontal: dense ? 6 : 12, vertical: 8),
-          // Chip bulan bergaris seperti mockup (`Nov 2026 ▾`).
-          decoration: monthOnly
-              ? BoxDecoration(
-                  border:
-                      Border.all(color: NyatetTokens.of(context).controlLine),
-                  borderRadius: BorderRadius.circular(12),
-                )
-              : null,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Chip bulan (SPEC v2: `Nov 2026 ▾`) tanpa ikon kalender.
-              if (!monthOnly) ...[
-                const Icon(Icons.calendar_month, size: 18),
-                const SizedBox(width: 8),
-              ],
-              Flexible(
-                child: Text(
-                  display(value, monthOnly: monthOnly),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+        child: child ??
+            Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding:
+                  EdgeInsets.symmetric(horizontal: dense ? 6 : 12, vertical: 8),
+              // Chip bulan bergaris seperti mockup (`Nov 2026 ▾`).
+              decoration: monthOnly
+                  ? BoxDecoration(
+                      border: Border.all(
+                          color: NyatetTokens.of(context).controlLine),
+                      borderRadius: BorderRadius.circular(12),
+                    )
+                  : null,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Chip bulan (SPEC v2: `Nov 2026 ▾`) tanpa ikon kalender.
+                  if (!monthOnly) ...[
+                    const Icon(Icons.calendar_month, size: 18),
+                    const SizedBox(width: 8),
+                  ],
+                  Flexible(
+                    child: Text(
+                      display(value, monthOnly: monthOnly),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
       ),
     );
   }

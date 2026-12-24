@@ -49,12 +49,14 @@ Future<void> _loadRealFont() async {
 }
 
 void main() {
+  setUpScreenHarness();
   TestWidgetsFlutterBinding.ensureInitialized();
   // Dimuat sekali di luar widget test: FontLoader memicu relayout sistem yang
   // tidak boleh berjalan saat pohon widget sudah dibuang.
   setUpAll(_loadRealFont);
 
-  testWidgets('F8/D-18: FAB Catat ada di beranda dan 5 info tetap tanpa scroll',
+  testWidgets(
+      'F8/D-18: tombol Catat ada di beranda dan 5 info tetap tanpa scroll',
       (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
@@ -72,13 +74,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    // flutter_test memakai font Ahem (tiap huruf selebar kotak), jadi beberapa
-    // baris melaporkan overflow yang tidak terjadi dengan font asli di
-    // perangkat. Tidak memengaruhi pengukuran tinggi isi.
     expectNoFlutterErrors(tester);
 
-    // FAB aksi utama terlihat dari beranda (bukan hanya tab Transaksi).
-    expect(find.text('Catat'), findsOneWidget);
+    // Aksi utama terlihat dari beranda (bukan hanya tab Transaksi).
+    expect(find.byTooltip('Catat'), findsOneWidget);
 
     // 5 info beranda (label memakai awalan panah semantik D-11).
     expect(find.textContaining('Masuk'), findsWidgets);
@@ -99,11 +98,11 @@ void main() {
     debugPrint('BERANDA bodyHeight=$bodyHeight maxScrollExtent=$maxScroll');
     expect(maxScroll, 0, reason: '5 info wajib tanpa scroll di layar 6"');
 
-    // FAB adalah overlay Scaffold: tinggi isi beranda tidak bertambah.
-    expect(bodyHeight, lessThan(800));
-    final fabRect = tester.getRect(find.byType(FloatingActionButton));
-    final listRect = tester.getRect(listView);
-    expect(fabRect.top, greaterThan(listRect.top));
+    // Tombol Catat ada di menu: tidak menutupi isi beranda.
+    expect(
+      tester.getRect(find.byTooltip('Catat')).top,
+      greaterThanOrEqualTo(tester.getRect(listView).bottom),
+    );
   });
 
   testWidgets('D-23: anggota melihat alasan, tanpa tombol edit/hapus setoran',

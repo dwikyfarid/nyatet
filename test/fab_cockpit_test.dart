@@ -26,9 +26,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-        // Gerbang tol diuji di record_gate_test.
-        onboardingGateEnabledProvider.overrideWithValue(false), databaseProvider.overrideWithValue(db),
-      ],
+          // Gerbang tol diuji di record_gate_test.
+          onboardingGateEnabledProvider.overrideWithValue(false),
+          databaseProvider.overrideWithValue(db),
+        ],
         child: const MaterialApp(
           home: Scaffold(body: SafeArea(child: HomeShell())),
         ),
@@ -42,7 +43,7 @@ void main() {
 
     expect(find.textContaining('Rp 0'), findsWidgets);
 
-    await tester.tap(find.text('Catat'));
+    await tester.tap(find.byTooltip('Catat'));
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

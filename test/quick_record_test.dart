@@ -13,6 +13,7 @@ import 'package:nyatet/ui/screens/cockpit_screen.dart';
 import 'package:nyatet/ui/screens/draft_queue_screen.dart';
 import 'package:nyatet/ui/screens/pocket_detail_screen.dart';
 import 'package:nyatet/ui/screens/quick_add_screen.dart';
+import 'package:nyatet/ui/widgets/quick_record.dart';
 
 import 'helpers/screen_harness.dart';
 
@@ -145,7 +146,10 @@ void main() {
       await _history(db);
       await _draft(db, cat: null, merchant: 'Parkir');
     });
-    expect(find.textContaining('Transport ▾'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(DraftBubble), matching: find.text('Transport')),
+        findsOneWidget);
   });
 
   testWidgets('jumlah draf membuka antrean lengkap', (t) async {
@@ -155,7 +159,7 @@ void main() {
       await _draft(db);
       await _draft(db, id: 'd2');
     });
-    await t.tap(find.text('2 belum dicatat ›'));
+    await t.tap(find.text('1 draf lagi ›'));
     await settleScreen(t, h);
     expect(find.byType(DraftQueueScreen), findsOneWidget);
   });

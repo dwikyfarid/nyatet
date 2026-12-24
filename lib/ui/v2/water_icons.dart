@@ -1,25 +1,33 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'svg_path.dart';
+import 'tetes_style.dart';
+
 /// Logo "n geometris" (LOGO-SPEC, 11 Des 2026): lengkung #6F8BD1, kaki kiri
 /// #39579C, kaki kanan #9FB4EA, tetes emas #E8A93A. Kanvas 96×96.
 class NyatetLogoMark extends StatelessWidget {
-  const NyatetLogoMark({super.key, this.size = 26});
+  const NyatetLogoMark({super.key, this.size = 26, this.onSky = false});
 
   final double size;
+
+  /// Di atas langit biru: huruf putih, tetes tetap emas.
+  final bool onSky;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
         child: CustomPaint(
           size: Size.square(size),
-          painter: const _LogoPainter(),
+          painter: _LogoPainter(onSky: onSky),
         ),
       );
 }
 
 /// Logo + wordmark "nyatet" untuk judul Beranda.
 class NyatetLogo extends StatelessWidget {
-  const NyatetLogo({super.key});
+  const NyatetLogo({super.key, this.onSky = false});
+
+  final bool onSky;
 
   @override
   Widget build(BuildContext context) {
@@ -30,34 +38,43 @@ class NyatetLogo extends StatelessWidget {
       // AppBar sempit (skala teks besar): cukup tanda logo, wordmark tidak
       // dipotong.
       child: LayoutBuilder(
-        builder: (context, c) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const NyatetLogoMark(),
-            if (c.maxWidth >=
-                34 + MediaQuery.textScalerOf(context).scale(72)) ...[
-              const SizedBox(width: 6),
-              Text(
-                'nyatet',
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
+        builder: (context, c) {
+          final word = TextSpan(
+            text: 'nyatet',
+            style: onSky
+                ? TetesStyle.title(22, color: Colors.white)
+                : TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.3,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+          );
+          final width = TextPainter.computeWidth(
+            text: word,
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+          );
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              NyatetLogoMark(onSky: onSky),
+              if (c.maxWidth >= 26 + 6 + width) ...[
+                const SizedBox(width: 6),
+                Text.rich(word, maxLines: 1, softWrap: false),
+              ],
             ],
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 }
 
 class _LogoPainter extends CustomPainter {
-  const _LogoPainter();
+  const _LogoPainter({this.onSky = false});
+
+  final bool onSky;
 
   static const arch = Color(0xFF6F8BD1);
   static const stem = Color(0xFF39579C);
@@ -76,17 +93,22 @@ class _LogoPainter extends CustomPainter {
       3.141592653589793,
       3.141592653589793,
       false,
-      stroke(arch),
+      stroke(onSky ? Colors.white : arch),
     );
-    canvas.drawLine(const Offset(30, 48), const Offset(30, 76), stroke(stem));
-    canvas.drawCircle(const Offset(30, 76), 7, Paint()..color = stem);
-    canvas.drawLine(const Offset(66, 48), const Offset(66, 56), stroke(leg));
-    canvas.drawCircle(const Offset(66, 56), 7, Paint()..color = leg);
-    canvas.drawPath(_dropPath(66, 67, 6.5, 78.5), Paint()..color = drop);
+    canvas.drawLine(const Offset(30, 48), const Offset(30, 76),
+        stroke(onSky ? Colors.white : stem));
+    canvas.drawCircle(
+        const Offset(30, 76), 7, Paint()..color = onSky ? Colors.white : stem);
+    canvas.drawLine(const Offset(66, 48), const Offset(66, 56),
+        stroke(onSky ? Colors.white : leg));
+    canvas.drawCircle(
+        const Offset(66, 56), 7, Paint()..color = onSky ? Colors.white : leg);
+    canvas.drawPath(_dropPath(66, 67, 6.5, 78.5),
+        Paint()..color = onSky ? TetesStyle.gold : drop);
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_LogoPainter oldDelegate) => oldDelegate.onSky != onSky;
 }
 
 /// Tetes air: puncak (cx, top), badan lingkaran berjari-jari [r] berpusat di
@@ -138,15 +160,8 @@ class _GlyphPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
     switch (glyph) {
       case WaterGlyph.beranda:
-        // Tiga gelas dengan permukaan air: kantong-kantong di Beranda.
-        for (final (x, top, w, water) in const [
-          (3.0, 8.0, 5.0, 15.0),
-          (10.0, 4.0, 5.0, 12.0),
-          (17.0, 11.0, 4.0, 16.0),
-        ]) {
-          canvas.drawPath(_glass(x, top, w, 20), p);
-          canvas.drawLine(Offset(x, water), Offset(x + w, water), p);
-        }
+        // Gelas berwajah, seperti gelas di Beranda.
+        canvas.drawPath(_face, p);
       case WaterGlyph.transaksi:
         // Tetes + panah keluar/masuk.
         canvas.drawPath(
@@ -220,13 +235,9 @@ class _GlyphPainter extends CustomPainter {
     }
   }
 
-  static Path _glass(double x, double top, double w, double bottom) => Path()
-    ..moveTo(x, top)
-    ..lineTo(x, bottom - 1)
-    ..quadraticBezierTo(x, bottom, x + 1, bottom)
-    ..lineTo(x + w - 1, bottom)
-    ..quadraticBezierTo(x + w, bottom, x + w, bottom - 1)
-    ..lineTo(x + w, top);
+  static final Path _face =
+      svgPath('M4 4 H20 L18.2 19 Q17.9 21.2 15.7 21.2 H8.3 Q6.1 21.2 5.8 19Z '
+          'M9.5 11.5 V12 M14.5 11.5 V12 M10 16 Q12 17.8 14 16');
 
   @override
   bool shouldRepaint(_GlyphPainter old) =>

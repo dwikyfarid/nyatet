@@ -9,13 +9,14 @@ import 'ui/screens/cockpit_screen.dart';
 import 'ui/screens/laporan_screen.dart';
 import 'ui/screens/goals_screen.dart';
 import 'ui/screens/transactions_screen.dart';
+import 'ui/v2/tetes_style.dart';
 import 'ui/v2/tokens.dart';
 import 'ui/v2/water_icons.dart';
 
 /// 4 tujuan navigasi (tema air, 11 Des 2026): Beranda · Transaksi ·
 /// Laporan · Wishlist. Alokasi digabung ke Beranda sebagai mode "Atur".
-/// FAB quick-add (D-18) hanya di Beranda. Antrean draf dibuka dari kartu
-/// "draf menunggu" di beranda, bukan tab.
+/// Tombol Catat (D-18) emas di tengah menu. Antrean draf dibuka dari balon
+/// ucapan di Beranda, bukan tab.
 class HomeShell extends ConsumerWidget {
   const HomeShell({super.key});
 
@@ -41,17 +42,19 @@ class _ShellBody extends ConsumerWidget {
       data: (list) => list.length,
       orElse: () => 0,
     );
-    final t = NyatetTokens.of(context);
+    final deep = SkyColors.of(context).deep;
 
-    Widget glyph(WaterGlyph g, {bool selected = false}) {
-      final icon = WaterIcon(g, size: selected ? 18 : 20);
-      if (g != WaterGlyph.beranda) return icon;
-      return Badge(
-        isLabelVisible: pendingCount > 0,
-        label: Text('$pendingCount'),
-        child: icon,
-      );
-    }
+    NavigationDestination tab(WaterGlyph g, String label) =>
+        NavigationDestination(
+          icon: Badge(
+            isLabelVisible: g == WaterGlyph.beranda && pendingCount > 0,
+            label: Text('$pendingCount'),
+            child: WaterIcon(g, size: 24),
+          ),
+          label: label,
+        );
+    // Slot tengah menu = tombol Catat, bukan tab.
+    const recordSlot = 2;
 
     return Scaffold(
       body: IndexedStack(
@@ -63,47 +66,63 @@ class _ShellBody extends ConsumerWidget {
           GoalsScreen(),
         ],
       ),
-      // D-18/F8: aksi utama "Catat" harus terlihat dari beranda, bukan hanya
-      // dari tab Transaksi (≤2 ketuk dari beranda). FAB adalah overlay,
-      // tidak menambah tinggi isi beranda.
-      floatingActionButton: index == 0
-          ? FloatingActionButton.extended(
-              backgroundColor: t.water,
-              foregroundColor: t.deepWater,
-              onPressed: () => openQuickAdd(context),
-              icon: const Icon(Icons.add),
-              label: const Text('Catat'),
-            )
-          : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: (i) =>
-            ref.read(homeTabProvider.notifier).state = i,
-        destinations: [
-          NavigationDestination(
-            icon: glyph(WaterGlyph.beranda),
-            selectedIcon: glyph(WaterGlyph.beranda, selected: true),
-            label: 'Beranda',
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: TetesStyle.line, width: 2)),
+        ),
+        child: NavigationBarTheme(
+          data: NavigationBarThemeData(
+            backgroundColor: Colors.white,
+            indicatorColor: Colors.transparent,
+            labelTextStyle: WidgetStateProperty.resolveWith((s) {
+              final on = s.contains(WidgetState.selected);
+              return TetesStyle.body(12,
+                  color: on ? deep : TetesStyle.grey, heavy: on);
+            }),
+            iconTheme: WidgetStateProperty.resolveWith(
+              (s) => IconThemeData(
+                color:
+                    s.contains(WidgetState.selected) ? deep : TetesStyle.grey,
+              ),
+            ),
           ),
-          NavigationDestination(
-            icon: glyph(WaterGlyph.transaksi),
-            selectedIcon: glyph(WaterGlyph.transaksi, selected: true),
-            label: 'Transaksi',
+          child: NavigationBar(
+            selectedIndex: index < recordSlot ? index : index + 1,
+            onDestinationSelected: (i) => ref
+                .read(homeTabProvider.notifier)
+                .state = i < recordSlot ? i : i - 1,
+            destinations: [
+              tab(WaterGlyph.beranda, 'Beranda'),
+              tab(WaterGlyph.transaksi, 'Transaksi'),
+              const _RecordButton(),
+              tab(WaterGlyph.laporan, 'Laporan'),
+              tab(WaterGlyph.wishlist, 'Wishlist'),
+            ],
           ),
-          NavigationDestination(
-            icon: glyph(WaterGlyph.laporan),
-            selectedIcon: glyph(WaterGlyph.laporan, selected: true),
-            label: 'Laporan',
-          ),
-          NavigationDestination(
-            icon: glyph(WaterGlyph.wishlist),
-            selectedIcon: glyph(WaterGlyph.wishlist, selected: true),
-            label: 'Wishlist',
-          ),
-        ],
+        ),
       ),
     );
   }
+}
+
+/// D-18: aksi utama "Catat", satu ketukan dari tab mana pun.
+class _RecordButton extends StatelessWidget {
+  const _RecordButton();
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: IconButton(
+          tooltip: 'Catat',
+          style: IconButton.styleFrom(
+            backgroundColor: TetesStyle.gold,
+            foregroundColor: TetesStyle.ink,
+            fixedSize: const Size.square(60),
+          ),
+          onPressed: () => openQuickAdd(context),
+          icon: const Icon(Icons.add_rounded, size: 34),
+        ),
+      );
 }
 
 /// Menu pengujian: ganti sesi admin/anggota dan muat 200 transaksi (Q-07).

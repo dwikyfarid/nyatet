@@ -384,7 +384,7 @@ void main() {
         of: find.byType(NavigationBar), matching: find.text('Beranda')));
     await settleScreen(t, h);
     expect(find.byType(NyatetLogoMark), findsOneWidget);
-    expect(find.text('Nov 2026 ▾'), findsOneWidget);
+    expect(find.text('November'), findsOneWidget);
   });
 
   testWidgetsScaled('Level drill: breadcrumb naik level membawa filter',

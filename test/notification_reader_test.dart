@@ -82,7 +82,7 @@ void main() {
             (_) {});
     await settleScreen(t, h);
     // Uang masuk dibedakan dengan panah.
-    expect(find.text('▲ Rp 50.000'), findsOneWidget);
+    expect(find.text('Rp 50.000'), findsOneWidget);
   });
 
   testWidgets('kembali ke app membaca yang masuk di latar', (t) async {
