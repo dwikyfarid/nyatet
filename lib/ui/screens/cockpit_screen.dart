@@ -896,6 +896,9 @@ class _PocketHome extends ConsumerWidget {
                               game?.stars[categoryId] ?? 0,
                             _ => 0,
                           },
+                          look: e.id is CategoryPocket
+                              ? ref.watch(glassLooksProvider).glass(e.name)
+                              : null,
                           onTap: () => openGlass(context, e),
                         ),
                       ),

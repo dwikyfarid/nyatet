@@ -127,7 +127,7 @@ class TuangList extends ConsumerWidget {
   }
 }
 
-class _TuangRow extends StatelessWidget {
+class _TuangRow extends ConsumerWidget {
   const _TuangRow({
     required this.move,
     required this.from,
@@ -140,12 +140,14 @@ class _TuangRow extends StatelessWidget {
   final String to;
   final String who;
 
-  static Vessel _vessel(String raw, String name) => raw == _unallocated
-      ? Vessel.lumbung
-      : Vessel.forName(name, wish: raw.startsWith('goal:'));
-
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final looks = ref.watch(glassLooksProvider);
+    GlassLook look(String raw, String name) => raw == _unallocated
+        ? looks.txn(TransactionType.inFlow, null)
+        : raw.startsWith('goal:')
+            ? GlassLooks.wish(name)
+            : looks.glass(name);
     final note = move.note;
     return Semantics(
       button: true,
@@ -164,10 +166,10 @@ class _TuangRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              VesselIcon(_vessel(move.fromPocket, from), size: 32),
+              VesselIcon.look(look(move.fromPocket, from), size: 32),
               const Icon(Icons.arrow_right_alt_rounded,
                   size: 20, color: TetesStyle.grey),
-              VesselIcon(_vessel(move.toPocket, to), size: 32),
+              VesselIcon.look(look(move.toPocket, to), size: 32),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(

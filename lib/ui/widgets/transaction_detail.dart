@@ -17,7 +17,6 @@ import 'quick_record.dart';
 import 'receipt_thumbnail.dart';
 import 'tetes.dart';
 import 'tetes_controls.dart';
-import 'vessel.dart';
 
 /// Level 3.3 drill-down (D-16): detail satu transaksi + aksi sesuai role.
 /// Dipakai dari daftar transaksi maupun dari cockpit/drill-down.
@@ -49,7 +48,7 @@ class TransactionDetailScreen extends ConsumerWidget {
     final place = txnPlace(txn.type, category?.name);
     final soft = txn.type == TransactionType.transfer
         ? const Color(0xFFDFE7FF)
-        : Vessel.forTxn(txn.type, category?.name).soft;
+        : ref.watch(glassLooksProvider).txn(txn.type, category?.name).soft;
 
     // Ketuk gelas atau wishlist → riwayatnya.
     VoidCallback? openPocket(PocketId id, String name) =>

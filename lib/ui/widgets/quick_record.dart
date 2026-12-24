@@ -258,7 +258,10 @@ class DraftBubble extends ConsumerWidget {
                         height: 12,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Vessel.forName(category.name).fill,
+                          color: ref
+                              .watch(glassLooksProvider)
+                              .glass(category.name)
+                              .fill,
                         ),
                       ),
                       const SizedBox(width: 5),
@@ -334,6 +337,7 @@ Future<String?> _pickGlass(
 ) async {
   final categories = await ref.read(categoriesProvider.future);
   if (!context.mounted) return null;
+  final looks = ref.read(glassLooksProvider);
   return showModalBottomSheet<String>(
     context: context,
     showDragHandle: true,
@@ -344,14 +348,8 @@ Future<String?> _pickGlass(
           for (final c in categories)
             if (c.type == type)
               ListTile(
-                leading: CustomPaint(
-                  size: const Size.square(36),
-                  painter: VesselPainter(
-                    vessel: Vessel.forName(c.name),
-                    level: 0.6,
-                    face: VesselFace.biasa,
-                  ),
-                ),
+                leading:
+                    VesselIcon.look(looks.glass(c.name), size: 36, level: 0.6),
                 title: Text(c.name, style: TetesStyle.body(16, heavy: true)),
                 onTap: () => Navigator.of(sheet).pop(c.id),
               ),
@@ -386,8 +384,9 @@ class FrequentSection extends ConsumerWidget {
                       name: entries[i].label ??
                           names[entries[i].categoryId] ??
                           'Keluar',
-                      vessel:
-                          Vessel.forName(names[entries[i].categoryId] ?? ''),
+                      vessel: ref
+                          .watch(glassLooksProvider)
+                          .glass(names[entries[i].categoryId] ?? ''),
                     )
                   : const SizedBox.shrink(),
             ),
@@ -404,7 +403,7 @@ class _FrequentChip extends StatelessWidget {
     required this.vessel,
   });
 
-  final Vessel vessel;
+  final GlassLook vessel;
   final FrequentEntry entry;
   final String name;
 
@@ -552,7 +551,7 @@ class _GlassSheetState extends ConsumerState<_GlassSheet> {
     final pour = free < _pourAmount ? free : _pourAmount;
     final canPour = ref.watch(canManagePocketsProvider) && free > 0.005;
 
-    final vessel = Vessel.forName(glass.name);
+    final vessel = ref.watch(glassLooksProvider).glass(glass.name);
     final sky = SkyColors.of(context);
 
     Widget cell(String label, _SheetExit exit, {Color? color}) => Expanded(
@@ -601,13 +600,11 @@ class _GlassSheetState extends ConsumerState<_GlassSheet> {
             Row(
               children: [
                 ExcludeSemantics(
-                  child: CustomPaint(
-                    size: const Size.square(64),
-                    painter: VesselPainter(
-                      vessel: vessel,
-                      level: level,
-                      face: vesselFace(state, level),
-                    ),
+                  child: VesselIcon.look(
+                    vessel,
+                    size: 64,
+                    level: level,
+                    face: vesselFace(state, level),
                   ),
                 ),
                 const SizedBox(width: 14),

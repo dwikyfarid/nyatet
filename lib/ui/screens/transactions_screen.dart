@@ -532,7 +532,7 @@ class _FilterPanel extends ConsumerWidget {
       String title,
       StateProvider<T?> provider,
       T? value,
-      List<(T, String, Vessel?)> items,
+      List<(T, String, GlassLook?)> items,
     ) =>
         TetesChoices(title, [
           for (final (item, label, vessel) in items)
@@ -575,7 +575,11 @@ class _FilterPanel extends ConsumerWidget {
                   ]),
                   group('Gelas', txCategoryFilterProvider, category, [
                     for (final c in categories)
-                      (c.id, c.name, Vessel.forTxn(c.type, c.name)),
+                      (
+                        c.id,
+                        c.name,
+                        ref.watch(glassLooksProvider).txn(c.type, c.name)
+                      ),
                   ]),
                   group('Siapa', txMemberFilterProvider, member, [
                     for (final email

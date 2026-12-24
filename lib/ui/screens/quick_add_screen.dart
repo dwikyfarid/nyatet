@@ -512,7 +512,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
 }
 
 /// Gelas berjajar, digeser menyamping; yang terpilih dibawa ke pandangan.
-class _GlassStrip extends StatefulWidget {
+class _GlassStrip extends ConsumerStatefulWidget {
   const _GlassStrip({
     required this.categories,
     required this.selected,
@@ -524,10 +524,10 @@ class _GlassStrip extends StatefulWidget {
   final ValueChanged<String> onSelected;
 
   @override
-  State<_GlassStrip> createState() => _GlassStripState();
+  ConsumerState<_GlassStrip> createState() => _GlassStripState();
 }
 
-class _GlassStripState extends State<_GlassStrip> {
+class _GlassStripState extends ConsumerState<_GlassStrip> {
   final _selectedKey = GlobalKey();
 
   @override
@@ -544,6 +544,7 @@ class _GlassStripState extends State<_GlassStrip> {
   @override
   Widget build(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
+    final looks = ref.watch(glassLooksProvider);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       clipBehavior: Clip.none,
@@ -556,7 +557,7 @@ class _GlassStripState extends State<_GlassStrip> {
               key: c.id == widget.selected ? _selectedKey : ValueKey(c.id),
               child: _GlassChoice(
                 name: c.name,
-                vessel: Vessel.forTxn(c.type, c.name),
+                vessel: looks.txn(c.type, c.name),
                 width: 88 * scale,
                 selected: c.id == widget.selected,
                 onTap: () => widget.onSelected(c.id),
@@ -578,7 +579,7 @@ class _GlassChoice extends StatelessWidget {
   });
 
   final String name;
-  final Vessel vessel;
+  final GlassLook vessel;
   final double width;
   final bool selected;
   final VoidCallback onTap;
@@ -607,7 +608,8 @@ class _GlassChoice extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(4, 8, 4, 7),
               child: Column(
                 children: [
-                  VesselIcon(vessel, size: 50, level: selected ? 0.75 : 0.45),
+                  VesselIcon.look(vessel,
+                      size: 50, level: selected ? 0.75 : 0.45),
                   const SizedBox(height: 3),
                   Text(
                     // Nama gabungan boleh patah di garis miringnya.

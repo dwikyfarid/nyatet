@@ -369,7 +369,7 @@ class _LevelFilterSheetState extends ConsumerState<_LevelFilterSheet> {
     final active = _draft.filterCount;
 
     Widget choice(String label, bool selected, LevelDrillArgs Function() next,
-            {Vessel? vessel}) =>
+            {GlassLook? vessel}) =>
         TetesChip(
           label: label,
           vessel: vessel,
@@ -424,7 +424,9 @@ class _LevelFilterSheetState extends ConsumerState<_LevelFilterSheet> {
                     for (final c in categories)
                       choice(c.name, _draft.categoryId == c.id,
                           () => _draft.copyWith(categoryId: () => c.id),
-                          vessel: Vessel.forTxn(c.type, c.name)),
+                          vessel: ref
+                              .watch(glassLooksProvider)
+                              .txn(c.type, c.name)),
                   ]),
                   TetesChoices('Siapa', [
                     choice('Semua', _draft.memberEmail == null,

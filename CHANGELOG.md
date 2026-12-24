@@ -16,6 +16,9 @@ Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 - **Laporan baru:** berapa persen uang masuk yang sudah keluar, gelas 4 bulan terakhir, dan keluar per gelas. Setiap angka bisa diketuk.
 - **Rincian per periode baru:** grafik batang keluar, pilihan Anggota, Gelas, atau Masuk, dan urutan yang kini ada di dalam Filter.
 - **Wishlist baru:** persen, sisa, dan hitung mundur tiap impian, tombol tahan untuk menimba, serta form satu halaman yang saling menghitung nominal dan bulan selesai.
+- **Atur gelas baru:** jatah tiap gelas diubah dengan tombol kurang dan tambah atau diketik, lalu disimpan sekaligus.
+- **Bentuk gelas bisa dipilih:** 18 bentuk (termasuk OVO, DANA, GoPay, Mandiri, dan BCA) dan 10 warna. Gelas dompet dan bank hanya bentuk, tanpa saldo sendiri.
+- **Isi satu gelas:** sisa, rata-rata per hari, dan perkiraan kapan habis.
 - "Transfer" kini disebut "Pindah".
 
 ### Diperbaiki

@@ -374,8 +374,7 @@ class _PerGelas extends ConsumerWidget {
             label: r.label,
             amount: r.total,
             share: max <= 0 ? 0 : r.total / max,
-            vessel: Vessel.forName(r.label),
-            tone: Vessel.forName(r.label).tone,
+            vessel: ref.watch(glassLooksProvider).glass(r.label),
             onTap: () => openTransactionsWithFilter(
               ref,
               type: TransactionType.outFlow,

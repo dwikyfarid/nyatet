@@ -285,7 +285,7 @@ class TetesChip extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final Vessel? vessel;
+  final GlassLook? vessel;
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +317,7 @@ class TetesChip extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (v != null) ...[
-                    VesselIcon(v, size: 30),
+                    VesselIcon.look(v, size: 30),
                     const SizedBox(width: 6),
                   ],
                   Flexible(
@@ -427,19 +427,23 @@ class TetesBarRow extends StatelessWidget {
     required this.label,
     required this.amount,
     required this.share,
-    required this.tone,
     required this.onTap,
     this.vessel,
-  });
+    VesselTone? tone,
+  }) : _tone = tone;
 
   final String label;
   final double amount;
 
   /// 0..1 dibanding baris terbesar.
   final double share;
-  final VesselTone tone;
+
+  /// Warna batang; null = warna [vessel].
+  final VesselTone? _tone;
   final VoidCallback onTap;
-  final Vessel? vessel;
+  final GlassLook? vessel;
+
+  VesselTone get tone => _tone ?? vessel?.tone ?? VesselTone.biru;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -455,7 +459,7 @@ class TetesBarRow extends StatelessWidget {
             child: Row(
               children: [
                 if (vessel case final v?) ...[
-                  VesselIcon(v, size: 36, tone: tone),
+                  VesselIcon.look(v, size: 36),
                   const SizedBox(width: 10),
                 ],
                 SizedBox(

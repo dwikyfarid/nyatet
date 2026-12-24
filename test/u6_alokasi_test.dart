@@ -1,5 +1,5 @@
 // ignore_for_file: deprecated_member_use
-import 'package:drift/drift.dart' show Value;
+import 'package:drift/drift.dart' show BooleanExpressionOperators, Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/data/database/app_database.dart';
@@ -66,6 +66,27 @@ Future<String> _catId(HarnessHandle h, WidgetTester t, String name) async {
   return cats!.firstWhere((c) => c.name == name).id;
 }
 
+Future<double?> _limit(HarnessHandle h, WidgetTester t, String name) async {
+  final id = await _catId(h, t, name);
+  final rows = await t.runAsync(() => (h.db.select(h.db.budgets)
+        ..where((b) => b.month.equals('2026-11') & b.categoryId.equals(id)))
+      .get());
+  return rows!.firstOrNull?.allocatedAmount;
+}
+
+/// Ketuk nominal gelas [name], ketik [amount], lalu Pakai.
+Future<void> _type(
+    WidgetTester t, HarnessHandle h, String name, String amount) async {
+  final number = find.bySemanticsLabel(RegExp('^Jatah $name '));
+  await t.ensureVisible(number);
+  await settleScreen(t, h);
+  await t.tap(number);
+  await settleScreen(t, h);
+  await t.enterText(find.byKey(const Key('nominal-ketik')), amount);
+  await t.tap(find.text('Pakai'));
+  await settleScreen(t, h);
+}
+
 void main() {
   setUpScreenHarness();
 
@@ -75,8 +96,8 @@ void main() {
     final h = await pumpScreen(t, const AllocationScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
 
-    expect(find.text('Nov 2026 ▾'), findsOneWidget);
-    expect(find.byTooltip('Kategori'), findsOneWidget);
+    expect(find.text('Nov 2026'), findsOneWidget);
+    expect(find.byTooltip('Kelola gelas'), findsOneWidget);
     expect(find.text('Salin dari Okt 2026'), findsOneWidget);
 
     // Kategori masuk (Gaji) tidak muncul.
@@ -94,38 +115,30 @@ void main() {
     // Hanya pastikan urutan relatif; baris di luar layar tetap terukur.
     expect(ys, orderedEquals([...ys]..sort()));
 
-    // Tag: Makan merah, Transport amber, sisanya tanpa tag.
-    expect(find.text('▲ 104%'), findsOneWidget);
-    expect(find.text('▲ 86%'), findsOneWidget);
-    expect(find.textContaining('79%'), findsNothing);
-    expect(find.textContaining('%'), findsNWidgets(2));
+    // Makan lewat jatah, Transport hampir; sisanya tenang.
+    Future<Text> used(String name) async => t.widget<Text>(
+        find.byKey(Key('alokasi-terpakai-${await _catId(h, t, name)}')));
+    final makan = await used('Makan');
+    expect(makan.data, 'Terpakai 2,08 jt, lewat 80 rb');
+    expect((await used('Transport')).data, 'Terpakai 860 rb');
+    expect((await used('Transport')).style!.color,
+        isNot((await used('Hiburan')).style!.color));
+    expect(makan.style!.color, isNot((await used('Transport')).style!.color));
 
-    // Sisa / Lewat lengkap.
-    expect(find.text('Lewat Rp 80.000'), findsOneWidget);
-    expect(find.text('Sisa Rp 140.000'), findsOneWidget);
-    expect(find.text('2.080.000 / 2.000.000'), findsOneWidget);
-
-    // Kartu atas: Masuk, belum dialokasikan = masuk − Σ alokasi (D-19).
-    expect(find.text('Masuk Rp 10.000.000'), findsOneWidget);
-    expect(find.text('Belum Rp 2,8 jt'), findsOneWidget);
-    expect(find.text('Tujuan Rp 500 rb'), findsOneWidget);
-    expect(find.byKey(const Key('bar-alokasi')), findsOneWidget);
-    expect(find.byKey(const Key('bar-tujuan')), findsOneWidget);
-    expect(find.byKey(const Key('bar-belum')), findsOneWidget);
-    expect(find.textContaining('Lewat'), findsOneWidget); // sub Makan
-    expect(find.byKey(const Key('alokasi-rencana')), findsNothing);
-
-    // alokasi + tujuan + belum = masuk (SPEC), bar sesuai angka label.
-    expect(6700000 + 500000 + 2800000, 10000000);
+    // Belum dijatah = masuk − jatah − wishlist (D-19).
+    expect(find.text('Belum dijatah'), findsOneWidget);
+    expect(find.text('Rp 2.800.000'), findsOneWidget);
+    expect(
+        find.text('Dijatah Rp 6.700.000 dari Rp 10.000.000'), findsOneWidget);
     final bar = find.byKey(const Key('alokasi-bar'));
     double w(String k) =>
         t.getSize(find.byKey(Key(k))).width / t.getSize(bar).width;
-    expect(w('bar-alokasi'), closeTo(0.67, 0.01));
-    expect(w('bar-tujuan'), closeTo(0.05, 0.01));
+    expect(w('bar-Makan'), closeTo(0.20, 0.01));
+    expect(w('bar-wishlist'), closeTo(0.05, 0.01));
     expect(w('bar-belum'), closeTo(0.28, 0.01));
   });
 
-  testWidgetsScaled('belum negatif: Lewat merah dengan ▲, tanpa segmen kosong',
+  testWidgetsScaled('belum negatif: lewat dari uang masuk, tanpa segmen kosong',
       (t, scale) async {
     final h = await pumpScreen(t, const AllocationScreen(),
         textScale: scale, seed: false, seedExtra: (db) async {
@@ -143,7 +156,8 @@ void main() {
           );
     });
     // 10 jt − 10,7 jt − 0,5 jt = −1,2 jt
-    expect(find.text('▲ Lewat Rp 1,2 jt'), findsOneWidget);
+    expect(find.text('Lewat dari uang masuk'), findsOneWidget);
+    expect(find.text('Rp 1.200.000'), findsOneWidget);
     expect(find.byKey(const Key('bar-belum')), findsNothing);
     h.expectNoErrors();
   });
@@ -166,28 +180,21 @@ void main() {
             ),
           );
     });
-    final id = await _catId(h, t, 'Makan');
-    FilledButton save() => t.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Simpan alokasi'));
-
-    await t.longPress(find.byKey(Key('alokasi-row-$id')));
-    await settleScreen(t, h);
     // Menaikkan (2 jt → 2,5 jt) saat total sudah > masuk: ditolak.
-    await t.enterText(find.byType(TextField), '2500000');
+    await _type(t, h, 'Makan', '2500000');
+    await t.tap(find.byKey(const Key('alokasi-simpan')));
     await settleScreen(t, h);
-    expect(find.byKey(const Key('alokasi-dialog-over')), findsOneWidget);
-    expect(save().onPressed, isNull);
+    expect(
+        find.textContaining('Belum disimpan: alokasi lebih'), findsOneWidget);
+    expect((await _limit(h, t, 'Makan')), 2000000);
     // Menurunkan (2 jt → 1,5 jt): total masih 10,2 jt > 10 jt, tetap boleh.
-    await t.enterText(find.byType(TextField), '1500000');
+    await _type(t, h, 'Makan', '1500000');
+    await t.tap(find.byKey(const Key('alokasi-simpan')));
     await settleScreen(t, h);
-    expect(find.byKey(const Key('alokasi-dialog-over')), findsOneWidget);
-    expect(save().onPressed, isNotNull);
-    await t.tap(find.text('Simpan alokasi'));
-    await settleScreen(t, h);
-    expect(find.text('2.080.000 / 1.500.000'), findsOneWidget);
+    expect((await _limit(h, t, 'Makan')), 1500000);
   });
 
-  testWidgetsScaled('masuk 0 dengan alokasi: label Rencana', (t, scale) async {
+  testWidgetsScaled('masuk 0 dengan jatah: disebut rencana', (t, scale) async {
     await pumpScreen(t, const AllocationScreen(), textScale: scale, seed: false,
         seedExtra: (db) async {
       await _seed(db);
@@ -195,7 +202,7 @@ void main() {
             ..where((x) => x.type.equals(TransactionType.inFlow)))
           .go();
     });
-    expect(find.byKey(const Key('alokasi-rencana')), findsOneWidget);
+    expect(find.textContaining('Rencana Rp 6.700.000'), findsOneWidget);
   });
 
   test('sortAllocationLines: rasio menurun, tanpa alokasi terakhir', () {
@@ -228,9 +235,10 @@ void main() {
     final h = await pumpScreen(t, const AllocationScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
     final id = await _catId(h, t, 'Makan');
+    await t.ensureVisible(find.byKey(Key('alokasi-row-$id')));
     await t.tap(find.byKey(Key('alokasi-row-$id')));
     await settleScreen(t, h);
-    expect(find.textContaining('terpakai = Σ trx Makan'), findsOneWidget);
+    expect(find.text('Jumlah yang keluar dari Makan'), findsOneWidget);
     expect(find.text('Buka di Transaksi'), findsOneWidget);
 
     await t.tap(find.text('Buka di Transaksi'));
@@ -241,49 +249,23 @@ void main() {
     expect(h.container.read(selectedMonthProvider), kHarnessMonth);
   });
 
-  testWidgetsScaled('tekan lama → dialog → simpan → angka berubah',
-      (t, scale) async {
+  testWidgetsScaled('ketik nominal → simpan → angka berubah', (t, scale) async {
     final h = await pumpScreen(t, const AllocationScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
-    final id = await _catId(h, t, 'Makan');
-    expect(find.text('2.080.000 / 2.000.000'), findsOneWidget);
+    FilledButton save() =>
+        t.widget<FilledButton>(find.byKey(const Key('alokasi-simpan')));
+    expect(save().onPressed, isNull);
 
-    await t.longPress(find.byKey(Key('alokasi-row-$id')));
-    await settleScreen(t, h);
-    expect(find.text('Alokasi Makan'), findsOneWidget);
+    await _type(t, h, 'Makan', '2500000');
+    // Belum = 10 jt − 7,2 jt − 0,5 jt, terlihat sebelum disimpan.
+    expect(find.text('Rp 2.300.000', skipOffstage: false), findsOneWidget);
+    expect(await _limit(h, t, 'Makan'), 2000000);
+    expect(save().onPressed, isNotNull);
 
-    // Total di atas masuk → peringatan eksplisit sebelum simpan.
-    await t.enterText(find.byType(TextField), '6000000');
+    await t.tap(find.byKey(const Key('alokasi-simpan')));
     await settleScreen(t, h);
-    expect(find.byKey(const Key('alokasi-dialog-over')), findsOneWidget);
-    expect(
-        find.textContaining('▲ Total alokasi melebihi masuk'), findsOneWidget);
-    expect(
-      t
-          .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Simpan alokasi'))
-          .onPressed,
-      isNull,
-    );
-
-    await t.enterText(find.byType(TextField), '2500000');
-    await settleScreen(t, h);
-    expect(find.byKey(const Key('alokasi-dialog-over')), findsNothing);
-    expect(
-      t
-          .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Simpan alokasi'))
-          .onPressed,
-      isNotNull,
-    );
-    await t.tap(find.text('Simpan alokasi'));
-    await settleScreen(t, h);
-
-    expect(find.text('2.080.000 / 2.500.000'), findsOneWidget);
-    expect(find.text('Sisa Rp 420.000'), findsOneWidget);
-    // Makan 83% → amber; Belum = 10 jt − 7,2 jt − 0,5 jt.
-    expect(find.text('▲ 83%'), findsOneWidget);
-    expect(find.text('Belum Rp 2,3 jt'), findsOneWidget);
+    expect(await _limit(h, t, 'Makan'), 2500000);
+    expect(save().onPressed, isNull);
   });
 
   testWidgetsScaled('salin dari bulan lalu: bulan kosong → langsung tersalin',
@@ -292,15 +274,15 @@ void main() {
         textScale: scale,
         seed: false,
         seedExtra: (db) => _seed(db, novAllocations: false));
-    expect(find.text('Belum Rp 9,5 jt'), findsOneWidget);
+    expect(find.text('Rp 9.500.000'), findsOneWidget);
     await t.tap(find.byKey(const Key('alokasi-salin')));
     await settleScreen(t, h);
-    expect(find.textContaining('Timpa alokasi'), findsNothing);
-    expect(find.text('2 alokasi disalin dari Okt 2026'), findsOneWidget);
-    expect(find.text('2.080.000 / 1.800.000'), findsOneWidget);
-    expect(find.text('860.000 / 900.000'), findsOneWidget);
+    expect(find.textContaining('Timpa jatah'), findsNothing);
+    expect(find.text('2 gelas disalin dari Okt 2026'), findsOneWidget);
+    expect(await _limit(h, t, 'Makan'), 1800000);
+    expect(await _limit(h, t, 'Transport'), 900000);
     // 10 jt − 2,7 jt − 0,5 jt
-    expect(find.text('Belum Rp 6,8 jt'), findsOneWidget);
+    expect(find.text('Rp 6.800.000'), findsOneWidget);
   });
 
   testWidgetsScaled('salin: bulan sudah punya alokasi → konfirmasi timpa',
@@ -309,20 +291,20 @@ void main() {
         textScale: scale, seed: false, seedExtra: _seed);
     await t.tap(find.byKey(const Key('alokasi-salin')));
     await settleScreen(t, h);
-    expect(find.text('Timpa alokasi Nov 2026?'), findsOneWidget);
+    expect(find.text('Timpa jatah Nov 2026?'), findsOneWidget);
 
     // Batal = tidak ada perubahan.
     await t.tap(find.text('Batal'));
     await settleScreen(t, h);
-    expect(find.text('2.080.000 / 2.000.000'), findsOneWidget);
+    expect(await _limit(h, t, 'Makan'), 2000000);
 
     await t.tap(find.byKey(const Key('alokasi-salin')));
     await settleScreen(t, h);
     await t.tap(find.text('Timpa'));
     await settleScreen(t, h);
-    expect(find.text('2.080.000 / 1.800.000'), findsOneWidget);
+    expect(await _limit(h, t, 'Makan'), 1800000);
     // Kategori lain di bulan ini dibiarkan.
-    expect(find.text('1.120.000 / 2.500.000'), findsOneWidget);
+    expect(await _limit(h, t, 'Sekolah'), 2500000);
   });
 
   testWidgetsScaled('salin melebihi masuk: ditolak, tidak ada yang ditulis',
@@ -344,14 +326,14 @@ void main() {
     });
     await t.tap(find.byKey(const Key('alokasi-salin')));
     await settleScreen(t, h);
-    expect(find.textContaining('Tidak disalin — alokasi lebih Rp 2.000.000'),
+    expect(find.textContaining('Belum disalin: alokasi lebih Rp 2.000.000'),
         findsOneWidget);
-    expect(find.text('2.080.000 / –'), findsOneWidget);
-    expect(find.text('Belum Rp 9,5 jt'), findsOneWidget);
+    expect(await _limit(h, t, 'Makan'), isNull);
+    expect(find.text('Rp 9.500.000'), findsOneWidget);
   });
 
   testWidgetsScaled('anak: read-only, tanpa salin/edit', (t, scale) async {
-    final h = await pumpScreen(
+    await pumpScreen(
       t,
       const AllocationScreen(),
       textScale: scale,
@@ -360,11 +342,9 @@ void main() {
       session: const Session(email: 'anak@example.com', role: 'member'),
     );
     expect(find.byKey(const Key('alokasi-salin')), findsNothing);
-    expect(find.byTooltip('Kategori'), findsNothing);
-    expect(find.text('Hanya admin yang bisa mengubah alokasi'), findsOneWidget);
-    final id = await _catId(h, t, 'Makan');
-    await t.longPress(find.byKey(Key('alokasi-row-$id')));
-    await settleScreen(t, h);
-    expect(find.text('Alokasi Makan'), findsNothing);
+    expect(find.byTooltip('Kelola gelas'), findsNothing);
+    expect(find.text('Hanya admin yang bisa mengubah jatah'), findsOneWidget);
+    expect(find.byTooltip('Tambah Makan'), findsNothing);
+    expect(find.byKey(const Key('alokasi-simpan')), findsNothing);
   });
 }
