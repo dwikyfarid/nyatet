@@ -15,6 +15,7 @@ import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
 import 'package:nyatet/ui/providers.dart';
 
 import 'helpers/screen_harness.dart';
+import 'helpers/tetes_fixture.dart';
 
 class FakeProbe implements OnboardingProbe {
   bool signedIn = false;
@@ -88,6 +89,7 @@ http.Client serverWith(Map<String, http.Response Function(http.Request)> r) =>
 
 void main() {
   setUpScreenHarness();
+  setUpScreenshots();
 
   testWidgetsScaled('Masuk dengan Google → langkah Keluarga', (t, scale) async {
     final probe = FakeProbe();
@@ -104,10 +106,10 @@ void main() {
                 headers: {'set-cookie': '$kSessionCookie=S; Path=/'});
           },
         }));
-    expect(find.text('Langkah 1 dari 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Langkah 1 dari 5'), findsOneWidget);
     await t.tap(find.text('Masuk dengan Google'));
     await settleScreen(t, h);
-    expect(find.text('Langkah 2 dari 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Langkah 2 dari 5'), findsOneWidget);
   });
 
   testWidgets('batal memilih akun → tetap di Masuk, tanpa pesan', (t) async {
@@ -115,11 +117,11 @@ void main() {
         server: serverWith({}), google: FakeGoogle(null));
     await t.tap(find.text('Masuk dengan Google'));
     await settleScreen(t, h);
-    expect(find.text('Langkah 1 dari 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Langkah 1 dari 5'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
   });
 
-  testWidgetsScaled('Buat buku keluarga baru → app terbuka', (t, scale) async {
+  testWidgetsScaled('Buat keluarga → app terbuka', (t, scale) async {
     final probe = FakeProbe()..signedIn = true;
     final h = await pump(t, probe,
         scale: scale,
@@ -131,13 +133,12 @@ void main() {
             return http.Response('"f1"', 200);
           },
         }));
-    await t.tap(find.text('Buat buku keluarga baru'));
+    await t.tap(find.text('Buat keluarga'));
     await settleScreen(t, h);
-    await t.enterText(
-        find.widgetWithText(TextField, 'Nama buku keluarga'), 'Keluarga Farid');
-    await t.enterText(find.widgetWithText(TextField, 'Nama kamu'), 'Ayah');
+    await t.enterText(find.byKey(const Key('keluarga-nama')), 'Keluarga Farid');
+    await t.enterText(find.byKey(const Key('keluarga-saya')), 'Ayah');
     await settleScreen(t, h);
-    await t.tap(find.text('Buat'));
+    await t.tap(find.byKey(const Key('keluarga-lanjut')));
     await settleScreen(t, h);
     expect(find.text(_home), findsOneWidget);
   });
@@ -149,25 +150,25 @@ void main() {
           '/rpc/join_family': (_) =>
               http.Response(jsonEncode({'code': 'P0002', 'message': 'x'}), 400),
         }));
-    await t.tap(find.text('Gabung dengan kode'));
-    await settleScreen(t, h);
-    await t.enterText(
-        find.widgetWithText(TextField, 'Kode undangan'), 'abc234');
-    await t.enterText(find.widgetWithText(TextField, 'Nama kamu'), 'Adik');
-    await settleScreen(t, h);
     await t.tap(find.text('Gabung'));
     await settleScreen(t, h);
+    await t.enterText(find.byKey(const Key('keluarga-kode')), 'abc234');
+    await t.enterText(find.byKey(const Key('keluarga-saya')), 'Adik');
+    await settleScreen(t, h);
+    await snapshot(t, 'kode');
+    await t.tap(find.byKey(const Key('keluarga-lanjut')));
+    await settleScreen(t, h);
     expect(find.text('Kode tidak berlaku atau sudah dipakai.'), findsOneWidget);
-    expect(find.text('Langkah 2 dari 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Langkah 2 dari 5'), findsOneWidget);
   });
 
   testWidgets('isian kosong → tombol Buat nonaktif', (t) async {
     final h =
         await pump(t, FakeProbe()..signedIn = true, server: serverWith({}));
-    await t.tap(find.text('Buat buku keluarga baru'));
+    await t.tap(find.text('Buat keluarga'));
     await settleScreen(t, h);
     final btn =
-        t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Buat'));
+        t.widget<FilledButton>(find.byKey(const Key('keluarga-lanjut')));
     expect(btn.onPressed, isNull);
   });
 
@@ -180,6 +181,6 @@ void main() {
     await t.tap(find.text('Ganti akun Google'));
     await settleScreen(t, h);
     expect(await t.runAsync(() => MembershipCache().read()), isNull);
-    expect(find.text('Langkah 1 dari 5'), findsOneWidget);
+    expect(find.bySemanticsLabel('Langkah 1 dari 5'), findsOneWidget);
   });
 }

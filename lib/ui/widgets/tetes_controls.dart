@@ -77,6 +77,7 @@ class SkyHeader extends StatelessWidget {
     this.mood = TetesMood.senang,
     this.awake = true,
     this.mascot = true,
+    this.onBack,
   });
 
   /// Judul Fredoka putih untuk [title].
@@ -96,11 +97,14 @@ class SkyHeader extends StatelessWidget {
   /// false = tanpa Tetes, isi kepala selebar layar.
   final bool mascot;
 
+  /// Pengganti tombol kembali bawaan (langkah di dalam satu layar).
+  final VoidCallback? onBack;
+
   static const double _tetesWidth = 104;
 
   @override
   Widget build(BuildContext context) {
-    final back = ModalRoute.of(context)?.canPop ?? false;
+    final back = onBack != null || (ModalRoute.of(context)?.canPop ?? false);
     return ColoredBox(
       color: SkyColors.of(context).sky,
       child: DefaultTextStyle.merge(
@@ -130,7 +134,8 @@ class SkyHeader extends StatelessWidget {
                         start: back ? 4 : 20, end: 8),
                     child: Row(
                       children: [
-                        if (back) const BackButton(color: Colors.white),
+                        if (back)
+                          BackButton(color: Colors.white, onPressed: onBack),
                         Expanded(child: title),
                         ...actions,
                       ],
@@ -360,6 +365,27 @@ InputDecoration tetesInput(String hint) {
     ),
     contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
   );
+}
+
+/// Isian dengan namanya di atas.
+class TetesField extends StatelessWidget {
+  const TetesField({super.key, required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(label, style: TetesStyle.body(15, heavy: true)),
+            const SizedBox(height: 6),
+            child,
+          ],
+        ),
+      );
 }
 
 /// Tombol pil lebar penuh dengan warna bebas (Hapus, Reset).

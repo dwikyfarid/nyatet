@@ -1,10 +1,13 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/onboarding/onboarding_store.dart';
 import '../../domain/onboarding/onboarding_step.dart';
 import '../providers.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/tetes.dart';
+import '../widgets/tetes_controls.dart';
 import 'family_step.dart';
 import 'sign_in_step.dart';
 
@@ -20,9 +23,9 @@ final householdSetupScreenProvider = Provider<Widget?>((ref) => null);
 String stepTitle(OnboardingStep step) => switch (step) {
       OnboardingStep.signIn => 'Masuk',
       OnboardingStep.family => 'Keluarga',
-      OnboardingStep.householdSetup => 'Tujuan & kantong',
+      OnboardingStep.householdSetup => 'Impian & gelas',
       OnboardingStep.notificationAccess => 'Catat otomatis',
-      OnboardingStep.tutorial => 'Cara pakai',
+      OnboardingStep.tutorial => 'Siap!',
     };
 
 /// Layar satu langkah tol.
@@ -42,33 +45,19 @@ class StepScreen extends ConsumerWidget {
       if (step == OnboardingStep.family) return const FamilyStep();
     }
     final ctrl = ref.read(onboardingStatusProvider.notifier);
-    final (body, actions) = switch (step) {
-      OnboardingStep.signIn => (
-          'Masuk dengan akun Google untuk menyimpan catatan keluarga.',
-          [
-            FilledButton(
-              onPressed: () => ctrl.markLocal(LocalOnboardingProbe.signedInKey),
-              child: const Text('Masuk dengan Google'),
-            ),
-          ],
+    return switch (step) {
+      OnboardingStep.signIn => SignInScene(
+          onSignIn: () => ctrl.markLocal(LocalOnboardingProbe.signedInKey),
         ),
-      OnboardingStep.family => (
-          'Buat buku keluarga baru, atau gabung dengan kode dari admin.',
-          [
-            FilledButton(
-              onPressed: () => ctrl.markLocal(LocalOnboardingProbe.familyKey),
-              child: const Text('Buat buku keluarga baru'),
-            ),
-            OutlinedButton(
-              onPressed: () => ctrl.markLocal(LocalOnboardingProbe.familyKey),
-              child: const Text('Gabung dengan kode'),
-            ),
-          ],
+      OnboardingStep.family => FamilyChoice(
+          onCreate: () => ctrl.markLocal(LocalOnboardingProbe.familyKey),
+          onJoin: () => ctrl.markLocal(LocalOnboardingProbe.familyKey),
         ),
-      OnboardingStep.householdSetup => (
-          'Isi perkiraan pemasukan dan uang sekarang, buat satu tujuan, '
-              'lalu bagi alokasi ke kantong.',
-          [
+      OnboardingStep.householdSetup => SkyScene(
+          step: step,
+          title: 'Isi gelas pertamamu',
+          text: 'Uang masuk, satu impian, lalu gelas-gelasnya.',
+          actions: [
             FilledButton(
               onPressed: () =>
                   ctrl.markLocal(LocalOnboardingProbe.householdKey),
@@ -76,17 +65,20 @@ class StepScreen extends ConsumerWidget {
             ),
           ],
         ),
-      OnboardingStep.notificationAccess => (
-          'Nyatet hanya membaca notifikasi myBCA, Livin\' by Mandiri, dan '
-              'GoPay: nominal, masuk/keluar, tempat, dan waktu. Teksnya '
-              'dihapus setelah dibaca.',
-          [
+      OnboardingStep.notificationAccess => SkyScene(
+          step: step,
+          top: const _SampleNotification(),
+          title: 'Biar Tetes yang baca',
+          text: 'Dari notifikasi myBCA, Livin\' by Mandiri, dan GoPay: hanya '
+              'nominal, masuk atau keluar, tempat, dan waktu. Teksnya tidak '
+              'disimpan.',
+          actions: [
             FilledButton(
               onPressed: () async {
                 await ref.read(openNotificationSettingsProvider)();
                 await ctrl.refresh();
               },
-              child: const Text('Buka Pengaturan'),
+              child: const Text('Aktifkan'),
             ),
             TextButton(
               onPressed: () => _confirmManual(context, ref),
@@ -94,17 +86,19 @@ class StepScreen extends ConsumerWidget {
             ),
           ],
         ),
-      OnboardingStep.tutorial => (
-          'Kenali Beranda, Catat, Transaksi, Alokasi, dan Tujuan.',
-          [
+      OnboardingStep.tutorial => SkyScene(
+          step: step,
+          mood: TetesMood.girang,
+          title: 'Siap!',
+          text: 'Catat yang pertama, yuk.',
+          actions: [
             FilledButton(
               onPressed: ctrl.completeTutorial,
-              child: const Text('Selesai'),
+              child: const Text('Mulai mencatat'),
             ),
           ],
         ),
     };
-    return StepScaffold(step: step, body: body, actions: actions);
   }
 
   Future<void> _confirmManual(BuildContext context, WidgetRef ref) async {
@@ -140,46 +134,180 @@ class StepScreen extends ConsumerWidget {
   }
 }
 
-/// Kerangka layar langkah: "Langkah N dari M", judul, teks, aksi.
-class StepScaffold extends StatelessWidget {
-  const StepScaffold({
+/// Contoh draf yang dibaca Tetes dari notifikasi.
+class _SampleNotification extends StatelessWidget {
+  const _SampleNotification();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(28),
+        ),
+        child: Row(
+          children: [
+            const CircleAvatar(
+              radius: 22,
+              backgroundColor: TetesStyle.cream,
+              child:
+                  Icon(Icons.notifications_none_rounded, color: TetesStyle.ink),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Rp 24.000', style: TetesStyle.title(20)),
+                  Text('Contoh: Kopi Kenangan',
+                      style: TetesStyle.body(14, color: TetesStyle.grey)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+/// Kemajuan langkah: satu tetes kecil per langkah, tanpa tulisan.
+class StepDrops extends StatelessWidget {
+  const StepDrops(this.step, {super.key});
+
+  final OnboardingStep step;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        label: 'Langkah ${stepNumber(step)} dari $kStepCount',
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 1; i <= kStepCount; i++)
+              Icon(
+                Icons.water_drop_rounded,
+                size: 18,
+                color: i <= stepNumber(step)
+                    ? TetesStyle.gold
+                    : SkyColors.of(context).back,
+              ),
+            const SizedBox(width: 12),
+          ],
+        ),
+      );
+}
+
+/// Layar penuh: Tetes mengapung di langit, judul dan tombol di dalam air.
+class SkyScene extends StatelessWidget {
+  const SkyScene({
     super.key,
     required this.step,
-    required this.body,
+    required this.title,
+    required this.text,
     required this.actions,
-    this.content,
+    this.top,
+    this.mood = TetesMood.senang,
   });
 
   final OnboardingStep step;
-  final String body;
+  final String title;
+  final String text;
   final List<Widget> actions;
-
-  /// Isian tambahan (mis. formulir) di antara teks dan aksi.
-  final Widget? content;
+  final Widget? top;
+  final TetesMood mood;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Langkah ${stepNumber(step)} dari $kStepCount',
-                  style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              Text(stepTitle(step), style: theme.textTheme.headlineSmall),
-              const SizedBox(height: 16),
-              Text(body, style: theme.textTheme.bodyLarge),
-              const SizedBox(height: 24),
-              if (content != null) ...[content!, const SizedBox(height: 24)],
-              for (final a in actions) ...[a, const SizedBox(height: 12)],
-            ],
-          ),
+  Widget build(BuildContext context) => TetesPage(
+        body: Builder(
+          builder: (context) {
+            final sky = SkyColors.of(context);
+            final back = ModalRoute.of(context)?.canPop ?? false;
+            return ColoredBox(
+              color: sky.deep,
+              child: LayoutBuilder(
+                builder: (context, box) => SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: box.maxHeight),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ColoredBox(
+                          color: sky.sky,
+                          child: Column(
+                            children: [
+                              SizedBox(
+                                height: 60,
+                                child: Row(
+                                  children: [
+                                    if (back)
+                                      const BackButton(color: Colors.white),
+                                    const Spacer(),
+                                    StepDrops(step),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                height:
+                                    box.maxHeight * (top == null ? .1 : .02),
+                              ),
+                              if (top case final card?) ...[
+                                card,
+                                const SizedBox(height: 28),
+                              ],
+                              Tetes(mood: mood, width: top == null ? 172 : 140),
+                              SizedBox(
+                                height: 22,
+                                width: double.infinity,
+                                child: WaveEdge(color: sky.deep),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+                          child: Column(
+                            children: [
+                              Text(
+                                title,
+                                textAlign: TextAlign.center,
+                                style:
+                                    TetesStyle.title(30, color: Colors.white),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                text,
+                                textAlign: TextAlign.center,
+                                style: TetesStyle.body(16,
+                                    color: TetesStyle.onSky),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                          child: TextButtonTheme(
+                            data: TextButtonThemeData(
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(48, 52),
+                                textStyle: TetesStyle.title(16),
+                              ),
+                            ),
+                            child: Column(
+                              spacing: 8,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: actions,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
-      ),
-    );
-  }
+      );
 }

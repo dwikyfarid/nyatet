@@ -35,12 +35,12 @@ final familyMembersProvider = FutureProvider.autoDispose<List<Member>>((ref) {
 
 /// Kode gabung dalam enam kotak huruf.
 class CodeBoxes extends StatelessWidget {
-  const CodeBoxes(this.code, {super.key, this.empty = kTetesSoft});
+  const CodeBoxes(this.code, {super.key, this.filled = Colors.white});
 
   final String code;
 
-  /// Warna kotak yang belum terisi.
-  final Color empty;
+  /// Warna kotak yang sudah terisi.
+  final Color filled;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -56,7 +56,7 @@ class CodeBoxes extends StatelessWidget {
                   height: 60,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: i < code.length ? Colors.white : empty,
+                    color: i < code.length ? filled : kTetesSoft,
                     borderRadius: BorderRadius.circular(18),
                   ),
                   child: FittedBox(
