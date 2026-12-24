@@ -4,7 +4,7 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
-## Belum dirilis
+## v0.5.0+10 — 2026-12-25
 
 ### Untuk pengguna
 - **Beranda baru bersama Tetes.** Maskot Tetes mengapung di air "Jatah hari ini", bereaksi saat kamu mencatat, dan cemas saat jatah menipis.
@@ -23,11 +23,19 @@ Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 - **Tebak-tebakan:** delapan soal untuk membedakan uang masuk, uang keluar, dan pindah dana.
 - **Pilih gelasmu:** saat membuat keluarga, bentuk dan warna gelas pertama langsung bisa dipilih.
 - Masuk, undang anggota, Pengaturan, Bagi uang, draf notifikasi, Cari, alasan hapus, dan pindai nota ikut bergaya Tetes.
+- **Catat dari notifikasi:** notifikasi myBCA, Livin' by Mandiri, dan GoPay menjadi draf di Beranda, tinggal ditahan untuk mencatat. Nyalakan lewat Pengaturan. Di Android 13 ke atas, izinkan dulu "setelan terbatas" di Info aplikasi.
+- **Dompet Pribadi:** uang pribadi terpisah dari Keluarga dan hanya terlihat oleh pemiliknya, dengan pilihan warna sendiri.
+- Misi bulanan, bintang gelas, dan level keluarga di Beranda.
 - "Transfer" kini disebut "Pindah".
 
 ### Diperbaiki
 - Tuang di dompet Pribadi tidak lagi ikut tampil di riwayat tuang Keluarga.
 - Uang yang ditimba lewat gelas kini ikut terhitung di angka "Ditimba"; sebelumnya tampil 0.
+
+### Catatan teknis
+- versionName `0.5.0`, versionCode `10`. Tetap `ONBOARDING=true`.
+- Database HP naik ke skema 9; data lama ikut terbawa.
+- Pembacaan notifikasi GoPay keluar masih perkiraan, belum dicocokkan dengan contoh nyata.
 
 ## v0.4.3+9 — 2026-12-09
 
