@@ -178,7 +178,8 @@ class DraftRepository {
             ..where((t) =>
                 t.bankGroup.equals(bankGroup) &
                 t.amount.equals(amount) &
-                t.type.equals(type) &
+                // Transfer ikut: sisi keluarnya bisa sudah dipasangkan.
+                t.type.isIn([type, TransactionType.transfer]) &
                 t.status.equals(DraftStatus.duplicate).not())
             ..orderBy([(t) => OrderingTerm.asc(t.occurredAt)]))
           .get();
@@ -199,7 +200,10 @@ class DraftRepository {
               receivedAt: DateTime.now().toUtc(),
             ),
           );
-      if (original == null) return true;
+      if (original == null) {
+        await _pairOwnTransfer(id);
+        return true;
+      }
       final replaces = original.status == DraftStatus.pending &&
           original.merchant == null &&
           merchant != null;
@@ -208,6 +212,34 @@ class DraftRepository {
           : markDuplicate(id, originalId: original.id));
       return true;
     });
+  }
+
+  /// Pindah dana (Dwiky, 24 Des 2026): uang keluar dari satu aplikasi dan isi
+  /// saldo/uang masuk bernominal sama di aplikasi lain dalam
+  /// [duplicateWindow] adalah satu transfer, bukan pengeluaran + pemasukan.
+  /// Sisi keluar menjadi transfer; sisi lainnya ditandai dobel. Draf yang
+  /// sudah diputuskan pengguna tidak diubah.
+  Future<void> _pairOwnTransfer(String id) async {
+    final draft = (await _byId(id))!;
+    final isOut = draft.type == TransactionType.outFlow;
+    final others = await (_db.select(_db.transactionDrafts)
+          ..where((t) =>
+              t.status.equals(DraftStatus.pending) &
+              t.amount.equals(draft.amount) &
+              t.bankGroup.equals(draft.bankGroup).not() &
+              (isOut
+                  ? t.type.equals(TransactionType.outFlow).not()
+                  : t.type.equals(TransactionType.outFlow)))
+          ..orderBy([(t) => OrderingTerm.asc(t.occurredAt)]))
+        .get();
+    final other = others
+        .where((d) =>
+            d.occurredAt.difference(draft.occurredAt).abs() <= duplicateWindow)
+        .firstOrNull;
+    if (other == null) return;
+    final (source, target) = isOut ? (draft, other) : (other, draft);
+    await markAsTransfer(source.id);
+    await markDuplicate(target.id, originalId: source.id);
   }
 
   /// Data draf dummy untuk membangun & menguji F4 tanpa notifikasi

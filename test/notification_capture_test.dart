@@ -146,6 +146,65 @@ void main() {
     });
   });
 
+  group('pindah dana antar aplikasi sendiri', () {
+    const debit = 'Dana Rp 100.000,00 didebit dari rek. ****3625.';
+    const topUp = 'Kamu berhasil isi saldo GO-PAY sebesar Rp100.000. '
+        'Saldomu sekarang: Rp120.000.';
+    const received = 'Anda telah menerima GoPay sebanyak Rp100.000.';
+
+    for (final (name, first, second) in [
+      ('bank lalu isi saldo', (livin, debit), (gopay, topUp)),
+      ('isi saldo lalu bank', (gopay, topUp), (livin, debit)),
+      ('bank lalu GoPay menerima', (livin, debit), (gopay, received)),
+      ('GoPay menerima lalu bank', (gopay, received), (livin, debit)),
+    ]) {
+      test('$name → satu draf transfer dari bank', () async {
+        bridge.queue = [
+          notif('a', first.$1, first.$2),
+          notif('b', second.$1, second.$2, after: const Duration(seconds: 30)),
+        ];
+        await capture.drain();
+        final d = (await drafts.listPending()).single;
+        expect((d.type, d.bankGroup), ('transfer', 'mandiri'));
+        final dup = (await drafts.listQueue())
+            .singleWhere((x) => x.status == DraftStatus.duplicate);
+        expect((dup.bankGroup, dup.duplicateOfId), ('gopay', d.id));
+      });
+    }
+
+    test('notif bank kedua sesudah dipasangkan tetap dobel', () async {
+      bridge.queue = [
+        notif('a', livin, debit),
+        notif('b', gopay, topUp, after: const Duration(seconds: 10)),
+        notif('c', livin, debit, after: const Duration(seconds: 20)),
+      ];
+      await capture.drain();
+      expect((await drafts.listPending()).single.id, 'notif-a');
+    });
+
+    test('nominal beda atau lewat 2 menit → tetap terpisah', () async {
+      bridge.queue = [
+        notif('a', livin, debit),
+        notif('b', gopay, received, after: const Duration(seconds: 121)),
+        notif('c', gopay, 'Anda telah menerima GoPay sebanyak Rp100.001.'),
+      ];
+      await capture.drain();
+      expect(
+          {for (final d in await drafts.listPending()) d.type}, {'in', 'out'});
+      expect(await drafts.listPending(), hasLength(3));
+    });
+
+    test('uang keluar yang sudah dicatat tidak diubah', () async {
+      bridge.queue = [notif('a', livin, debit)];
+      await capture.drain();
+      await drafts.save('notif-a', memberEmail: 'a@b.c');
+      bridge.queue = [notif('b', gopay, topUp)];
+      await capture.drain();
+      expect((await drafts.listPending()).single.type, 'transfer');
+      expect((await db.select(db.transactions).get()).single.type, 'out');
+    });
+  });
+
   test('config_parser aktif menambah aplikasi tanpa rilis baru', () async {
     await db.into(db.configParsers).insert(ConfigParsersCompanion.insert(
           id: 'p1',
