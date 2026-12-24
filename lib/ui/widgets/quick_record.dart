@@ -196,7 +196,9 @@ class DraftSection extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            formatRupiah(draft.amount),
+                            draft.type == TransactionType.inFlow
+                                ? '▲ ${formatRupiah(draft.amount)}'
+                                : formatRupiah(draft.amount),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,

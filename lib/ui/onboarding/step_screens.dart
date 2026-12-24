@@ -8,10 +8,9 @@ import '../providers.dart';
 import 'family_step.dart';
 import 'sign_in_step.dart';
 
-/// Membuka layar "Akses notifikasi" Android. Tahap 0: belum ada jembatan
-/// native, jadi tanpa aksi; tahap baca notifikasi mengganti provider ini.
-final openNotificationSettingsProvider =
-    Provider<Future<void> Function()>((ref) => () async {});
+/// Membuka layar "Akses notifikasi" Android.
+final openNotificationSettingsProvider = Provider<Future<void> Function()>(
+    (ref) => ref.watch(notificationBridgeProvider).openSettings);
 
 /// Isi langkah setup kantong. Slot: layar aslinya dibuat di thread kantong
 /// (ganti provider ini); bawaan = tombol tiruan tahap 0.
@@ -78,8 +77,9 @@ class StepScreen extends ConsumerWidget {
           ],
         ),
       OnboardingStep.notificationAccess => (
-          'Nyatet hanya membaca notifikasi dari aplikasi bank: nominal, '
-              'masuk/keluar, dan waktu. Teks notifikasi tidak disimpan.',
+          'Nyatet hanya membaca notifikasi myBCA, Livin\' by Mandiri, dan '
+              'GoPay: nominal, masuk/keluar, tempat, dan waktu. Teksnya '
+              'dihapus setelah dibaca.',
           [
             FilledButton(
               onPressed: () async {

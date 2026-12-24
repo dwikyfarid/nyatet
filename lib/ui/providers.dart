@@ -17,6 +17,8 @@ import '../data/remote/data_api_client.dart';
 import '../data/remote/family_service.dart';
 import '../data/remote/google_id_token.dart';
 import '../data/remote/neon_auth_client.dart';
+import '../data/notification/notification_bridge.dart';
+import '../data/notification/notification_capture.dart';
 import '../data/repository/draft_repository.dart';
 import '../data/repository/transaction_repository.dart';
 import '../domain/access_policy.dart';
@@ -181,6 +183,19 @@ final visibleTransactionsProvider = FutureProvider<List<Transaction>>((ref) {
   final query = ref.watch(searchQueryProvider);
   return service.listVisible(policy, query: query);
 });
+
+/// Jembatan ke pembaca notifikasi Android; `bootstrap` memasang yang asli.
+final notificationBridgeProvider =
+    Provider<NotificationBridge>((ref) => const NoNotificationBridge());
+
+/// Pengubah notifikasi bank/e-wallet menjadi draf (F3).
+final notificationCaptureProvider = Provider<NotificationCapture>(
+  (ref) => NotificationCapture(
+    db: ref.watch(databaseProvider),
+    drafts: ref.watch(draftRepositoryProvider),
+    bridge: ref.watch(notificationBridgeProvider),
+  ),
+);
 
 /// Nama tampilan per email anggota (baris transaksi menampilkan nama,
 /// bukan email). Email tanpa baris anggota memakai bagian sebelum `@`.
@@ -922,13 +937,18 @@ final onboardingProbeProvider = Provider<OnboardingProbe>((ref) {
   final db = ref.watch(databaseProvider);
   Future<bool> household() =>
       householdSetupDone(db, isAdmin: ref.read(sessionProvider).isAdmin);
+  final notificationAccess = ref.watch(notificationBridgeProvider).hasAccess;
   if (!ref.watch(neonBackendEnabledProvider)) {
-    return LocalOnboardingProbe(household: household);
+    return LocalOnboardingProbe(
+      household: household,
+      notificationAccess: notificationAccess,
+    );
   }
   return NeonOnboardingProbe(
     auth: ref.watch(neonAuthProvider),
     family: ref.watch(familyServiceProvider),
     household: household,
+    notificationAccess: notificationAccess,
     onMembership: (m) {
       if (m == null) return;
       ref.read(sessionProvider.notifier).state =

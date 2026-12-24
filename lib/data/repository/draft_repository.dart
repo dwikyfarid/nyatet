@@ -41,7 +41,6 @@ class DraftRepository {
   }) async {
     final draft = await _byId(draftId);
     if (draft == null || draft.status != DraftStatus.pending) return null;
-    if (draft.merchant == null && draft.rawText == null) return null;
 
     final txnId = await _transactions.create(
       date: draft.occurredAt,
@@ -152,8 +151,67 @@ class DraftRepository {
         );
   }
 
-  /// Data draf dummy untuk membangun & menguji F4 sebelum F3 (parsing
-  /// notifikasi) tersedia. Aman dipanggil berulang: tidak menduplikasi.
+  /// Jendela notifikasi dobel (D-12).
+  static const duplicateWindow = Duration(minutes: 2);
+
+  /// Draf dari notifikasi asli (F3). [id] tetap per notifikasi, jadi
+  /// notifikasi yang terbaca dua kali tidak menggandakan draf.
+  ///
+  /// Dobel (D-12) = grup bank, nominal, dan arah sama dalam
+  /// [duplicateWindow]. Yang punya nama tempat dipertahankan; bila sama
+  /// lengkap, yang lebih dulu. Yang kalah tetap ada dan bisa dipulihkan.
+  ///
+  /// Mengembalikan whether draf tersimpan (`false` = sudah pernah).
+  Future<bool> addCaptured({
+    required String id,
+    required String bankGroup,
+    required String packageName,
+    required double amount,
+    required String type,
+    String? merchant,
+    String? last4,
+    required DateTime occurredAt,
+  }) {
+    return _db.transaction(() async {
+      if (await _byId(id) != null) return false;
+      final similar = await (_db.select(_db.transactionDrafts)
+            ..where((t) =>
+                t.bankGroup.equals(bankGroup) &
+                t.amount.equals(amount) &
+                t.type.equals(type) &
+                t.status.equals(DraftStatus.duplicate).not())
+            ..orderBy([(t) => OrderingTerm.asc(t.occurredAt)]))
+          .get();
+      final original = similar
+          .where((d) =>
+              d.occurredAt.difference(occurredAt).abs() <= duplicateWindow)
+          .firstOrNull;
+      await _db.into(_db.transactionDrafts).insert(
+            TransactionDraftsCompanion.insert(
+              id: id,
+              bankGroup: bankGroup,
+              packageName: packageName,
+              amount: amount,
+              type: type,
+              merchant: Value(merchant),
+              last4: Value(last4),
+              occurredAt: occurredAt,
+              receivedAt: DateTime.now().toUtc(),
+            ),
+          );
+      if (original == null) return true;
+      final replaces = original.status == DraftStatus.pending &&
+          original.merchant == null &&
+          merchant != null;
+      await (replaces
+          ? markDuplicate(original.id, originalId: id)
+          : markDuplicate(id, originalId: original.id));
+      return true;
+    });
+  }
+
+  /// Data draf dummy untuk membangun & menguji F4 tanpa notifikasi
+  /// asli. Aman dipanggil berulang: tidak menduplikasi.
   Future<void> seedDummyDrafts() async {
     final existing = await listQueue();
     if (existing.isNotEmpty) return;
