@@ -10,6 +10,7 @@ import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
 import '../v2/tetes_style.dart';
+import '../widgets/kamus_button.dart';
 import '../widgets/pocket_glass.dart' show glassAmount;
 import '../widgets/tetes.dart';
 import '../widgets/tetes_controls.dart';
@@ -216,6 +217,7 @@ class _Header extends ConsumerWidget {
             ),
           ),
         ),
+        const KamusButton(),
       ],
       child: current == null
           ? const SizedBox.shrink()

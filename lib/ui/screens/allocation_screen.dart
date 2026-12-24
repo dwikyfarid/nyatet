@@ -14,6 +14,7 @@ import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
 import '../v2/tetes_style.dart';
 import '../v2/tokens.dart';
+import '../widgets/kamus_button.dart';
 import '../widgets/amount_dialog.dart';
 import '../widgets/glass_picker.dart';
 import '../widgets/quick_record.dart';
@@ -235,6 +236,7 @@ class _AllocationScreenState extends ConsumerState<AllocationScreen> {
                           tetesRoute<void>(context, const BudgetScreen())),
                       icon: const Icon(Icons.grid_view_rounded),
                     ),
+                  const KamusButton(),
                 ],
                 child: !ready
                     ? const SizedBox(height: 96)

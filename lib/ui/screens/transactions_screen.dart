@@ -14,6 +14,7 @@ import '../v2/day_grouped_list.dart';
 import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
 import '../v2/tetes_style.dart';
+import '../widgets/kamus_button.dart';
 import '../widgets/quick_record.dart';
 import '../widgets/tetes.dart';
 import '../widgets/tetes_controls.dart';
@@ -186,6 +187,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
               child: const Icon(Icons.filter_list_rounded),
             ),
           ),
+        if (!searching) const KamusButton(),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

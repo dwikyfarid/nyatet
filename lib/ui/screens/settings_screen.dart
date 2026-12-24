@@ -20,6 +20,7 @@ import '../widgets/tetes_controls.dart';
 import '../widgets/update_dialog.dart';
 import 'budget_screen.dart';
 import 'delete_reasons_screen.dart';
+import 'kamus_screen.dart';
 
 /// Pengaturan (REL-03). Baris cek update hanya dirender pada build
 /// `sideload`; build `play` tidak pernah membaca layanan update sama sekali.
@@ -211,6 +212,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     const SizedBox(height: 24),
                     Text('Aplikasi', style: TetesStyle.title(18)),
+                    TetesRow(
+                      label: 'Kamus Tetes',
+                      onTap: () => open(const KamusScreen()),
+                    ),
                     if (status != null)
                       TetesRow(
                         label: 'Catat otomatis',

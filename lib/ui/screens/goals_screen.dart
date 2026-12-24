@@ -16,6 +16,7 @@ import '../v2/state_views.dart';
 import '../v2/svg_path.dart';
 import '../v2/tetes_style.dart';
 import '../v2/tx_avatar.dart';
+import '../widgets/kamus_button.dart';
 import '../widgets/hold_button.dart';
 import '../widgets/pocket_glass.dart' show glassAmount;
 import '../widgets/quick_record.dart';
@@ -90,6 +91,7 @@ class GoalsScreen extends ConsumerWidget {
                             onPressed: () => _openForm(context),
                             icon: const Icon(Icons.add_rounded, size: 28),
                           ),
+                        const KamusButton(),
                       ],
                       child: _Total(goals: list),
                     ),
@@ -788,8 +790,13 @@ class _EmptyWishlist extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                      child: SkyHeader.heading('Wishlist'),
+                      padding: const EdgeInsets.fromLTRB(20, 6, 8, 0),
+                      child: Row(
+                        children: [
+                          Expanded(child: SkyHeader.heading('Wishlist')),
+                          const KamusButton(),
+                        ],
+                      ),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 24, 20, 56),

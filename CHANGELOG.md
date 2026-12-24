@@ -19,6 +19,10 @@ Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 - **Atur gelas baru:** jatah tiap gelas diubah dengan tombol kurang dan tambah atau diketik, lalu disimpan sekaligus.
 - **Bentuk gelas bisa dipilih:** 18 bentuk (termasuk OVO, DANA, GoPay, Mandiri, dan BCA) dan 10 warna. Gelas dompet dan bank hanya bentuk, tanpa saldo sendiri.
 - **Isi satu gelas:** sisa, rata-rata per hari, dan perkiraan kapan habis.
+- **Kamus Tetes:** arti masuk, keluar, dan pindah dengan contoh yang bergerak, ditambah 10 istilah lain. Tiap istilah punya tombol ke layarnya. Buka dari Pengaturan atau tanda tanya di Transaksi, Laporan, Wishlist, dan Atur gelas.
+- **Tebak-tebakan:** delapan soal untuk membedakan uang masuk, uang keluar, dan pindah dana.
+- **Pilih gelasmu:** saat membuat keluarga, bentuk dan warna gelas pertama langsung bisa dipilih.
+- Masuk, undang anggota, Pengaturan, Bagi uang, draf notifikasi, Cari, alasan hapus, dan pindai nota ikut bergaya Tetes.
 - "Transfer" kini disebut "Pindah".
 
 ### Diperbaiki
