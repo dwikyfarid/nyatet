@@ -5,345 +5,207 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/allocation_repository.dart';
 import '../../domain/goal_math.dart';
+import '../../domain/pocket/pocket_id.dart';
+import '../../domain/pocket/pocket_repository.dart';
+import '../../domain/wishlist_math.dart';
 import '../format.dart';
 import '../providers.dart';
-import '../v2/category_icon.dart';
 import '../v2/date_field.dart';
-import '../v2/tokens.dart';
+import '../v2/number_source_sheet.dart';
+import '../v2/state_views.dart';
+import '../v2/svg_path.dart';
+import '../v2/tetes_style.dart';
+import '../v2/tx_avatar.dart';
+import '../widgets/hold_button.dart';
+import '../widgets/pocket_glass.dart' show glassAmount;
+import '../widgets/quick_record.dart';
+import '../widgets/tetes.dart';
+import '../widgets/tetes_controls.dart';
 import '../widgets/transaction_detail.dart';
-import '../widgets/wish_jar.dart';
-import '../../domain/wishlist_math.dart';
-import '../../domain/pocket/pocket_id.dart';
+import '../widgets/vessel.dart';
+import 'wish_form_screen.dart';
 
-/// L5 — Wishlist (F10, tema air 11 Des 2026): tiap impian = tempayan yang
-/// ditimba sedikit demi sedikit. Progres selalu persen + nominal + status
-/// eksplisit. Pembuatan hanya admin; uang masuk lewat Bagi (kantong).
+/// Persen terkumpul; 100% hanya bila benar-benar tercapai.
+String _percent(GoalProgress p) =>
+    p.achieved ? '100%' : '${(p.ratio * 100).round().clamp(0, 99)}%';
+
+Vessel _vesselOf(GoalProgress p) => Vessel.forName(p.goal.name, wish: true);
+
+TimbaCountdown? _countdown(GoalProgress p) => p.achieved
+    ? null
+    : timbaCountdown(
+        remaining: p.remaining,
+        rhythm: TimbaRhythm.parse(p.goal.rhythm),
+        rhythmAmount: p.goal.rhythmAmount,
+        monthlyAllocation: p.monthlyAllocation,
+      );
+
+Future<void> _openForm(BuildContext context, {Goal? goal, String? name}) =>
+    Navigator.of(context).push(
+      tetesRoute<void>(context, WishFormScreen(goal: goal, name: name)),
+    );
+
+/// L5 — Wishlist (F10) gaya Tetes: tiap impian = wadah yang ditimba sedikit
+/// demi sedikit. Menambah dan mengubah hanya untuk admin.
 class GoalsScreen extends ConsumerWidget {
   const GoalsScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final goals = ref.watch(goalsProvider);
-    final session = ref.watch(sessionProvider);
+    final isAdmin = ref.watch(sessionProvider).isAdmin;
+    final awake = ref.watch(homeTabProvider) == 3;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Wishlist'),
-        actions: [
-          if (session.isAdmin)
-            IconButton(
-              tooltip: 'Tambah impian',
-              onPressed: () => _createGoal(context, ref),
-              icon: const Icon(Icons.add),
+    return TetesPage(
+      body: Builder(
+        builder: (context) => goals.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: NyatetErrorSection(
+                message: 'Wishlist gagal dimuat',
+                onRetry: () => ref.invalidate(goalsProvider),
+              ),
             ),
-        ],
-      ),
-      body: goals.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Gagal memuat wishlist: $e')),
-        data: (list) {
-          if (list.isEmpty) {
-            return _EmptyWishlist(
-              onAdd: session.isAdmin
-                  ? (example) => _createGoal(context, ref, name: example)
-                  : null,
-            );
-          }
-          final sorted = GoalMath.sortForDisplay(list);
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              _SummaryCard(goals: list),
-              for (final p in sorted) ...[
-                const SizedBox(height: 8),
-                _GoalCard(progress: p),
-              ],
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Future<void> _createGoal(
-    BuildContext context,
-    WidgetRef ref, {
-    String? name,
-  }) async {
-    final nameField = TextEditingController(text: name);
-    final target = TextEditingController();
-    final monthly = TextEditingController();
-    var step = 0;
-    var rhythm = TimbaRhythm.monthly;
-    DateTime? due;
-
-    final created = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => Padding(
-          padding: EdgeInsets.only(
-            left: 16,
-            right: 16,
-            top: 8,
-            bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
           ),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LinearProgressIndicator(value: (step + 1) / 3),
-                const SizedBox(height: 16),
-                if (step == 0) ...[
-                  TextField(
-                    controller: nameField,
-                    decoration: const InputDecoration(labelText: 'Nama impian'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: target,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [RupiahInputFormatter()],
-                    decoration: const InputDecoration(
-                      labelText: 'Harga',
-                      prefixText: 'Rp ',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Pakai tenggat'),
-                    value: due != null,
-                    onChanged: (v) => setState(() {
-                      final now = ref.read(nowProvider)();
-                      due = v ? DateTime(now.year, now.month + 6) : null;
-                    }),
-                  ),
-                  if (due != null)
-                    NyatetDateField(
-                      label: 'Tenggat (bulan)',
-                      value: due!,
-                      monthOnly: true,
-                      onPicked: (d) =>
-                          setState(() => due = DateTime(d.year, d.month)),
-                    ),
-                ] else if (step == 1)
-                  _RhythmStep(
-                    rhythm: rhythm,
-                    amount: monthly,
-                    price: parseRupiah(target.text),
-                    onRhythm: (r) => setState(() => rhythm = r),
-                    onAmount: () => setState(() {}),
-                  )
-                else
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Nama: ${nameField.text}'),
-                      Text('Harga: ${formatRupiah(parseRupiah(target.text))}'),
-                      Text(due == null
-                          ? 'Tenggat: tanpa tenggat'
-                          : 'Tenggat: ${NyatetDateField.monthLabel(due!)}'),
-                      Text(
-                        'Timba per ${rhythm.unit}: '
-                        '${formatRupiah(parseRupiah(monthly.text))}',
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 16),
-                Row(
+          data: (list) => list.isEmpty
+              ? _EmptyWishlist(
+                  awake: awake,
+                  onAdd: isAdmin
+                      ? (example) => _openForm(context, name: example)
+                      : null,
+                )
+              : ListView(
+                  padding: EdgeInsets.zero,
                   children: [
-                    if (step > 0)
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => setState(() => step--),
-                          child: const Text('Kembali'),
-                        ),
-                      ),
-                    if (step > 0) const SizedBox(width: 12),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () async {
-                          if (step < 2) {
-                            setState(() => step++);
-                            return;
-                          }
-                          try {
-                            await ref
-                                .read(allocationRepositoryProvider)
-                                .createGoal(
-                                  policy: ref.read(accessPolicyProvider),
-                                  name: nameField.text.trim(),
-                                  targetAmount: parseRupiah(target.text),
-                                  monthlyAllocation: rhythm.monthlyEquivalent(
-                                      parseRupiah(monthly.text)),
-                                  rhythm: rhythm.code,
-                                  rhythmAmount: parseRupiah(monthly.text),
-                                  dueDate: due,
-                                );
-                            if (ctx.mounted) Navigator.of(ctx).pop(true);
-                          } on AllocationRuleViolation catch (e) {
-                            if (ctx.mounted) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                  SnackBar(content: Text(e.message)));
-                            }
-                          }
-                        },
-                        child: Text(step < 2 ? 'Lanjut' : 'Simpan impian'),
+                    SkyHeader(
+                      title: SkyHeader.heading('Wishlist'),
+                      awake: awake,
+                      actions: [
+                        if (isAdmin)
+                          IconButton(
+                            tooltip: 'Tambah impian',
+                            color: Colors.white,
+                            onPressed: () => _openForm(context),
+                            icon: const Icon(Icons.add_rounded, size: 28),
+                          ),
+                      ],
+                      child: _Total(goals: list),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                      child: Column(
+                        spacing: 12,
+                        children: [
+                          for (final p in GoalMath.sortForDisplay(list))
+                            _WishCard(progress: p),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ],
-            ),
-          ),
         ),
       ),
     );
-    if (created == true) {
-      ref.invalidate(goalsProvider);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Impian disimpan')),
-        );
-      }
-    }
   }
 }
 
-/// Kartu ringkas: total terkumpul, total target, jumlah tujuan.
-/// Langkah 2 form impian: pilih ritme timba + nominal per ritme.
-class _RhythmStep extends StatelessWidget {
-  const _RhythmStep({
-    required this.rhythm,
-    required this.amount,
-    required this.price,
-    required this.onRhythm,
-    required this.onAmount,
-  });
-
-  final TimbaRhythm rhythm;
-  final TextEditingController amount;
-  final double price;
-  final ValueChanged<TimbaRhythm> onRhythm;
-  final VoidCallback onAmount;
-
-  @override
-  Widget build(BuildContext context) {
-    final perPeriod = parseRupiah(amount.text);
-    final countdown = timbaCountdown(
-      remaining: price,
-      rhythm: rhythm,
-      rhythmAmount: perPeriod,
-      monthlyAllocation: 0,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SegmentedButton<TimbaRhythm>(
-          key: const Key('wish-rhythm'),
-          showSelectedIcon: false,
-          segments: [
-            for (final r in TimbaRhythm.values)
-              ButtonSegment(value: r, label: Text(r.label)),
-          ],
-          selected: {rhythm},
-          onSelectionChanged: (s) => onRhythm(s.first),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('wish-rhythm-amount'),
-          controller: amount,
-          keyboardType: TextInputType.number,
-          inputFormatters: [RupiahInputFormatter()],
-          onChanged: (_) => onAmount(),
-          decoration: InputDecoration(
-            labelText: 'Timba per ${rhythm.unit}',
-            prefixText: 'Rp ',
-          ),
-        ),
-        if (countdown != null) ...[
-          const SizedBox(height: 8),
-          Text(
-            '${countdown.text}'
-            '${rhythm == TimbaRhythm.monthly ? '' : ' · ≈ ${formatRupiah(rhythm.monthlyEquivalent(perPeriod))}/bulan'}',
-            key: const Key('wish-rhythm-hint'),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.goals});
+/// Total terkumpul dari semua impian; ketuk = rinciannya.
+class _Total extends StatelessWidget {
+  const _Total({required this.goals});
 
   final List<GoalProgress> goals;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final t = NyatetTokens.of(context);
     final collected = goals.fold<double>(0, (a, g) => a + g.collected);
     final target = goals.fold<double>(0, (a, g) => a + g.goal.targetAmount);
-    return Card(
+    return InkWell(
       key: const Key('goals-summary'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                    child:
-                        Text('Terkumpul', style: theme.textTheme.bodyMedium)),
-                Text('${goals.length} impian',
-                    style: theme.textTheme.bodyMedium),
-              ],
-            ),
-            Text(
-              formatRupiah(collected),
-              style: TextStyle(
-                fontSize: t.heroSize,
-                fontWeight: FontWeight.bold,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-            Text('dari target ${formatRupiah(target)}',
-                style: theme.textTheme.bodyMedium),
-          ],
+      onTap: () => showNumberSourceSheet(
+        context,
+        NumberSourceData(
+          title: 'Terkumpul',
+          periodLabel: 'semua impian',
+          value: collected,
+          formulaLines: [for (final g in goals) (g.goal.name, g.collected)],
+          count: goals.length,
+          unit: 'impian',
+          rangeLabel: 'target ${formatRupiah(target)}',
+          topRows: const [],
         ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Terkumpul', style: TetesStyle.body(15, color: Colors.white)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatRupiah(collected),
+              style: TetesStyle.title(34, color: Colors.white, height: 1.15),
+            ),
+          ),
+          Text(
+            'dari ${formatRupiah(target)}',
+            style: TetesStyle.body(14, color: TetesStyle.onSky),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _GoalCard extends ConsumerWidget {
-  const _GoalCard({required this.progress});
+class _WishCard extends StatelessWidget {
+  const _WishCard({required this.progress});
 
   final GoalProgress progress;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final g = progress.goal;
-    return Card(
+  Widget build(BuildContext context) {
+    final p = progress;
+    final v = _vesselOf(p);
+    return Material(
+      color: v.soft,
+      borderRadius: BorderRadius.circular(30),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => GoalDetailScreen(goalId: g.id),
-        )),
+        key: Key('goal-${p.goal.id}'),
+        onTap: () => Navigator.of(context)
+            .push(tetesRoute(context, GoalDetailScreen(goalId: p.goal.id))),
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              WishJar(ratio: progress.ratio),
-              const SizedBox(width: 14),
-              Expanded(child: GoalHeader(progress: progress)),
+              ExcludeSemantics(
+                child: VesselIcon(
+                  v,
+                  size: 88,
+                  level: p.ratio,
+                  face: p.achieved ? VesselFace.senang : VesselFace.biasa,
+                ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.goal.name, style: TetesStyle.title(19)),
+                    Text(
+                      _percent(p),
+                      key: Key('goal-percent-${p.goal.id}'),
+                      style: TetesStyle.title(28, height: 1.15),
+                    ),
+                    Text(
+                      p.achieved
+                          ? 'Tercapai!'
+                          : 'Kurang ${formatRupiah(p.remaining)}',
+                      style: TetesStyle.body(14),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -352,100 +214,7 @@ class _GoalCard extends ConsumerWidget {
   }
 }
 
-/// Isi kartu tujuan (nama, tenggat, terkumpul/target, %, bar, kurang/perlu).
-/// Dipakai di daftar dan di atas detail tujuan.
-class GoalHeader extends ConsumerWidget {
-  const GoalHeader({super.key, required this.progress});
-
-  final GoalProgress progress;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    final t = NyatetTokens.of(context);
-    final g = progress.goal;
-    final now = ref.watch(nowProvider)();
-    final due = g.dueDate;
-    final perMonth = GoalMath.neededPerMonth(
-        remaining: progress.remaining, due: due, now: now);
-    final percent = (progress.ratio * 100).round();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: Text(g.name, style: theme.textTheme.titleMedium)),
-            const SizedBox(width: 8),
-            Text(
-              progress.achieved
-                  ? '✓ tercapai'
-                  : (due == null
-                      ? 'tanpa tenggat'
-                      : NyatetDateField.monthLabel(due)),
-              key: Key('goal-due-${g.id}'),
-              style: theme.textTheme.bodyMedium?.copyWith(color: t.label),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${formatRupiah(progress.collected)} / '
-                '${formatRupiah(g.targetAmount)}',
-                key: Key('goal-progress-${g.id}'),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text('$percent%', key: Key('goal-percent-${g.id}')),
-          ],
-        ),
-        const SizedBox(height: 6),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(
-            value: progress.ratio,
-            minHeight: 8,
-            color: t.primary,
-            backgroundColor: t.divider,
-          ),
-        ),
-        if (!progress.achieved) ...[
-          const SizedBox(height: 6),
-          Text(
-            'Kurang ${formatRupiah(progress.remaining)}'
-            '${perMonth == null ? '' : ' · perlu ${formatRupiah(perMonth)}/bln'}',
-            key: Key('goal-need-${g.id}'),
-            style: theme.textTheme.bodySmall,
-          ),
-          if (timbaCountdown(
-            remaining: progress.remaining,
-            rhythm: TimbaRhythm.parse(g.rhythm),
-            rhythmAmount: g.rhythmAmount,
-            monthlyAllocation: progress.monthlyAllocation,
-          )
-              case final countdown?)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                '${countdown.text} · Semangat!',
-                key: Key('goal-countdown-${g.id}'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: t.deepWater,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-        ],
-      ],
-    );
-  }
-}
-
-/// Detail tujuan: kartu ringkas + riwayat (termasuk pengeluaran dari kantong tujuan). Ketuk baris →
-/// Detail transaksi.
+/// Detail impian: wadah besar, tombol timba, kalender, dan riwayat.
 class GoalDetailScreen extends ConsumerWidget {
   const GoalDetailScreen({super.key, required this.goalId});
 
@@ -453,210 +222,62 @@ class GoalDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final goals = ref.watch(goalsProvider);
-    final history = ref.watch(goalHistoryProvider(goalId));
-    final progress = goals.value?.where((p) => p.goal.id == goalId).firstOrNull;
-    final now = ref.watch(nowProvider)();
-    final key = GoalPocket(goalId).encode();
-    // Jadwal timba terisi = setoran lama (goal_deposit) + uang yang dituang
-    // ke kantong wishlist ini.
-    final fills = <DateTime>[
-      ...?history.value
-          ?.where((t) => t.type == TransactionType.goalDeposit)
-          .map((t) => t.date),
-      ...?ref
-          .watch(pocketActivityProvider(GoalPocket(goalId)))
-          .value
-          ?.where((a) => a.move?.toPocket == key)
-          .map((a) => a.when),
-    ];
-    final calendar = timbaCalendar(fills: fills, now: now);
-    return Scaffold(
-      appBar: AppBar(title: Text(progress?.goal.name ?? 'Wishlist')),
-      body: progress == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        WishJar(
-                          ratio: progress.ratio,
-                          width: 96,
-                          height: 124,
-                          showPercent: true,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(child: GoalHeader(progress: progress)),
-                      ],
-                    ),
-                  ),
-                ),
-                if (!progress.achieved) ...[
-                  const SizedBox(height: 10),
-                  _StreakBanner(calendar: calendar),
-                ],
-                const SizedBox(height: 10),
-                _TimbaCalendar(calendar: calendar),
-                const SizedBox(height: 16),
-                Text('Riwayat', style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 8),
-                history.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Text('Gagal memuat riwayat: $e'),
-                  data: (rows) => rows.isEmpty
-                      ? const Text('Belum ada riwayat')
-                      : Column(
-                          children: [
-                            for (final txn in rows) _HistoryRow(txn: txn),
-                          ],
-                        ),
-                ),
-              ],
-            ),
-    );
-  }
-}
-
-/// Pengingat timba bulan ini + beruntun (gamifikasi ringan, satu baris).
-class _StreakBanner extends StatelessWidget {
-  const _StreakBanner({required this.calendar});
-
-  final List<TimbaMonth> calendar;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    final streak = timbaStreak(calendar);
-    final pending = calendar.any((m) => m.state == TimbaState.sekarang);
-    final streakText = streak > 0 ? 'Beruntun $streak bulan' : null;
-    final text = pending
-        ? 'Bulan ini belum ditimba.'
-            '${streakText == null ? '' : ' $streakText, jangan putus!'}'
-        : (streakText == null
-            ? 'Bulan ini sudah ditimba.'
-            : 'Bulan ini sudah ditimba. $streakText!');
-    return Container(
-      key: const Key('wish-streak'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: pending ? t.amberBg : t.water,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12,
-          color: pending ? t.amberText : t.deepWater,
-        ),
-      ),
-    );
-  }
-}
-
-/// Kalender timba bulanan: terisi ✓, terlewat (putus-putus merah), bulan
-/// ini (amber), nanti (abu).
-class _TimbaCalendar extends StatelessWidget {
-  const _TimbaCalendar({required this.calendar});
-
-  final List<TimbaMonth> calendar;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    final past = calendar.where((m) => m.state != TimbaState.nanti).toList();
-    final filled = past.where((m) => m.filled).length;
-    Widget dot(TimbaMonth m) {
-      final (bg, border, fg, mark, label) = switch (m.state) {
-        TimbaState.terisi || TimbaState.sekarangTerisi => (
-            t.primary,
-            null,
-            Colors.white,
-            '✓',
-            'terisi'
-          ),
-        TimbaState.terlewat => (
-            Colors.white,
-            Border.all(color: t.redText, width: 1.5),
-            t.redText,
-            '',
-            'terlewat'
-          ),
-        TimbaState.sekarang => (
-            t.amberBg,
-            Border.all(color: t.amberText, width: 2),
-            t.amberText,
-            '!',
-            'bulan ini, belum'
-          ),
-        TimbaState.nanti => (t.navBg, null, t.label, '', 'nanti'),
-      };
-      final name = NyatetDateField.monthLabel(m.month).split(' ').first;
-      return Semantics(
-        label: '$name: $label',
-        excludeSemantics: true,
-        child: Column(
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: bg,
-                shape: BoxShape.circle,
-                border: border,
-              ),
-              child: Text(
-                mark,
-                textScaler: TextScaler.noScaling,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: fg,
-                ),
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              name.substring(0, 3),
-              style: TextStyle(fontSize: 10.5, color: t.label),
-            ),
-          ],
-        ),
-      );
+    final p = ref
+        .watch(goalsProvider)
+        .value
+        ?.where((p) => p.goal.id == goalId)
+        .firstOrNull;
+    if (p == null) {
+      return const TetesPage(body: Center(child: CircularProgressIndicator()));
     }
-
-    return Card(
-      key: const Key('wish-calendar'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final now = ref.watch(nowProvider)();
+    final id = GoalPocket(goalId);
+    final txns = ref.watch(goalHistoryProvider(goalId));
+    // Saldo awal otomatis = setoran lama yang sudah tampil sebagai transaksi.
+    final moves = [
+      for (final a in ref.watch(pocketActivityProvider(id)).value ??
+          const <PocketActivity>[])
+        if (a.move case final m?)
+          if (m.memberEmail != PocketRepository.systemActor) m,
+    ];
+    final fills = [
+      for (final t in txns.value ?? const <Transaction>[])
+        if (t.type == TransactionType.goalDeposit) t.date,
+      for (final m in moves)
+        if (m.toPocket == id.encode()) m.date,
+    ];
+    final v = _vesselOf(p);
+    return TetesPage(
+      top: v.soft,
+      body: Builder(
+        builder: (context) => ListView(
+          padding: EdgeInsets.zero,
           children: [
-            Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Kalender timba · tiap bulan',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+            _DetailHeader(
+                progress: p, vessel: v, now: now, cheer: fills.length),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Amounts(progress: p, now: now),
+                  _TimbaButton(progress: p),
+                  const SizedBox(height: 24),
+                  _TimbaCalendar(fills: fills, now: now),
+                  const SizedBox(height: 24),
+                  Text('Riwayat', style: TetesStyle.title(20)),
+                  const SizedBox(height: 4),
+                  txns.when(
+                    loading: () => const NyatetSkeletonCard(height: 120),
+                    error: (e, _) => NyatetErrorSection(
+                      message: 'Riwayat gagal dimuat',
+                      onRetry: () => ref.invalidate(goalHistoryProvider),
+                    ),
+                    data: (rows) =>
+                        _History(txns: rows, moves: moves, pocket: id.encode()),
                   ),
-                ),
-                Text(
-                  '$filled dari ${past.length} terisi',
-                  style: TextStyle(fontSize: 11, color: t.label),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 14,
-              runSpacing: 8,
-              children: [for (final m in calendar) dot(m)],
+                ],
+              ),
             ),
           ],
         ),
@@ -665,155 +286,556 @@ class _TimbaCalendar extends StatelessWidget {
   }
 }
 
-/// Layar kosong Wishlist: menjelaskan fungsinya dalam 3 langkah.
-class _EmptyWishlist extends StatelessWidget {
-  const _EmptyWishlist({required this.onAdd});
+class _DetailHeader extends ConsumerWidget {
+  const _DetailHeader({
+    required this.progress,
+    required this.vessel,
+    required this.now,
+    required this.cheer,
+  });
 
-  /// Null untuk anggota (hanya admin yang boleh menambah impian).
-  final void Function(String? example)? onAdd;
+  final GoalProgress progress;
+  final Vessel vessel;
+  final DateTime now;
+  final int cheer;
 
   @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    Widget step(int n, String title, String sub) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = progress;
+    final finish = p.goal.dueDate ?? _countdown(p)?.finishMonth(now);
+    return ColoredBox(
+      color: vessel.soft,
+      child: Stack(
+        children: [
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: -1,
+            height: 22,
+            child: WaveEdge(),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              CircleAvatar(
-                radius: 13,
-                backgroundColor: t.water,
-                child: Text(
-                  '$n',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: t.deepWater,
-                  ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+                child: Row(
+                  children: [
+                    const BackButton(),
+                    Expanded(
+                      child: Text(
+                        p.goal.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TetesStyle.title(24),
+                      ),
+                    ),
+                    if (ref.watch(sessionProvider).isAdmin)
+                      IconButton(
+                        tooltip: 'Ubah impian',
+                        onPressed: () => _openForm(context, goal: p.goal),
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 34),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(title,
-                        style: const TextStyle(
-                            fontSize: 13.5, fontWeight: FontWeight.w500)),
-                    Text(sub, style: TextStyle(fontSize: 12, color: t.label)),
+                    ExcludeSemantics(
+                      child: TweenAnimationBuilder<double>(
+                        tween: Tween(end: p.ratio),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 800),
+                        curve: Curves.easeOut,
+                        builder: (context, level, _) => VesselIcon(
+                          vessel,
+                          size: 176,
+                          level: level,
+                          face:
+                              p.achieved ? VesselFace.senang : VesselFace.biasa,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              _percent(p),
+                              key: Key('goal-percent-${p.goal.id}'),
+                              style: TetesStyle.title(46, height: 1.05),
+                            ),
+                          ),
+                          Text(
+                            p.achieved
+                                ? 'Tercapai!'
+                                : finish == null
+                                    ? 'tanpa tenggat'
+                                    : NyatetDateField.monthLabel(finish),
+                            key: Key('goal-due-${p.goal.id}'),
+                            style: TetesStyle.body(15),
+                          ),
+                          const SizedBox(height: 14),
+                          Tetes(
+                            mood: p.achieved
+                                ? TetesMood.girang
+                                : TetesMood.senang,
+                            width: 78,
+                            cheer: cheer,
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
             ],
           ),
-        );
-    return ListView(
-      key: const Key('wish-empty'),
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-      children: [
-        const Center(
-          child: WishJar(ratio: 0, width: 96, height: 124),
-        ),
-        const SizedBox(height: 14),
-        const Text(
-          'Sumurmu masih kosong',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Wishlist adalah tempat menabung untuk impian. Tulis barang '
-          'impianmu, lalu timba sedikit demi sedikit sampai penuh.',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 13, color: t.label, height: 1.45),
-        ),
-        const SizedBox(height: 14),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 2),
-            child: Column(
-              children: [
-                step(1, 'Tulis impian & harganya',
-                    'Contoh: Mobil baru Rp 250.000.000'),
-                step(2, 'Tentukan timba per bulan',
-                    'Nominal yang sanggup kamu sisihkan tiap bulan'),
-                step(
-                    3,
-                    'Timba rutin sampai penuh',
-                    'Kalender menandai bulan yang sudah terisi, dan hitung '
-                        'mundurnya selalu terlihat'),
-              ],
-            ),
-          ),
-        ),
-        if (onAdd != null) ...[
-          const SizedBox(height: 14),
-          Text('Mulai dari contoh',
-              style: TextStyle(fontSize: 12, color: t.label)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final e in const ['Mobil baru', 'Rumah', 'Umroh', 'Laptop'])
-                ActionChip(label: Text(e), onPressed: () => onAdd!(e)),
-            ],
-          ),
-          const SizedBox(height: 14),
-          FilledButton.icon(
-            key: const Key('wish-add'),
-            onPressed: () => onAdd!(null),
-            icon: const Icon(Icons.add),
-            label: const Text('Tambah impian'),
-          ),
-        ] else ...[
-          const SizedBox(height: 14),
-          Text(
-            'Admin keluarga yang menambah impian.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: t.label),
-          ),
         ],
+      ),
+    );
+  }
+}
+
+class _Amounts extends StatelessWidget {
+  const _Amounts({required this.progress, required this.now});
+
+  final GoalProgress progress;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = progress;
+    final perMonth = GoalMath.neededPerMonth(
+        remaining: p.remaining, due: p.goal.dueDate, now: now);
+    final countdown = _countdown(p);
+    final note = TetesStyle.body(15, color: TetesStyle.grey);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(formatRupiah(p.collected), style: TetesStyle.title(26)),
+        ),
+        Text(
+          p.achieved
+              ? 'dari ${formatRupiah(p.goal.targetAmount)}'
+              : 'Kurang ${formatRupiah(p.remaining)} dari '
+                  '${formatRupiah(p.goal.targetAmount)}',
+          key: Key('goal-need-${p.goal.id}'),
+          style: note,
+        ),
+        if (countdown != null)
+          Text(countdown.text,
+              key: Key('goal-countdown-${p.goal.id}'), style: note),
+        if (perMonth != null)
+          Text(
+            'Perlu ${formatRupiah(perMonth)} per bulan',
+            key: Key('goal-per-month-${p.goal.id}'),
+            style: note,
+          ),
       ],
     );
   }
 }
 
-class _HistoryRow extends ConsumerWidget {
-  const _HistoryRow({required this.txn});
+/// Tahan untuk menuang satu kali timba dari Belum dibagi. Hanya untuk yang
+/// boleh mengatur gelas, dan hanya bila nominal timbanya sudah ditentukan.
+class _TimbaButton extends ConsumerWidget {
+  const _TimbaButton({required this.progress});
 
-  final Transaction txn;
+  final GoalProgress progress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
-    return InkWell(
-      key: Key('goal-history-${txn.id}'),
-      onTap: () => showTransactionDetail(context, ref, txn),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
+    final p = progress;
+    final each =
+        p.goal.rhythmAmount > 0 ? p.goal.rhythmAmount : p.monthlyAllocation;
+    final started = ref.watch(cutoverProvider).value != null;
+    final free = ref.watch(pocketBalancesProvider).value?.unallocated;
+    if (p.achieved ||
+        each <= 0 ||
+        !started ||
+        free == null ||
+        !ref.watch(canManagePocketsProvider)) {
+      return const SizedBox.shrink();
+    }
+    final amount = each < p.remaining ? each : p.remaining;
+    final enough = free + 0.005 >= amount;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: enough
+          ? HoldButton(
+              key: const Key('wish-timba'),
+              semanticLabel: 'Tahan untuk timba ${formatRupiah(amount)}',
+              color: TetesStyle.gold,
+              fillColor: TetesStyle.goldDeep,
+              radius: 28,
+              minHeight: 56,
+              onShortTap: () =>
+                  QuickRecorder.of(context).hint('Tahan sebentar untuk timba'),
+              onHeld: () => QuickRecorder.of(context).pour(
+                PocketEntry(
+                  id: GoalPocket(p.goal.id),
+                  name: p.goal.name,
+                  balance: p.collected,
+                  monthAllocation: p.monthlyAllocation,
+                ),
+                amount,
+              ),
+              child: Text(
+                'Tahan untuk timba ${glassAmount(amount)}',
+                style: TetesStyle.title(18, color: TetesStyle.ink),
+              ),
+            )
+          : Container(
+              key: const Key('wish-timba-kurang'),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              decoration: BoxDecoration(
+                color: TetesStyle.cream,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Text(
+                'Belum dibagi tinggal ${formatRupiah(free < 0 ? 0 : free)}, '
+                'belum cukup untuk timba ${glassAmount(amount)}.',
+                style: TetesStyle.body(15),
+              ),
+            ),
+    );
+  }
+}
+
+/// Kalender timba bulanan: tetes emas = terisi, kosong bergaris = terlewat,
+/// garis emas = bulan ini, abu = nanti.
+class _TimbaCalendar extends StatelessWidget {
+  const _TimbaCalendar({required this.fills, required this.now});
+
+  final List<DateTime> fills;
+  final DateTime now;
+
+  static const int _shown = 6;
+
+  @override
+  Widget build(BuildContext context) {
+    final past = timbaCalendar(fills: fills, now: now, monthsAhead: 0);
+    final months = [
+      ...past,
+      for (var i = 1; past.length + i <= _shown; i++)
+        TimbaMonth(DateTime(now.year, now.month + i), TimbaState.nanti),
+    ];
+    final streak = timbaStreak(past);
+    final pending = past.last.state == TimbaState.sekarang;
+    return Column(
+      key: const Key('wish-calendar'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text('Kalender timba', style: TetesStyle.title(20)),
+            ),
+            Text(
+              streak > 0
+                  ? 'Beruntun $streak bulan'
+                  : pending
+                      ? 'Bulan ini belum'
+                      : '',
+              key: const Key('wish-streak'),
+              style: TetesStyle.body(14, color: TetesStyle.grey),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            for (final m in months) Expanded(child: _Drop(month: m)),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _Drop extends StatelessWidget {
+  const _Drop({required this.month});
+
+  final TimbaMonth month;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fill, line, icon, label) = switch (month.state) {
+      TimbaState.terisi || TimbaState.sekarangTerisi => (
+          TetesStyle.gold,
+          TetesStyle.gold,
+          Icons.check_rounded,
+          'terisi'
+        ),
+      TimbaState.terlewat => (
+          Colors.white,
+          const Color(0xFF9C2A23),
+          Icons.close_rounded,
+          'terlewat'
+        ),
+      TimbaState.sekarang => (
+          TetesStyle.cream,
+          TetesStyle.goldDeep,
+          null,
+          'bulan ini, belum'
+        ),
+      TimbaState.nanti => (TetesStyle.line, TetesStyle.line, null, 'nanti'),
+    };
+    final name = kBulanPendek[month.month.month - 1];
+    return Semantics(
+      label: '$name: $label',
+      excludeSemantics: true,
+      child: Column(
+        children: [
+          CustomPaint(
+            size: const Size(34, 44),
+            painter: _DropPainter(fill, line),
+            child: SizedBox(
+              width: 34,
+              height: 44,
+              child: Align(
+                alignment: const Alignment(0, 0.5),
+                child: icon == null
+                    ? null
+                    : Icon(icon,
+                        size: 20,
+                        color: icon == Icons.check_rounded
+                            ? TetesStyle.ink
+                            : line),
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(name, maxLines: 1, style: TetesStyle.body(14, heavy: true)),
+        ],
+      ),
+    );
+  }
+}
+
+class _DropPainter extends CustomPainter {
+  const _DropPainter(this.fill, this.line);
+
+  final Color fill;
+  final Color line;
+
+  static final Path _path =
+      svgPath('M17 2 C17 2 3 18 3 28 C3 37 9 42 17 42 C25 42 31 37 31 28 '
+          'C31 18 17 2 17 2Z');
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas
+    ..drawPath(_path, Paint()..color = fill)
+    ..drawPath(
+      _path,
+      Paint()
+        ..color = line
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+
+  @override
+  bool shouldRepaint(_DropPainter o) => o.fill != fill || o.line != line;
+}
+
+/// Setoran lama, timba lewat gelas, dan belanja dari impian ini, terbaru
+/// dulu. Baris transaksi membuka detailnya.
+class _History extends ConsumerWidget {
+  const _History({
+    required this.txns,
+    required this.moves,
+    required this.pocket,
+  });
+
+  final List<Transaction> txns;
+  final List<PocketMove> moves;
+  final String pocket;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final names = ref.watch(memberNamesProvider).value ?? const {};
+    String who(DateTime at, String email) =>
+        '${formatTanggal(at)}, ${memberLabel(names, email)}';
+    final rows = <(DateTime, Widget)>[
+      for (final t in txns)
+        (
+          t.date,
+          _HistoryRow(
+            key: Key('goal-history-${t.id}'),
+            title: t.type == TransactionType.outFlow
+                ? t.merchant ?? 'Dibelanjakan'
+                : t.type == TransactionType.goalDeposit
+                    ? 'Setoran'
+                    : 'Diambil',
+            detail: who(t.date, t.memberEmail),
+            // Dilihat dari impian: setoran menambah, sisanya mengurangi.
+            amount:
+                t.type == TransactionType.goalDeposit ? t.amount : -t.amount,
+            onTap: () => showTransactionDetail(context, ref, t),
+          ),
+        ),
+      for (final m in moves)
+        (
+          m.date,
+          _HistoryRow(
+            key: Key('goal-move-${m.id}'),
+            title: m.toPocket == pocket ? 'Ditimba' : 'Diambil',
+            detail: who(m.date, m.memberEmail),
+            amount: m.toPocket == pocket ? m.amount : -m.amount,
+          ),
+        ),
+    ]..sort((a, b) => b.$1.compareTo(a.$1));
+    if (rows.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Text('Belum ada timba',
+            style: TetesStyle.body(15, color: TetesStyle.grey)),
+      );
+    }
+    return Column(children: [for (final r in rows) r.$2]);
+  }
+}
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({
+    super.key,
+    required this.title,
+    required this.detail,
+    required this.amount,
+    this.onTap,
+  });
+
+  final String title;
+  final String detail;
+
+  /// Bertanda, dari sisi impian.
+  final double amount;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: const BoxDecoration(
+            border:
+                Border(bottom: BorderSide(color: TetesStyle.line, width: 2)),
+          ),
           child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(labelTipe(txn.type)),
-                    Text(
-                      '${formatTanggalWaktu(txn.date)} · ${txn.memberEmail}',
-                      style: theme.textTheme.bodySmall,
-                    ),
+                    Text(title, style: TetesStyle.body(16, heavy: true)),
+                    Text(detail,
+                        style: TetesStyle.body(14, color: TetesStyle.grey)),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Text('${typeMarker(txn.type)} ${formatRupiah(txn.amount)}'),
+              Text(
+                '${amount < 0 ? '−' : '+'}${formatRupiah(amount.abs())}',
+                style: TetesStyle.title(
+                  17,
+                  color: amountColor(amount < 0
+                      ? TransactionType.outFlow
+                      : TransactionType.inFlow),
+                ),
+              ),
             ],
           ),
         ),
-      ),
-    );
-  }
+      );
+}
+
+/// Belum ada impian: ajakan menulis yang pertama.
+class _EmptyWishlist extends StatelessWidget {
+  const _EmptyWishlist({required this.onAdd, required this.awake});
+
+  /// Null untuk anggota (hanya admin yang boleh menambah impian).
+  final void Function(String? example)? onAdd;
+  final bool awake;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        key: const Key('wish-empty'),
+        padding: EdgeInsets.zero,
+        children: [
+          ColoredBox(
+            color: SkyColors.of(context).sky,
+            child: Stack(
+              children: [
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: -1,
+                  height: 22,
+                  child: WaveEdge(),
+                ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                      child: SkyHeader.heading('Wishlist'),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 24, 20, 56),
+                      child: Center(
+                        child: Tetes(
+                          mood: TetesMood.senang,
+                          width: 156,
+                          awake: awake,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Mau nabung buat apa?',
+                  textAlign: TextAlign.center,
+                  style: TetesStyle.title(27),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  onAdd == null
+                      ? 'Admin keluarga yang menulis impian.'
+                      : 'Tulis impian, lalu timba sedikit-sedikit.',
+                  textAlign: TextAlign.center,
+                  style: TetesStyle.body(16, color: TetesStyle.grey),
+                ),
+                if (onAdd case final add?) ...[
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    key: const Key('wish-add'),
+                    style: tetesPill(TetesStyle.gold, TetesStyle.ink),
+                    onPressed: () => add(null),
+                    child: const Text('Tulis impian'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
 }

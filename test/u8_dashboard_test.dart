@@ -12,11 +12,12 @@ import 'package:nyatet/domain/report_service.dart';
 import 'package:nyatet/ui/format.dart';
 import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/providers.dart';
+import 'package:nyatet/ui/widgets/tetes_controls.dart';
 import 'package:nyatet/ui/widgets/transaction_detail.dart';
 import 'package:nyatet/ui/screens/dashboard_sections.dart';
 import 'package:nyatet/ui/screens/dashboard_screen.dart';
 import 'package:nyatet/ui/screens/level_drill_screen.dart';
-import 'package:nyatet/ui/v2/balance_chart.dart';
+import 'package:nyatet/ui/v2/keluar_bars.dart';
 import 'package:nyatet/ui/v2/day_grouped_list.dart';
 import 'package:nyatet/ui/v2/period_labels.dart';
 import 'package:nyatet/ui/v2/water_icons.dart';
@@ -41,12 +42,23 @@ Future<PeriodTotals> _totals(HarnessHandle h, PeriodView v) => h.container
     .read(periodReportProvider)
     .totals(_admin.policy, v, kHarnessNow);
 
+String _text(WidgetTester t, String key) =>
+    t.widget<Text>(find.byKey(Key(key))).data!;
+String _period(WidgetTester t) => _text(t, 'dash-period');
+String _count(WidgetTester t) => _text(t, 'dash-count');
+KeluarBars _bars(WidgetTester t) =>
+    t.widget<KeluarBars>(find.byType(KeluarBars));
+double _keluar(KeluarBars bars) =>
+    bars.buckets.fold(0.0, (a, b) => a + b.terpakai);
+
 Finder get _dashScrollable => find.descendant(
       of: find.byKey(const Key('dash-scroll')),
       matching: find.byType(Scrollable),
     );
 
 Future<void> _tapColumn(WidgetTester t, HarnessHandle h, int i) async {
+  await t.ensureVisible(find.byKey(Key('chart-col-$i')));
+  await settleScreen(t, h);
   final rect = t.getRect(find.byKey(Key('chart-col-$i')));
   await t.tapAt(rect.center);
   await settleScreen(t, h);
@@ -81,96 +93,7 @@ Future<void> _snapshot(WidgetTester t, Type screen, String name) async {
 void main() {
   setUpScreenHarness();
 
-  group('chart murni', () {
-    test('baris angka: format persis §9 + negatif ▼ −', () {
-      final pos = chartLabelRow(
-        PeriodView.month,
-        _bucket(DateTime(2026, 11, 22), DateTime(2026, 11, 29), 5900000,
-            2000000, 550000),
-      );
-      expect(pos.text, '22–28 Nov  ▲ 5.900.000 · ▼ 2.550.000 · +3.350.000');
-      expect(pos.negative, isFalse);
-      final neg = chartLabelRow(
-        PeriodView.week,
-        _bucket(DateTime(2026, 11, 28), DateTime(2026, 11, 29), 0, 900000, 0),
-      );
-      expect(neg.text, 'Sab, 28 Nov  ▲ 0 · ▼ 900.000 · ▼ −900.000');
-      expect(neg.negative, isTrue);
-      final year = chartLabelRow(
-        PeriodView.year,
-        _bucket(DateTime(2026, 11), DateTime(2026, 12), 1, 0, 0),
-      );
-      expect(year.period, 'Nov 2026');
-    });
-
-    test('nominal ringkas chart', () {
-      expect(chartCompact(5900000), '5,9 jt');
-      expect(chartCompact(3350000, signed: true), '+3,35 jt');
-      expect(chartCompact(-900000), '−900 rb');
-      expect(chartCompact(0), '0');
-    });
-
-    test('hit-test: kolom penuh × tinggi chart, indeks per kolom', () {
-      final l = BalanceChartLayout(
-        size: const Size(300, 200),
-        count: 12,
-        leftGutter: 36,
-      );
-      expect(l.columnWidth, 22);
-      expect(l.columnAt(const Offset(36, 100)), 0);
-      expect(l.columnAt(const Offset(57.9, 1)), 0);
-      expect(l.columnAt(const Offset(58, 199)), 1);
-      expect(l.columnAt(const Offset(299.9, 100)), 11);
-      expect(l.columnAt(const Offset(35, 100)), isNull, reason: 'gutter');
-      expect(l.columnAt(const Offset(100, 201)), isNull);
-      expect(l.column(3).height, 200);
-      expect(l.column(3).width, 22);
-      // Painter dan hit-test memakai geometri yang sama.
-      for (var i = 0; i < 12; i++) {
-        expect(l.columnAt(l.column(i).center), i);
-      }
-    });
-
-    test('painter menggambar tanpa error (positif, negatif, masa depan)', () {
-      final scene = BalanceChartScene(
-        bars: const [
-          ChartBar(label: 'Mg1', masuk: 100, keluar: 40, isFuture: false),
-          ChartBar(label: 'Mg2', masuk: 0, keluar: 90, isFuture: false),
-          ChartBar(label: 'Mg3', masuk: 0, keluar: 0, isFuture: true),
-        ],
-        selected: 1,
-        leftGutter: 30,
-        negativeColor: const Color(0xFFBA1A1A),
-        primary: const Color(0xFF39579C),
-        labelColor: const Color(0xFF46464F),
-      );
-      expect(scene.maxAbs, 100);
-      final rec = ui.PictureRecorder();
-      BalanceChartPainter(scene, const AlwaysStoppedAnimation(1))
-          .paint(Canvas(rec), const Size(300, 200));
-      rec.endRecording();
-      const done = AlwaysStoppedAnimation(1.0);
-      expect(
-        BalanceChartPainter(scene, done)
-            .shouldRepaint(BalanceChartPainter(scene, done)),
-        isFalse,
-        reason: 'scene sama = tidak digambar ulang',
-      );
-      final other = BalanceChartScene(
-        bars: scene.bars,
-        selected: 0,
-        leftGutter: 30,
-        negativeColor: scene.negativeColor,
-        primary: scene.primary,
-        labelColor: scene.labelColor,
-      );
-      expect(
-        BalanceChartPainter(other, done)
-            .shouldRepaint(BalanceChartPainter(scene, done)),
-        isTrue,
-      );
-    });
-
+  group('periode murni', () {
     test('breadcrumb + turun level', () {
       final d = DateTime(2026, 11, 28);
       expect(periodCrumbs(PeriodView.week, d).map((c) => c.label),
@@ -196,28 +119,23 @@ void main() {
     final h = await pumpScreen(t, const DashboardScreen(), textScale: scale);
     final totals = await t.runAsync(() => _totals(h, PeriodView.month));
     final c = totals!.current;
-    final period = t.widget<Text>(find.byKey(const Key('dash-period'))).data!;
-    expect(period, startsWith('Nov 2026 · '));
-    expect(period, endsWith(' transaksi'));
+    expect(_period(t), 'Nov 2026');
+    expect(_count(t), endsWith(' transaksi'));
 
-    // Tile 4 keranjang nominal penuh.
+    // Empat angka nominal penuh.
     expect(find.text(formatRupiah(c.masuk)), findsOneWidget);
     expect(find.text(formatRupiah(c.terpakai)), findsOneWidget);
     expect(find.text(formatRupiah(c.disisihkan)), findsOneWidget);
-    expect(find.byKey(const Key('dash-compare')), findsOneWidget);
+    expect(find.text(formatRupiah(c.sisaKas)), findsOneWidget);
     expect(
       t.widget<Text>(find.byKey(const Key('dash-compare'))).data,
-      startsWith('vs Okt 2026: Terpakai '),
+      startsWith('Dibanding Okt 2026: keluar '),
     );
 
-    // Konsistensi chart vs tile (BACKLOG U8): data chart yang sebenarnya.
-    final chart = t.widget<BalanceChart>(find.byType(BalanceChart));
-    double sum(double Function(ChartBar) f) =>
-        chart.bars.fold(0.0, (a, b) => a + f(b));
-    expect(chart.bars.length, 5);
-    expect(sum((b) => b.masuk), c.masuk);
-    expect(sum((b) => b.keluar), c.terpakai + c.disisihkan);
-    expect(sum((b) => b.balance), closeTo(c.sisaKas, 0.001));
+    // Batang = angka Keluar di atasnya (BACKLOG U8).
+    final chart = _bars(t);
+    expect(chart.buckets, hasLength(5));
+    expect(_keluar(chart), c.terpakai);
 
     // Default terpilih = periode berjalan (28 Nov → Mg4).
     expect(chart.selected, 3);
@@ -243,21 +161,17 @@ void main() {
     });
     final c = (await t.runAsync(() => _totals(h, PeriodView.month)))!.current;
     expect(find.text(formatRupiah(c.terpakai)), findsOneWidget);
-    final chart = t.widget<BalanceChart>(find.byType(BalanceChart));
-    double sum(double Function(ChartBar) f) =>
-        chart.bars.fold(0.0, (a, b) => a + f(b));
-    expect(chart.bars[4].isFuture, isTrue);
-    expect(chart.bars[4].keluar, 123000);
-    expect(sum((b) => b.masuk), c.masuk);
-    expect(sum((b) => b.keluar), c.terpakai + c.disisihkan);
+    final chart = _bars(t);
+    expect(chart.buckets[4].isFuture, isTrue);
+    expect(chart.buckets[4].terpakai, 123000);
+    expect(_keluar(chart), c.terpakai);
     final data = await t.runAsync(() => h.container.read(dashboardDataProvider(
         (view: PeriodView.month, anchor: DateTime(2026, 11, 28))).future));
-    expect(t.widget<Text>(find.byKey(const Key('dash-period'))).data,
-        'Nov 2026 · ${data!.txCount} transaksi');
+    expect(_count(t), '${data!.txCount} transaksi');
     expect(data.buckets[4].txCount, 1);
     await _tapColumn(t, h, 4);
-    expect(
-        find.text('29–30 Nov  ▲ 0 · ▼ 123.000 · ▼ −123.000'), findsOneWidget);
+    expect(find.text('29–30 Nov'), findsOneWidget);
+    expect(find.text('Keluar Rp 123.000, masuk Rp 0'), findsOneWidget);
   });
 
   testWidgetsScaled('ketuk kolom → baris angka; ketuk ulang → turun level',
@@ -267,64 +181,52 @@ void main() {
         .read(periodReportProvider)
         .buckets(_admin.policy, PeriodView.month, kHarnessNow));
     await _tapColumn(t, h, 1);
-    expect(t.widget<BalanceChart>(find.byType(BalanceChart)).selected, 1);
-    final expected = chartLabelRow(PeriodView.month, buckets![1]).text;
-    expect(expected, startsWith('8–14 Nov  ▲ '));
-    expect(find.text(expected), findsOneWidget);
+    expect(_bars(t).selected, 1);
+    expect(find.text('8–14 Nov'), findsOneWidget);
+    expect(
+      find.text('Keluar ${formatRupiah(buckets![1].terpakai)}, '
+          'masuk ${formatRupiah(buckets[1].masuk)}'),
+      findsOneWidget,
+    );
 
     await _tapColumn(t, h, 1);
     expect(h.container.read(dashboardViewProvider), PeriodView.week);
-    expect(t.widget<Text>(find.byKey(const Key('dash-period'))).data,
-        startsWith('9–15 Nov 2026 · '));
-    expect(t.widget<BalanceChart>(find.byType(BalanceChart)).bars.length, 7);
+    expect(_period(t), '9–15 Nov 2026');
+    expect(_bars(t).buckets.length, 7);
 
     // Minggu → Hari (kolom Sen 9 Nov), lalu Tahun via segmented tetap jalan.
     await _tapColumn(t, h, 0);
     await _tapColumn(t, h, 0);
     expect(h.container.read(dashboardViewProvider), PeriodView.day);
-    expect(find.byType(BalanceChart), findsNothing, reason: 'Hari tanpa bar');
+    expect(find.byType(KeluarBars), findsNothing, reason: 'Hari tanpa bar');
     await t.tap(find.text('Tahun'));
     await settleScreen(t, h);
-    expect(t.widget<BalanceChart>(find.byType(BalanceChart)).bars.length, 12);
+    expect(_bars(t).buckets.length, 12);
   });
 
-  testWidgetsScaled('Lihat per: Pengeluaran = Terpakai, Pemasukan = Masuk',
+  testWidgetsScaled('Lihat per: Gelas = Keluar, Masuk = Masuk',
       (t, scale) async {
     final h = await pumpScreen(t, const DashboardScreen(), textScale: scale);
     final c = (await t.runAsync(() => _totals(h, PeriodView.month)))!.current;
-    Future<double> groupSum() async {
-      final per = h.container.read(lihatPerProvider);
-      final list = await t.runAsync(() => h.container
-          .read(periodReportProvider)
-          .groupBy(_admin.policy, PeriodView.month, kHarnessNow, per));
-      return list!.fold<double>(0.0, (a, g) => a + g.total);
+    double shown() => t
+        .widgetList<TetesBarRow>(find.byType(TetesBarRow, skipOffstage: false))
+        .fold(0.0, (a, r) => a + r.amount);
+
+    for (final (tab, title, total) in [
+      ('Gelas', 'Keluar per gelas', c.terpakai),
+      ('Masuk', 'Masuk dari mana', c.masuk),
+      ('Anggota', 'Keluar per anggota', c.terpakai),
+    ]) {
+      await t.ensureVisible(find.byKey(Key('lihat-per-$tab')));
+      await settleScreen(t, h);
+      await t.tap(find.byKey(Key('lihat-per-$tab')));
+      await settleScreen(t, h);
+      expect(find.text(title, skipOffstage: false), findsOneWidget);
+      expect(shown(), total);
     }
-
-    await t.scrollUntilVisible(find.byKey(const Key('lihat-per')), 200,
-        scrollable: _dashScrollable);
-    await settleScreen(t, h);
-    await t.tap(find.byKey(const Key('lihat-per')));
-    await settleScreen(t, h);
-    await t.tap(find.text('Pengeluaran').last);
-    await settleScreen(t, h);
-    expect(find.text('Pengeluaran ▾'), findsOneWidget);
-    expect(await groupSum(), c.terpakai);
-    // Baris UI menjumlah ke Terpakai juga.
-    final shown = t
-        .widgetList<ListTile>(find.byWidgetPredicate(
-            (w) => w is ListTile && '${w.key}'.contains('group-')))
-        .length;
-    expect(shown, greaterThan(0));
-
-    await t.tap(find.byKey(const Key('lihat-per')));
-    await settleScreen(t, h);
-    await t.tap(find.text('Pemasukan').last);
-    await settleScreen(t, h);
-    expect(await groupSum(), c.masuk);
   });
 
-  testWidgetsScaled('Hari kosong → state kosong + Pindah periode',
-      (t, scale) async {
+  testWidgetsScaled('Hari kosong → ajakan melihat seminggu', (t, scale) async {
     final h = await pumpScreen(
       t,
       const DashboardScreen(),
@@ -335,14 +237,12 @@ void main() {
       ],
     );
     expect(find.byKey(const Key('dash-day-empty')), findsOneWidget);
-    expect(
-        find.text('Tidak ada transaksi pada Sab, 28 Nov 2026'), findsOneWidget);
+    expect(find.text('Sab, 28 Nov 2026'), findsOneWidget);
     expect(find.textContaining('Rp 0'), findsNothing);
-    await t.tap(find.text('Pindah periode'));
+    await t.tap(find.text('Lihat seminggu'));
     await settleScreen(t, h);
     expect(h.container.read(dashboardViewProvider), PeriodView.week);
-    expect(t.widget<Text>(find.byKey(const Key('dash-period'))).data,
-        startsWith('23–29 Nov 2026'));
+    expect(_period(t), '23–29 Nov 2026');
   });
 
   testWidgetsScaled('Beranda → Laporan → baris grup → transaksi → detail',
@@ -350,6 +250,8 @@ void main() {
     final h = await pumpScreen(t, const HomeShell(), textScale: scale);
     await t.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('Laporan')));
+    await settleScreen(t, h);
+    await t.ensureVisible(find.byKey(const Key('laporan-rincian')));
     await settleScreen(t, h);
     await t.tap(find.byKey(const Key('laporan-rincian')));
     await settleScreen(t, h);
@@ -378,6 +280,10 @@ void main() {
     await t.pageBack();
     await settleScreen(t, h);
     expect(find.byType(DashboardScreen), findsOneWidget);
+    // Kepala halaman ikut tergulung: gulir ke atas dulu.
+    await t.scrollUntilVisible(find.byTooltip('Back'), -200,
+        scrollable: _dashScrollable);
+    await settleScreen(t, h);
     await t.pageBack();
     await settleScreen(t, h);
     expect(find.text('Keluar per gelas'), findsOneWidget);
@@ -406,7 +312,7 @@ void main() {
     expect(find.text('Filter · 1'), findsOneWidget);
     final summary =
         t.widget<Text>(find.byKey(const Key('level-summary'))).data!;
-    expect(summary, matches(RegExp(r'^\d+ transaksi · ▲ 0 · ▼ [\d.]+ · ◆ 0$')));
+    expect(summary, matches(RegExp(r'^\d+ transaksi, keluar Rp [\d.]+$')));
     if (scale == 1.0) await _snapshot(t, LevelDrillScreen, 'level.png');
 
     await t.tap(find.text('Nov'));
@@ -419,14 +325,14 @@ void main() {
         .rangeRows(_admin.policy, r.start, r.end));
     final terpakai = ReportService.summarize(rows!).terpakai;
     expect(t.widget<Text>(find.byKey(const Key('level-summary'))).data,
-        contains('▼ ${formatRupiah(terpakai).replaceFirst('Rp ', '')}'));
+        endsWith('keluar ${formatRupiah(terpakai)}'));
 
     // Filter · N membuka satu sheet; reset → tanpa filter.
     await t.tap(find.text('Filter · 1'));
     await settleScreen(t, h);
-    await t.tap(find.text('Reset semua'));
+    await t.tap(find.text('Reset'));
     await settleScreen(t, h);
-    await t.tap(find.text('Terapkan filter'));
+    await t.tap(find.text('Terapkan'));
     await settleScreen(t, h);
     expect(find.text('Filter'), findsOneWidget);
   });
@@ -463,15 +369,14 @@ void main() {
       },
     );
     // 28 Nov: 1 keluar + 1 transfer → semua hitungan = 1.
-    expect(t.widget<Text>(find.byKey(const Key('dash-period'))).data,
-        'Sab, 28 Nov 2026 · 1 transaksi');
-    expect(find.text('1 transaksi · urut jam'), findsOneWidget);
+    expect(_period(t), 'Sab, 28 Nov 2026');
+    expect(_count(t), '1 transaksi');
     expect(find.byType(TransactionRow), findsOneWidget);
     expect(find.text('Uji tf28'), findsNothing);
-    await t.tap(find.byKey(const Key('dash-day-all')));
+    await t.tap(find.byKey(const Key('dash-tile-Sisa kas')));
     await settleScreen(t, h);
     expect(t.widget<Text>(find.byKey(const Key('level-summary'))).data,
-        startsWith('1 transaksi · '));
+        startsWith('1 transaksi, '));
     await t.pageBack();
     await settleScreen(t, h);
 
@@ -479,8 +384,8 @@ void main() {
     await t.tap(find.byTooltip('Periode sebelumnya'));
     await settleScreen(t, h);
     expect(find.byKey(const Key('dash-day-empty')), findsOneWidget);
-    expect(t.widget<Text>(find.byKey(const Key('dash-period'))).data,
-        'Jum, 27 Nov 2026 · 0 transaksi');
+    expect(_period(t), 'Jum, 27 Nov 2026');
+    expect(_count(t), '0 transaksi');
   });
 
   testWidgetsScaled('breadcrumb naik level memulihkan gulir + filter',
@@ -510,7 +415,7 @@ void main() {
     await settleScreen(t, h);
 
     // Level B = Minggu lewat chart (ketuk Mg4 yang terpilih → Minggu).
-    await t.scrollUntilVisible(find.byType(DashboardChartCard), -200,
+    await t.scrollUntilVisible(find.byType(DashboardChart), -200,
         scrollable: _dashScrollable);
     await settleScreen(t, h);
     await _tapColumn(t, h, 3);
@@ -527,19 +432,21 @@ void main() {
     await settleScreen(t, h);
     expect(find.text('Mgg 4 · 23–29 Nov'), findsNothing);
     expect(find.text('Filter · 2'), findsOneWidget);
-    expect(find.text('Anggota: Bapak · Terpakai'), findsOneWidget);
+    expect(find.text('Bapak, Keluar'), findsOneWidget);
     expect(offset(), closeTo(saved, 0.5));
 
     // Ganti urutan di layar yang sama: level+filter lain mulai dari atas,
     // kembali ke urutan semula memulihkan gulirnya (daftar dibuat ulang).
-    await t.tap(find.byTooltip('Urutkan'));
+    await t.tap(find.byKey(const Key('level-filter')));
     await settleScreen(t, h);
-    await t.tap(find.text('Nominal').last);
+    await t.tap(find.text('Nominal'));
+    await t.tap(find.text('Terapkan'));
     await settleScreen(t, h);
     expect(offset(), 0);
-    await t.tap(find.byTooltip('Urutkan'));
+    await t.tap(find.byKey(const Key('level-filter')));
     await settleScreen(t, h);
-    await t.tap(find.text('Tanggal terbaru').last);
+    await t.tap(find.text('Tanggal terbaru'));
+    await t.tap(find.text('Terapkan'));
     await settleScreen(t, h);
     expect(offset(), closeTo(saved, 0.5));
   });

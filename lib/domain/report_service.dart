@@ -2,6 +2,8 @@ import 'package:drift/drift.dart';
 
 import '../data/database/app_database.dart';
 import 'access_policy.dart';
+import 'pocket/pocket_id.dart';
+import 'pocket/pocket_repository.dart';
 
 /// Keranjang angka D-17. Uang keluar **tidak** dijumlah jadi satu.
 enum Basket { masuk, terpakai, disisihkan, transfer }
@@ -9,9 +11,9 @@ enum Basket { masuk, terpakai, disisihkan, transfer }
 extension BasketLabel on Basket {
   String get label => switch (this) {
         Basket.masuk => 'Masuk',
-        Basket.terpakai => 'Terpakai',
-        Basket.disisihkan => 'Disisihkan',
-        Basket.transfer => 'Transfer',
+        Basket.terpakai => 'Keluar',
+        Basket.disisihkan => 'Ditimba',
+        Basket.transfer => 'Pindah',
       };
 
   /// Tipe transaksi yang masuk keranjang ini.
@@ -158,6 +160,38 @@ class ReportService {
 
   /// Transaksi aktif (bukan soft-delete) pada `[start, end)` waktu lokal,
   /// dengan aturan AccessPolicy yang sama seperti [summary].
+  /// Uang yang ditimba ke wishlist (atau diambil kembali) lewat gelas pada
+  /// `[start, end)`, terbaru dulu. Saldo awal otomatis saat gelas mulai
+  /// dipakai tidak ikut: itu tabungan lama, bukan timba baru.
+  Future<List<PocketMove>> timbaMoves(
+    AccessPolicy policy,
+    DateTime start,
+    DateTime end,
+  ) async {
+    final rows = await (_db.select(_db.pocketMoves)
+          ..where((m) =>
+              m.isDeleted.equals(false) &
+              m.isPrivate.equals(policy.privateWallet) &
+              m.memberEmail.equals(PocketRepository.systemActor).not() &
+              m.date.isBiggerOrEqualValue(start.toUtc()) &
+              m.date.isSmallerThanValue(end.toUtc()))
+          ..orderBy([(m) => OrderingTerm.desc(m.date)]))
+        .get();
+    return [
+      for (final m in rows)
+        if (_isGoal(m.toPocket) != _isGoal(m.fromPocket)) m,
+    ];
+  }
+
+  static bool _isGoal(String pocket) => PocketId.decode(pocket) is GoalPocket;
+
+  /// Bertanda: ke wishlist positif, kembali dari wishlist negatif.
+  static double timbaAmount(PocketMove m) =>
+      _isGoal(m.toPocket) ? m.amount : -m.amount;
+
+  static double timbaTotal(Iterable<PocketMove> moves) =>
+      moves.fold(0, (a, m) => a + timbaAmount(m));
+
   Future<List<Transaction>> rangeRows(
     AccessPolicy policy,
     DateTime start,

@@ -24,7 +24,8 @@ void main() {
     return ProviderScope(
       overrides: [
         // Gerbang tol diuji di record_gate_test.
-        onboardingGateEnabledProvider.overrideWithValue(false), databaseProvider.overrideWithValue(db),
+        onboardingGateEnabledProvider.overrideWithValue(false),
+        databaseProvider.overrideWithValue(db),
       ],
       child: MaterialApp(home: child),
     );

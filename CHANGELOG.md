@@ -13,10 +13,14 @@ Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 - Hitungan hari mencatat berturut-turut, dan tombol Catat di tengah menu dari semua tab.
 - **Catat baru:** gelas digeser dengan yang paling sering dipakai di depan, tahan tombol untuk menyimpan, lalu "Batal" bila salah.
 - **Transaksi baru:** total bulan ini per tab, ketuk angkanya untuk melihat asalnya per gelas. Detail, filter, dan alasan hapus ikut bergaya Tetes.
+- **Laporan baru:** berapa persen uang masuk yang sudah keluar, gelas 4 bulan terakhir, dan keluar per gelas. Setiap angka bisa diketuk.
+- **Rincian per periode baru:** grafik batang keluar, pilihan Anggota, Gelas, atau Masuk, dan urutan yang kini ada di dalam Filter.
+- **Wishlist baru:** persen, sisa, dan hitung mundur tiap impian, tombol tahan untuk menimba, serta form satu halaman yang saling menghitung nominal dan bulan selesai.
 - "Transfer" kini disebut "Pindah".
 
 ### Diperbaiki
 - Tuang di dompet Pribadi tidak lagi ikut tampil di riwayat tuang Keluarga.
+- Uang yang ditimba lewat gelas kini ikut terhitung di angka "Ditimba"; sebelumnya tampil 0.
 
 ## v0.4.3+9 — 2026-12-09
 

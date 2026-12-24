@@ -534,7 +534,7 @@ class _FilterPanel extends ConsumerWidget {
       T? value,
       List<(T, String, Vessel?)> items,
     ) =>
-        _Group(title, [
+        TetesChoices(title, [
           for (final (item, label, vessel) in items)
             TetesChip(
               label: label,
@@ -591,7 +591,7 @@ class _FilterPanel extends ConsumerWidget {
                     ])
                       (s, sourceLabel(s), null),
                   ]),
-                  _Group('Urutan', [
+                  TetesChoices('Urutan', [
                     for (final s in TxSort.values)
                       TetesChip(
                         label: s.label,
@@ -637,28 +637,6 @@ class _FilterPanel extends ConsumerWidget {
       ),
     );
   }
-}
-
-class _Group extends StatelessWidget {
-  const _Group(this.title, this.chips);
-
-  final String title;
-  final List<Widget> chips;
-
-  @override
-  Widget build(BuildContext context) => chips.isEmpty
-      ? const SizedBox.shrink()
-      : Padding(
-          padding: const EdgeInsets.only(bottom: 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: TetesStyle.title(17)),
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: chips),
-            ],
-          ),
-        );
 }
 
 Future<void> openQuickAdd(BuildContext context, {String? categoryId}) async {

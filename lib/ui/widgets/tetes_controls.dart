@@ -2,7 +2,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../format.dart';
 import '../v2/tetes_style.dart';
+import 'pocket_glass.dart' show glassAmount;
 import 'tetes.dart';
 import 'vessel.dart';
 
@@ -74,7 +76,16 @@ class SkyHeader extends StatelessWidget {
     this.actions = const [],
     this.mood = TetesMood.senang,
     this.awake = true,
+    this.mascot = true,
   });
+
+  /// Judul Fredoka putih untuk [title].
+  static Widget heading(String text) => Text(
+        text,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TetesStyle.title(24, color: Colors.white),
+      );
 
   final Widget title;
   final List<Widget> actions;
@@ -82,54 +93,67 @@ class SkyHeader extends StatelessWidget {
   final TetesMood mood;
   final bool awake;
 
+  /// false = tanpa Tetes, isi kepala selebar layar.
+  final bool mascot;
+
   static const double _tetesWidth = 104;
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-        color: SkyColors.of(context).sky,
-        child: DefaultTextStyle.merge(
-          style: const TextStyle(color: Colors.white),
-          child: Stack(
-            children: [
+  Widget build(BuildContext context) {
+    final back = ModalRoute.of(context)?.canPop ?? false;
+    return ColoredBox(
+      color: SkyColors.of(context).sky,
+      child: DefaultTextStyle.merge(
+        style: const TextStyle(color: Colors.white),
+        child: Stack(
+          children: [
+            if (mascot)
               Positioned(
                 right: 20,
                 bottom: -6,
                 child: Tetes(mood: mood, width: _tetesWidth, awake: awake),
               ),
-              const Positioned(
-                left: 0,
-                right: 0,
-                bottom: -1,
-                height: 22,
-                child: WaveEdge(),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 60),
-                    child: Padding(
-                      padding:
-                          const EdgeInsetsDirectional.only(start: 20, end: 8),
-                      child: Row(
-                        children: [Expanded(child: title), ...actions],
-                      ),
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: -1,
+              height: 22,
+              child: WaveEdge(),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 60),
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(
+                        start: back ? 4 : 20, end: 8),
+                    child: Row(
+                      children: [
+                        if (back) const BackButton(color: Colors.white),
+                        Expanded(child: title),
+                        ...actions,
+                      ],
                     ),
                   ),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(
-                        20, 0, _tetesWidth + 24, 34),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 112),
-                      child: child,
-                    ),
+                ),
+                Padding(
+                  padding: mascot
+                      ? const EdgeInsetsDirectional.fromSTEB(
+                          20, 0, _tetesWidth + 24, 34)
+                      : const EdgeInsets.fromLTRB(16, 0, 16, 34),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: mascot ? 112 : 0),
+                    child: child,
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Tepi bawah berombak, warnanya menyambung ke isi layar.
@@ -178,6 +202,7 @@ class TetesSegments<T> extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.keyPrefix,
+    this.onSky = false,
   });
 
   final List<(T, String)> items;
@@ -187,16 +212,20 @@ class TetesSegments<T> extends StatelessWidget {
   /// Kunci tiap pilihan: `prefix-label`.
   final String? keyPrefix;
 
+  /// Di atas kepala langit: dasar gelap, pilihan putih.
+  final bool onSky;
+
   static const double height = 52;
 
   @override
   Widget build(BuildContext context) {
     final deep = SkyColors.of(context).deep;
+    final active = onSky ? Colors.white : deep;
     return Container(
       height: height,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: kTetesSoft,
+        color: onSky ? deep : kTetesSoft,
         borderRadius: BorderRadius.circular(height / 2),
       ),
       child: Row(
@@ -216,7 +245,8 @@ class TetesSegments<T> extends StatelessWidget {
                         : const Duration(milliseconds: 200),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: item == value ? deep : deep.withValues(alpha: 0),
+                      color:
+                          item == value ? active : active.withValues(alpha: 0),
                       borderRadius: BorderRadius.circular(22),
                     ),
                     child: Text(
@@ -225,7 +255,11 @@ class TetesSegments<T> extends StatelessWidget {
                       style: TetesStyle.body(
                         14,
                         heavy: true,
-                        color: item == value ? Colors.white : TetesStyle.ink,
+                        color: (item == value) != onSky
+                            ? Colors.white
+                            : onSky
+                                ? deep
+                                : TetesStyle.ink,
                       ),
                     ),
                   ),
@@ -338,3 +372,150 @@ ButtonStyle tetesPill(Color background, Color foreground) =>
       shape: const StadiumBorder(),
       textStyle: TetesStyle.title(18),
     );
+
+/// Satu angka di kotak lembut (Masuk, Keluar, Ditimba). Ketuk = asalnya.
+class TetesStat extends StatelessWidget {
+  const TetesStat({
+    super.key,
+    required this.label,
+    required this.amount,
+    required this.color,
+    required this.onTap,
+    this.semanticAmount,
+  });
+
+  final String label;
+  final String amount;
+  final Color color;
+  final VoidCallback onTap;
+  final String? semanticAmount;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$label ${semanticAmount ?? amount}',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          color: color,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: TetesStyle.body(14)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(amount, style: TetesStyle.title(19)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Nama, batang, dan nominal dalam satu baris.
+class TetesBarRow extends StatelessWidget {
+  const TetesBarRow({
+    super.key,
+    required this.label,
+    required this.amount,
+    required this.share,
+    required this.tone,
+    required this.onTap,
+    this.vessel,
+  });
+
+  final String label;
+  final double amount;
+
+  /// 0..1 dibanding baris terbesar.
+  final double share;
+  final VesselTone tone;
+  final VoidCallback onTap;
+  final Vessel? vessel;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: '$label ${formatRupiah(amount)}',
+        excludeSemantics: true,
+        onTap: onTap,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 52),
+            child: Row(
+              children: [
+                if (vessel case final v?) ...[
+                  VesselIcon(v, size: 36, tone: tone),
+                  const SizedBox(width: 10),
+                ],
+                SizedBox(
+                  // Ikut huruf besar supaya nama tidak patah di tengah kata.
+                  width: MediaQuery.textScalerOf(context).scale(84),
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TetesStyle.body(15, heavy: true),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(9),
+                    child: LinearProgressIndicator(
+                      value: share.clamp(0.0, 1.0),
+                      minHeight: 18,
+                      backgroundColor: tone.soft,
+                      color: tone.fill,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  width: 68,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child:
+                        Text(glassAmount(amount), style: TetesStyle.title(16)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+/// Judul kecil dengan pilihan berbentuk pil di bawahnya (panel filter).
+class TetesChoices extends StatelessWidget {
+  const TetesChoices(this.title, this.chips, {super.key});
+
+  final String title;
+  final List<Widget> chips;
+
+  @override
+  Widget build(BuildContext context) => chips.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: TetesStyle.title(17)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: chips),
+            ],
+          ),
+        );
+}

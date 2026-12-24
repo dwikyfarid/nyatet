@@ -895,7 +895,17 @@ class DashboardData {
     required this.buckets,
     required this.totals,
     required this.dayRows,
+    required this.timba,
   });
+
+  /// Timba lewat gelas pada periode ini.
+  final List<PocketMove> timba;
+
+  /// Setoran lama + timba lewat gelas.
+  double get ditimba =>
+      totals.current.disisihkan + ReportService.timbaTotal(timba);
+
+  double get sisa => totals.current.masuk - totals.current.terpakai - ditimba;
 
   final List<PeriodBucket> buckets;
   final PeriodTotals totals;
@@ -924,7 +934,14 @@ final dashboardDataProvider =
             .where((t) => basketOf(t.type) != null)
             .toList()
         : const <Transaction>[];
-    return DashboardData(buckets: buckets, totals: totals, dayRows: day);
+    return DashboardData(
+      buckets: buckets,
+      totals: totals,
+      dayRows: day,
+      timba: await ref
+          .watch(reportServiceProvider)
+          .timbaMoves(policy, totals.start, totals.end),
+    );
   },
 );
 

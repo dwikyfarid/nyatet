@@ -7,43 +7,59 @@ import '../../domain/report_service.dart';
 import '../format.dart';
 import '../providers.dart';
 import '../v2/date_field.dart';
+import '../v2/number_source_sheet.dart';
 import '../v2/state_views.dart';
-import '../v2/tokens.dart';
-import '../widgets/pocket_glass.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/pocket_glass.dart' show glassAmount;
+import '../widgets/tetes.dart';
+import '../widgets/tetes_controls.dart';
+import '../widgets/timba_source.dart';
+import '../widgets/vessel.dart';
 import 'cockpit_screen.dart' show openTransactionsWithFilter;
 import 'dashboard_screen.dart';
 
-/// Satu bulan untuk gelas "berapa persen pemasukan yang keluar".
+/// Satu bulan untuk gelas "uang masuk yang keluar".
 class LaporanMonth {
-  const LaporanMonth(this.month, this.summary);
+  const LaporanMonth(this.month, this.summary, this.keluar);
 
   final DateTime month;
   final CashSummary summary;
 
+  /// Transaksi keluar bulan itu.
+  final List<Transaction> keluar;
+
   /// Keluar ÷ masuk; null bila tidak ada pemasukan.
   double? get ratio =>
       summary.masuk <= 0 ? null : summary.terpakai / summary.masuk;
+
+  String get percent => switch (ratio) {
+        final r? => '${(r * 100).round()}%',
+        null => '–',
+      };
 }
 
 /// Data layar Laporan untuk bulan terpilih.
 class LaporanData {
   const LaporanData({
-    required this.summary,
-    required this.masukCount,
-    required this.keluarCount,
     required this.months,
     required this.perGelas,
+    required this.timba,
   });
-
-  final CashSummary summary;
-  final int masukCount;
-  final int keluarCount;
 
   /// 4 bulan, terlama dulu; terakhir = bulan terpilih.
   final List<LaporanMonth> months;
 
   /// Keluar per kategori (gelas), urut terbesar.
   final List<GroupTotal> perGelas;
+
+  /// Timba lewat gelas bulan ini.
+  final List<PocketMove> timba;
+
+  LaporanMonth get current => months.last;
+  CashSummary get summary => current.summary;
+
+  /// Setoran lama + timba lewat gelas.
+  double get ditimba => summary.disisihkan + ReportService.timbaTotal(timba);
 }
 
 final laporanDataProvider = FutureProvider<LaporanData>((ref) async {
@@ -52,30 +68,28 @@ final laporanDataProvider = FutureProvider<LaporanData>((ref) async {
   final service = ref.watch(reportServiceProvider);
   final policy = ref.watch(accessPolicyProvider);
   final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
-  final summary = await service.summary(policy, month);
-  final masuk = await service.listBasket(policy, month, Basket.masuk);
-  final keluar = await service.listBasket(policy, month, Basket.terpakai);
   final months = [
-    for (var i = 3; i >= 0; i--) DateTime(month.year, month.month - i),
+    for (var i = 3; i >= 0; i--)
+      await () async {
+        final m = DateTime(month.year, month.month - i);
+        return LaporanMonth(
+          m,
+          await service.summary(policy, m),
+          await service.listBasket(policy, m, Basket.terpakai),
+        );
+      }(),
   ];
   return LaporanData(
-    summary: summary,
-    masukCount: masuk.length,
-    keluarCount: keluar.length,
-    months: [
-      for (final m in months)
-        LaporanMonth(
-          m,
-          m == month ? summary : await service.summary(policy, m),
-        ),
-    ],
-    perGelas: await service.groupByCategory(keluar),
+    months: months,
+    perGelas: await service.groupByCategory(months.last.keluar),
+    timba: await service.timbaMoves(
+        policy, month, DateTime(month.year, month.month + 1)),
   );
 });
 
-/// Laporan tema air (mockup 11 Des 2026): 3 angka bulan ini, 4 gelas
-/// "persen pemasukan yang keluar", batang "Keluar per gelas". Rincian
-/// per periode (chart, drill) tetap di layar Dashboard lewat tautan.
+/// Laporan gaya Tetes: berapa persen uang masuk yang sudah keluar, tiga
+/// angka bulan ini, empat gelas bulan, lalu batang per gelas. Rincian per
+/// periode dibuka dari tombol paling bawah.
 class LaporanScreen extends ConsumerWidget {
   const LaporanScreen({super.key});
 
@@ -83,47 +97,48 @@ class LaporanScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final month = DateTime.parse('${ref.watch(selectedMonthProvider)}-01');
     final data = ref.watch(laporanDataProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Laporan'),
-        actions: [
-          Flexible(
-            child: NyatetDateField(
-              label: 'Bulan',
-              value: month,
-              monthOnly: true,
-              dense: true,
-              onPicked: (picked) => ref
-                  .read(selectedMonthProvider.notifier)
-                  .state = ReportService.monthKey(picked),
-            ),
-          ),
-          IconButton(
-            key: const Key('laporan-rincian'),
-            tooltip: 'Rincian per periode',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const DashboardScreen()),
-            ),
-            icon: const Icon(Icons.insights_outlined),
-          ),
-        ],
-      ),
-      body: data.when(
-        loading: () => const NyatetSkeletonCard(height: 240),
-        error: (e, _) => NyatetErrorSection(
-          message: 'Laporan gagal dimuat',
-          onRetry: () => ref.invalidate(laporanDataProvider),
-        ),
-        data: (d) => RefreshIndicator(
+    return TetesPage(
+      body: Builder(
+        builder: (context) => RefreshIndicator(
           onRefresh: () async => ref.invalidate(laporanDataProvider),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: EdgeInsets.zero,
             children: [
-              _StatTiles(data: d),
-              const SizedBox(height: 12),
-              _MonthGlasses(months: d.months),
-              const SizedBox(height: 12),
-              _PerGelas(rows: d.perGelas, total: d.summary.terpakai),
+              _Header(month: month, data: data.value),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                child: data.when(
+                  loading: () => const NyatetSkeletonCard(height: 240),
+                  error: (e, _) => NyatetErrorSection(
+                    message: 'Laporan gagal dimuat',
+                    onRetry: () => ref.invalidate(laporanDataProvider),
+                  ),
+                  data: (d) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Stats(data: d),
+                      const SizedBox(height: 24),
+                      Text('Uang masuk yang keluar',
+                          style: TetesStyle.title(20)),
+                      const SizedBox(height: 8),
+                      _MonthGlasses(months: d.months),
+                      const SizedBox(height: 24),
+                      Text('Keluar per gelas', style: TetesStyle.title(20)),
+                      const SizedBox(height: 4),
+                      _PerGelas(rows: d.perGelas),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                        key: const Key('laporan-rincian'),
+                        style:
+                            tetesPill(kTetesSoft, SkyColors.of(context).deep),
+                        onPressed: () => Navigator.of(context)
+                            .push(tetesRoute(context, const DashboardScreen())),
+                        child: const Text('Rincian per periode'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -132,99 +147,156 @@ class LaporanScreen extends ConsumerWidget {
   }
 }
 
-class _Panel extends StatelessWidget {
-  const _Panel({required this.child, this.padding});
+/// Asal persen satu bulan: masuk, keluar, dan lima pengeluaran terbesar.
+void _openMonthSource(BuildContext context, WidgetRef ref, LaporanMonth m) {
+  final top = [...m.keluar]..sort((a, b) => b.amount.compareTo(a.amount));
+  final label = NyatetDateField.monthLabel(m.month);
+  final last = DateTime(m.month.year, m.month.month + 1, 0).day;
+  showNumberSourceSheet(
+    context,
+    NumberSourceData(
+      title: 'Keluar ${m.percent} dari uang masuk',
+      periodLabel: label,
+      value: m.summary.terpakai,
+      formulaLines: [
+        ('Keluar', m.summary.terpakai),
+        ('dibagi Masuk', m.summary.masuk),
+      ],
+      count: m.keluar.length,
+      rangeLabel: '1–$last $label',
+      topRows: [
+        for (final t in top.take(5))
+          (t.merchant ?? t.note ?? labelTipe(t.type), t.amount),
+      ],
+      onOpenTransactions: () {
+        ref.read(selectedMonthProvider.notifier).state =
+            ReportService.monthKey(m.month);
+        openTransactionsWithFilter(ref, type: TransactionType.outFlow);
+      },
+    ),
+  );
+}
 
-  final Widget child;
-  final EdgeInsets? padding;
+class _Header extends ConsumerWidget {
+  const _Header({required this.month, required this.data});
+
+  final DateTime month;
+  final LaporanData? data;
 
   @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    return Container(
-      padding: padding ?? const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: t.surface,
-        borderRadius: BorderRadius.circular(t.radius),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1)),
-        ],
-      ),
-      child: child,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = data?.current;
+    final ratio = current?.ratio;
+    return SkyHeader(
+      title: SkyHeader.heading('Laporan'),
+      mood: current == null || current.keluar.isEmpty
+          ? TetesMood.tidur
+          : ratio != null && ratio > 0.9
+              ? TetesMood.cemas
+              : TetesMood.senang,
+      awake: ref.watch(homeTabProvider) == 2,
+      actions: [
+        NyatetDateField(
+          label: 'Bulan',
+          value: month,
+          monthOnly: true,
+          onPicked: (picked) => ref.read(selectedMonthProvider.notifier).state =
+              ReportService.monthKey(picked),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  NyatetDateField.monthLabel(month),
+                  style: TetesStyle.title(17, color: Colors.white),
+                ),
+                const Icon(Icons.arrow_drop_down_rounded, color: Colors.white),
+              ],
+            ),
+          ),
+        ),
+      ],
+      child: current == null
+          ? const SizedBox.shrink()
+          : InkWell(
+              key: const Key('laporan-persen'),
+              onTap: () => _openMonthSource(context, ref, current),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Baru terpakai',
+                      style: TetesStyle.body(15, color: Colors.white)),
+                  Text(
+                    current.percent,
+                    style:
+                        TetesStyle.title(48, color: Colors.white, height: 1.05),
+                  ),
+                  Text(
+                    ratio == null
+                        ? 'belum ada uang masuk'
+                        : 'dari uang masuk bulan ini',
+                    style: TetesStyle.body(14, color: TetesStyle.onSky),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }
 
-class _StatTiles extends ConsumerWidget {
-  const _StatTiles({required this.data});
+class _Stats extends ConsumerWidget {
+  const _Stats({required this.data});
 
   final LaporanData data;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final t = NyatetTokens.of(context);
-    Widget tile(String label, double amount, String sub, VoidCallback onTap,
-            Key key) =>
+    final month = NyatetDateField.monthLabel(data.current.month);
+    Widget tile(String key, String label, double amount, Color color,
+            VoidCallback onTap) =>
         Expanded(
-          child: InkWell(
-            key: key,
+          child: TetesStat(
+            key: Key('laporan-$key'),
+            label: label,
+            amount: glassAmount(amount),
+            semanticAmount: formatRupiah(amount),
+            color: color,
             onTap: onTap,
-            borderRadius: BorderRadius.circular(8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: TextStyle(fontSize: 11.5, color: t.label)),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    glassAmount(amount),
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                Text(sub, style: TextStyle(fontSize: 10.5, color: t.label)),
-              ],
-            ),
           ),
         );
-    return _Panel(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          tile(
+    return Row(
+      spacing: 8,
+      children: [
+        tile(
+            'masuk',
             'Masuk',
             data.summary.masuk,
-            '${data.masukCount} transaksi',
-            () => openTransactionsWithFilter(ref, type: TransactionType.inFlow),
-            const Key('laporan-masuk'),
-          ),
-          const SizedBox(width: 8),
-          tile(
+            VesselTone.krem.soft,
+            () =>
+                openTransactionsWithFilter(ref, type: TransactionType.inFlow)),
+        tile(
+            'keluar',
             'Keluar',
             data.summary.terpakai,
-            '${data.keluarCount} transaksi',
+            VesselTone.biru.soft,
             () =>
-                openTransactionsWithFilter(ref, type: TransactionType.outFlow),
-            const Key('laporan-keluar'),
+                openTransactionsWithFilter(ref, type: TransactionType.outFlow)),
+        tile(
+          'ditimba',
+          'Ditimba',
+          data.ditimba,
+          VesselTone.hijau.soft,
+          () => showTimbaSource(
+            context,
+            ref,
+            period: month,
+            range: month,
+            moves: data.timba,
+            legacy: data.summary.disisihkan,
           ),
-          const SizedBox(width: 8),
-          tile(
-            'Ditimba',
-            data.summary.disisihkan,
-            'ke wishlist',
-            () => openTransactionsWithFilter(
-              ref,
-              type: TransactionType.goalDeposit,
-            ),
-            const Key('laporan-ditimba'),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -235,194 +307,82 @@ class _MonthGlasses extends ConsumerWidget {
   final List<LaporanMonth> months;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = NyatetTokens.of(context);
-    final current = months.last.month;
-    final now = ref.watch(nowProvider)();
-    final running = current.year == now.year && current.month == now.month;
-    return _Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context, WidgetRef ref) => Row(
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Berapa persen pemasukan yang keluar',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-                ),
-              ),
-              Text('4 bulan', style: TextStyle(fontSize: 11, color: t.label)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (final (i, m) in months.indexed)
-                Expanded(
-                  child: _MonthGlass(
-                    month: m,
-                    inProgress: running && i == months.length - 1,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Air = uang keluar dibanding uang masuk.'
-            '${running ? ' ${NyatetDateField.monthLabel(current).split(' ').first} masih berjalan.' : ''}',
-            style: TextStyle(fontSize: 11, color: t.label),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MonthGlass extends StatelessWidget {
-  const _MonthGlass({required this.month, required this.inProgress});
-
-  final LaporanMonth month;
-  final bool inProgress;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    final ratio = month.ratio;
-    final pct = ratio == null ? '–' : '${(ratio * 100).round()}%';
-    final over = ratio != null && ratio > 1;
-    final name = NyatetDateField.monthLabel(month.month).split(' ').first;
-    final short = name.length > 3 ? name.substring(0, 3) : name;
-    return Semantics(
-      label: '$name: keluar ${formatRupiah(month.summary.terpakai)} dari masuk '
-          '${formatRupiah(month.summary.masuk)}, $pct',
-      excludeSemantics: true,
-      child: Column(
-        children: [
-          Text(
-            pct,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: over ? t.redText : null,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          const SizedBox(height: 4),
-          SizedBox(
-            width: 48,
-            height: 76,
-            child: CustomPaint(
-              painter: GlassPainter(
-                level: (ratio ?? 0).clamp(0.0, 1.0).toDouble(),
-                // Bulan berjalan: sisa gelas diarsir (belum selesai).
-                out: inProgress ? 1 : 0,
-                edge: over ? t.redText : t.primary,
-                water: t.waterMid,
-                hatch: t.divider,
-                hatchLine: Colors.transparent,
-                wave: false,
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(short, style: TextStyle(fontSize: 11.5, color: t.label)),
-        ],
-      ),
-    );
-  }
-}
-
-class _PerGelas extends ConsumerWidget {
-  const _PerGelas({required this.rows, required this.total});
-
-  final List<GroupTotal> rows;
-  final double total;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final t = NyatetTokens.of(context);
-    final max = rows.isEmpty ? 0.0 : rows.first.total;
-    return _Panel(
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 36),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Keluar per gelas',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-                  ),
-                ),
-                Text(formatRupiah(total),
-                    style: TextStyle(fontSize: 11, color: t.label)),
-              ],
-            ),
-          ),
-          if (rows.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text('Belum ada uang keluar bulan ini',
-                  style: TextStyle(color: t.label)),
-            )
-          else
-            for (final r in rows)
-              InkWell(
-                onTap: () => openTransactionsWithFilter(
-                  ref,
-                  type: TransactionType.outFlow,
-                  categoryId: r.id.isEmpty ? null : r.id,
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 40),
-                  child: Row(
+          for (final m in months)
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: '${NyatetDateField.monthLabel(m.month)}: keluar '
+                    '${formatRupiah(m.summary.terpakai)} dari masuk '
+                    '${formatRupiah(m.summary.masuk)}, ${m.percent}',
+                excludeSemantics: true,
+                onTap: () => _openMonthSource(context, ref, m),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => _openMonthSource(context, ref, m),
+                  child: Column(
                     children: [
-                      SizedBox(
-                        width: 84,
-                        child: Text(
-                          r.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12.5),
-                        ),
+                      Text(m.percent, style: TetesStyle.title(18)),
+                      const SizedBox(height: 4),
+                      VesselIcon(
+                        Vessel.gelas,
+                        size: 66,
+                        tone: VesselTone.biru,
+                        level: (m.ratio ?? 0).clamp(0.0, 1.0),
+                        face: switch (m.ratio) {
+                          null => VesselFace.tidur,
+                          > 0.9 => VesselFace.cemas,
+                          < 0.5 => VesselFace.senang,
+                          _ => VesselFace.biasa,
+                        },
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: max <= 0 ? 0 : r.total / max,
-                            minHeight: 12,
-                            backgroundColor: const Color(0xFFF2F3FA),
-                            color: t.primary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      SizedBox(
-                        width: 56,
-                        child: Text(
-                          glassAmount(r.total),
-                          textAlign: TextAlign.right,
-                          maxLines: 1,
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        kBulanPendek[m.month.month - 1],
+                        style: TetesStyle.body(14, heavy: true),
                       ),
                     ],
                   ),
                 ),
               ),
+            ),
         ],
-      ),
+      );
+}
+
+class _PerGelas extends ConsumerWidget {
+  const _PerGelas({required this.rows});
+
+  final List<GroupTotal> rows;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (rows.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text('Belum ada uang keluar bulan ini',
+            style: TetesStyle.body(15, color: TetesStyle.grey)),
+      );
+    }
+    final max = rows.first.total;
+    return Column(
+      children: [
+        for (final r in rows)
+          TetesBarRow(
+            key: Key('laporan-gelas-${r.id}'),
+            label: r.label,
+            amount: r.total,
+            share: max <= 0 ? 0 : r.total / max,
+            vessel: Vessel.forName(r.label),
+            tone: Vessel.forName(r.label).tone,
+            onTap: () => openTransactionsWithFilter(
+              ref,
+              type: TransactionType.outFlow,
+              categoryId: r.id.isEmpty ? null : r.id,
+            ),
+          ),
+      ],
     );
   }
 }

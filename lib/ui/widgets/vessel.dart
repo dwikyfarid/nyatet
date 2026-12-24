@@ -6,6 +6,34 @@ import '../v2/svg_path.dart';
 import '../v2/tetes_style.dart';
 import 'water_pour.dart';
 
+/// Warna satu wadah: air, isi kosong, dan garis luar.
+class VesselTone {
+  const VesselTone(this.fill, this.soft, this.dark);
+
+  final Color fill;
+  final Color soft;
+  final Color dark;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VesselTone &&
+      other.fill == fill &&
+      other.soft == soft &&
+      other.dark == dark;
+
+  @override
+  int get hashCode => Object.hash(fill, soft, dark);
+
+  static const VesselTone biru =
+      VesselTone(Color(0xFF7C97E6), Color(0xFFDFE7FF), Color(0xFF2C4A91));
+  static const VesselTone krem =
+      VesselTone(Color(0xFFF5B63C), Color(0xFFFFE9BD), Color(0xFF8A5A00));
+  static const VesselTone hijau =
+      VesselTone(Color(0xFF55B37C), Color(0xFFD6F1E0), Color(0xFF1F6B42));
+  static const VesselTone toska =
+      VesselTone(Color(0xFF35B0C4), Color(0xFFCDEFF4), Color(0xFF0F6574));
+}
+
 /// Wadah gelas: tiap jenis keperluan punya bentuk, warna, dan muka sendiri.
 /// Kanvas 100x100; air mengisi [top]..[bottom].
 enum Vessel {
@@ -138,6 +166,8 @@ enum Vessel {
   final Color soft;
   final Color dark;
 
+  VesselTone get tone => VesselTone(fill, soft, dark);
+
   Path get body => _paths[this]!.$1;
   Path get trim => _paths[this]!.$2;
 
@@ -236,28 +266,31 @@ class VesselPainter extends CustomPainter {
     required this.level,
     required this.face,
     this.pour,
-  }) : super(repaint: pour);
+    VesselTone? tone,
+  })  : tone = tone ?? vessel.tone,
+        super(repaint: pour);
 
   final Vessel vessel;
   final double level;
   final VesselFace face;
   final PourSimulation? pour;
+  final VesselTone tone;
 
   @override
   void paint(Canvas canvas, Size size) {
     final v = vessel;
     canvas.scale(size.width / 100, size.height / 100);
     final outline = Paint()
-      ..color = v.dark
+      ..color = tone.dark
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas
       ..drawPath(v.trim, outline..strokeWidth = 6)
-      ..drawPath(v.body, Paint()..color = v.soft)
+      ..drawPath(v.body, Paint()..color = tone.soft)
       ..save()
       ..clipPath(v.body);
-    final water = Paint()..color = v.fill;
+    final water = Paint()..color = tone.fill;
     if (pour case final pour?) {
       canvas
         ..translate(0, v.bottom - pour.size.height)
@@ -303,17 +336,29 @@ class VesselPainter extends CustomPainter {
   bool shouldRepaint(VesselPainter o) =>
       o.vessel != vessel ||
       o.level != level ||
+      o.tone != tone ||
       o.face != face ||
       o.pour != pour;
 }
 
 /// Wadah kecil sebagai ikon (daftar, pilihan gelas, filter).
 class VesselIcon extends StatelessWidget {
-  const VesselIcon(this.vessel, {super.key, this.size = 40, this.level = 0.5});
+  const VesselIcon(
+    this.vessel, {
+    super.key,
+    this.size = 40,
+    this.level = 0.5,
+    this.face = VesselFace.biasa,
+    this.tone,
+  });
 
   final Vessel vessel;
   final double size;
   final double level;
+  final VesselFace face;
+
+  /// null = warna bawaan wadahnya.
+  final VesselTone? tone;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
@@ -321,7 +366,8 @@ class VesselIcon extends StatelessWidget {
         painter: VesselPainter(
           vessel: vessel,
           level: level,
-          face: VesselFace.biasa,
+          face: face,
+          tone: tone,
         ),
       );
 }
