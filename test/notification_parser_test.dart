@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nyatet/domain/notification_parser.dart';
 
-/// Hanya teks BCA yang berasal dari notifikasi asli (D-12). Teks Livin' dan
-/// GoPay adalah perkiraan sampai ada contoh asli dari HP.
+/// Grup "contoh dari gambar" dan teks BCA (D-12) disalin dari notifikasi yang
+/// nyata; teks lain adalah perkiraan.
 void main() {
   ParsedNotification? parse(String text, {List<NotificationRule>? rules}) =>
       parseNotification(text, rules: rules ?? const []);
@@ -67,6 +67,59 @@ void main() {
     test('refund', () {
       expectParsed('Pengembalian dana Rp30.000 dari Tokopedia berhasil', 30000,
           'in', 'Tokopedia');
+    });
+  });
+
+  group('contoh dari gambar (Dwiky, 24 Des 2026)', () {
+    const livinTitle = 'Ini Dia Transaksi Terbaru Anda';
+    const livinEnd = "Login ke Livin' by Mandiri untuk cek Mutasi Transaksi.";
+
+    test("Livin' masuk dan keluar", () {
+      for (final (verb, type) in [
+        ('masuk ke', 'in'),
+        ('didebit dari', 'out'),
+      ]) {
+        final text =
+            '$livinTitle\nDana Rp 1.000,00 $verb rek. ****3625. $livinEnd';
+        expectParsed(text, 1000, type, null);
+        expect(parse(text)!.last4, '3625');
+      }
+    });
+    test('myBCA masuk, nama disamarkan bank', () {
+      expectParsed(
+          'Catatan Finansial\nPemasukan sebesar IDR 100,000.00 dari '
+              'A****** P****.',
+          100000,
+          'in',
+          'A****** P****');
+    });
+    test('BCA mobile BI-Fast', () {
+      expectParsed(
+          'BCA mobile\nDana masuk melalui layanan BI-Fast sebesar '
+              'Rp 22,000,000.00',
+          22000000,
+          'in',
+          null);
+    });
+    test('GoPay menerima', () {
+      expectParsed('GoPay\nAnda telah menerima GoPay sebanyak Rp5.000.', 5000,
+          'in', null);
+    });
+    test('GoPay isi saldo: nominal isi, bukan saldo akhir', () {
+      expectParsed(
+          'GO-PAY\nKamu berhasil isi saldo GO-PAY sebesar Rp366.600. '
+              'Saldomu sekarang: Rp779.961.',
+          366600,
+          'transfer',
+          null);
+      expectParsed('Saldomu sekarang Rp779.961. Isi saldo Rp366.600 berhasil',
+          366600, 'transfer', null);
+    });
+    test('promo GoFood', () {
+      expect(
+          parse('Diskon Rp 5.000 di Kedai Boboko\nNikmati potongan harga '
+              'senilai Rp 5.000 untuk pembelian di Kedai Boboko Penyet'),
+          isNull);
     });
   });
 

@@ -21,7 +21,7 @@ class ParsedNotification {
   final String type;
   final String? merchant;
 
-  /// 4 digit terakhir rekening; hanya dari aturan `config_parser`.
+  /// 4 digit terakhir rekening sendiri, bila disebut (mis. `****3625`).
   final String? last4;
 }
 
@@ -152,12 +152,12 @@ final _ownTransfer = _re(
 
 final _incoming = _re(
   r'\b(menerima|received|pemasukan|refund|pengembalian dana|'
-  r'(uang|dana|transfer|saldo) masuk|(uang|dana)\b.*\bditerima|'
+  r'(uang|dana|transfer|saldo) masuk|(uang|dana)\b.{0,40}\b(diterima|masuk)|'
   r'diterima dari|transfer dari(?!.*\bke (?!rekening|rek\b|kamu|anda)))\b',
 );
 
 final _outgoing = _re(
-  r'\b(spent|paid|pengeluaran|membayar|(kamu|anda) bayar|uang keluar)\b',
+  r'\b(spent|paid|pengeluaran|membayar|(kamu|anda) bayar|uang keluar|di ?deb[ei]t|terdeb[ei]t)\b',
 );
 
 /// Kata benda yang berarti keluar hanya bila disertai kata berhasil.
@@ -166,13 +166,19 @@ final _outgoingIfDone = _re(
   r'penarikan|payment|purchase|debit)\b',
 );
 
+/// Ajakan di akhir pesan, mis. "Login ke Livin' ...": bukan nama tempat.
+final _callToAction =
+    _re(r'(?<=^|[.!?\n]\s*)(login|buka|cek|lihat|klik|ketuk)\b[^\n]*');
+
+final _maskedAccount = _re(r'\*{2,}\s?(\d{4})\b');
+
 final _money = _re(
   r'(?:\brp\.?|\bidr)\s*(\d[\d.,]*)(?!\s*(?:rb|ribu|jt|juta|k)\b)(?![\d.,])',
 );
 
 /// Angka sesudah kata ini bukan nominal transaksinya.
 final _sideAmount = _re(
-  r'\b(saldo|biaya( admin| layanan)?|admin|cashback|poin|limit|diskon|'
+  r'\b((?<!isi )saldo(mu|nya)?|biaya( admin| layanan)?|admin|cashback|poin|limit|diskon|'
   r'potongan|fee)\b[^\d.\n]{0,12}$',
 );
 
@@ -195,12 +201,14 @@ ParsedNotification? _parseBuiltIn(String text) {
 
   final amount = _transactionAmount(text);
   if (amount == null) return null;
+  final body = text.replaceAll(_callToAction, '');
   return ParsedNotification(
     amount: amount,
     type: type,
+    last4: _maskedAccount.firstMatch(text)?.group(1),
     merchant: switch (type) {
-      TransactionType.inFlow => _nameAfter(text, r'dari|from'),
-      TransactionType.outFlow => _nameAfter(text, r'ke|kepada|di|at|to'),
+      TransactionType.inFlow => _nameAfter(body, r'dari|from'),
+      TransactionType.outFlow => _nameAfter(body, r'ke|kepada|di|at|to'),
       _ => null,
     },
   );
