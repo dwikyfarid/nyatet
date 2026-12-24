@@ -128,3 +128,12 @@ Server menyediakan referensi aturan ini sebagai endpoint `dup.check` (tanpa meny
 | myBCA | `bca` | ada (teruji pada 1 contoh) | `Shared/contoh-notifikasi/contoh-notifikasi-bca.md` kasus 1a |
 | BCA mobile | `bca` | ada (teruji pada 1 contoh) | idem, kasus 1b |
 | Livin, BRImo, BNI (wondr), GoPay, OVO, DANA, ShopeePay, SeaBank, Jago, blu, slot cadangan | sesuai nama | **kosong** | belum ada contoh — jangan diisi tebakan |
+
+## 7. Cara app memakainya (24 Des 2026)
+
+- App membaca tiga aplikasi sejak awal: `com.bca.mybca.omni.android` (`bca`), `id.bmri.livin` (`mandiri`), `com.gojek.gopay` (`gopay`). Nama paket dicocokkan dengan halaman toko aplikasinya, bukan dari `adb`.
+- Baris `is_active = TRUE` dicoba lebih dulu. Bila tidak ada pola yang cocok, dipakai aturan bawaan (`lib/domain/notification_parser.dart`).
+- Baris aktif dengan paket baru menambah aplikasi yang ditangkap tanpa rilis baru. Sebelum mengaktifkannya, perbarui daftar aplikasi di layar izin (`step_screens.dart`) supaya pemberitahuan ke pengguna tetap benar.
+- Layanan Android hanya meneruskan teks yang memuat `Rp`/`IDR` diikuti angka.
+- `category`, `time`, `ref`, dan `dup_window_sec` belum dipakai app: waktu = waktu notifikasi, jendela dobel = 2 menit.
+- Teks notifikasi yang tidak terbaca **tidak** disimpan, sesuai janji di layar izin (mengubah D-06 bagian `raw_text`).

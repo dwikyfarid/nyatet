@@ -173,6 +173,31 @@ class TransactionRepository {
     });
   }
 
+  /// Tarik kembali transaksi yang belum pernah dikirim: barisnya dihapus
+  /// lunak di HP dan antreannya dibuang, jadi server tidak pernah melihatnya.
+  /// `false` (tanpa perubahan) bila pembuatannya sudah atau sedang dikirim.
+  Future<bool> withdrawUnsent(
+    String id,
+    String actorEmail, {
+    required String reasonCode,
+  }) =>
+      _db.transaction(() async {
+        Future<List<SyncQueueData>> queued() => (_db.select(_db.syncQueue)
+              ..where((q) =>
+                  q.targetTable.equals('transactions') &
+                  q.rowId.equals(id) &
+                  q.syncedAt.isNull()))
+            .get();
+        final unsent = (await queued())
+            .any((q) => q.action == SyncOp.create && q.attempts == 0);
+        if (!unsent) return false;
+        await softDelete(id, actorEmail, reasonCode: reasonCode);
+        for (final q in await queued()) {
+          await _db.removeSyncRow(q.id);
+        }
+        return true;
+      });
+
   /// Rekap transaksi terhapus per (alasan, sumber). Baris tanpa alasan atau
   /// dengan kode tak dikenal (data lama) tidak dihitung.
   Future<Map<(DeleteReason, String), int>> deleteReasonCounts() async {

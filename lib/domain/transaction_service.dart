@@ -231,6 +231,28 @@ class TransactionService {
     );
   }
 
+  /// "Batal" sesaat setelah mencatat. Yang boleh menghapus memakai jalur hapus
+  /// biasa; anggota (D-03) hanya bisa menarik miliknya selama belum terkirim.
+  Future<void> undoCreate({
+    required AccessPolicy policy,
+    required String id,
+  }) async {
+    final txn = await _db.transactionById(id);
+    if (txn == null || txn.isDeleted) return;
+    if (policy.canDelete(txn).allowed) {
+      return delete(policy: policy, txn: txn, reason: DeleteReason.inputError);
+    }
+    final withdrawn = txn.memberEmail == policy.email &&
+        await _repo.withdrawUnsent(
+          id,
+          policy.email,
+          reasonCode: DeleteReason.inputError.code,
+        );
+    if (!withdrawn) {
+      throw AccessDenied('Sudah terkirim. Minta admin menghapusnya');
+    }
+  }
+
   /// Rekap alasan hapus per sumber transaksi (hanya admin yang melihatnya).
   Future<Map<(DeleteReason, String), int>> deleteReasonCounts() =>
       _repo.deleteReasonCounts();

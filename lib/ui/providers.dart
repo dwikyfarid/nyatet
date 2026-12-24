@@ -17,6 +17,8 @@ import '../data/remote/data_api_client.dart';
 import '../data/remote/family_service.dart';
 import '../data/remote/google_id_token.dart';
 import '../data/remote/neon_auth_client.dart';
+import '../data/notification/notification_bridge.dart';
+import '../data/notification/notification_capture.dart';
 import '../data/repository/draft_repository.dart';
 import '../data/repository/transaction_repository.dart';
 import '../domain/access_policy.dart';
@@ -32,6 +34,7 @@ import '../domain/pocket/pocket_id.dart';
 import '../domain/gamification.dart';
 import '../domain/pocket/pocket_ledger.dart';
 import '../domain/pocket/pocket_repository.dart';
+import '../domain/quick_entry.dart';
 import '../domain/report_service.dart';
 import '../domain/search_service.dart';
 import '../domain/transaction_filters.dart';
@@ -181,6 +184,19 @@ final visibleTransactionsProvider = FutureProvider<List<Transaction>>((ref) {
   return service.listVisible(policy, query: query);
 });
 
+/// Jembatan ke pembaca notifikasi Android; `bootstrap` memasang yang asli.
+final notificationBridgeProvider =
+    Provider<NotificationBridge>((ref) => const NoNotificationBridge());
+
+/// Pengubah notifikasi bank/e-wallet menjadi draf (F3).
+final notificationCaptureProvider = Provider<NotificationCapture>(
+  (ref) => NotificationCapture(
+    db: ref.watch(databaseProvider),
+    drafts: ref.watch(draftRepositoryProvider),
+    bridge: ref.watch(notificationBridgeProvider),
+  ),
+);
+
 /// Nama tampilan per email anggota (baris transaksi menampilkan nama,
 /// bukan email). Email tanpa baris anggota memakai bagian sebelum `@`.
 final memberNamesProvider = FutureProvider<Map<String, String>>((ref) async {
@@ -200,6 +216,37 @@ final draftQueueProvider = FutureProvider<List<TransactionDraft>>(
 /// Draf yang masih menunggu keputusan — sumber angka progres "x dari y".
 final pendingDraftsProvider = FutureProvider<List<TransactionDraft>>(
   (ref) => ref.watch(draftRepositoryProvider).listPending(),
+);
+
+/// Riwayat pengguna ini untuk usulan catat cepat (tanpa kata kunci cari).
+final recordHistoryProvider = FutureProvider<List<Transaction>>(
+  (ref) => ref
+      .watch(transactionServiceProvider)
+      .listVisible(ref.watch(accessPolicyProvider)),
+);
+
+/// "Sering dicatat" di Beranda.
+final frequentEntriesProvider = FutureProvider<List<FrequentEntry>>(
+  (ref) async {
+    final categories = await ref.watch(categoriesProvider.future);
+    return frequentEntries(
+      await ref.watch(recordHistoryProvider.future),
+      now: ref.watch(nowProvider)(),
+      categoryIds: {for (final c in categories) c.id},
+    );
+  },
+);
+
+/// Kategori draf: pilihan di draf, atau tebakan dari tempat yang sama.
+final draftCategoryProvider =
+    FutureProvider.autoDispose.family<String?, TransactionDraft>(
+  (ref, draft) async =>
+      draft.categoryId ??
+      (draft.merchant == null
+          ? null
+          : await ref
+              .watch(transactionServiceProvider)
+              .guessCategoryForMerchant(draft.merchant!)),
 );
 
 /// Daftar kategori aktif (dipakai pemilih kategori, alokasi, cockpit).
@@ -295,6 +342,8 @@ class PocketEntry {
     required this.name,
     required this.balance,
     required this.monthAllocation,
+    this.isPrivate = false,
+    this.isActive = true,
   });
 
   final PocketId id;
@@ -303,6 +352,12 @@ class PocketEntry {
 
   /// Alokasi kategori / setoran bulanan tujuan untuk bulan terpilih.
   final double monthAllocation;
+
+  /// Milik dompet Pribadi.
+  final bool isPrivate;
+
+  /// Kategori/tujuan masih aktif (bisa dicatat).
+  final bool isActive;
 }
 
 /// Kantong aktif (1 kategori `out` aktif, 1 tujuan aktif) plus kantong
@@ -335,6 +390,8 @@ final pocketEntriesProvider = FutureProvider<List<PocketEntry>>((ref) async {
       name: c.name,
       balance: bal,
       monthAllocation: await repo.allocationFor(c.id, month),
+      isPrivate: repo.isPrivate,
+      isActive: c.isActive,
     ));
   }
   for (final g in goals) {
@@ -347,6 +404,7 @@ final pocketEntriesProvider = FutureProvider<List<PocketEntry>>((ref) async {
       name: g.name,
       balance: bal,
       monthAllocation: g.status == 'active' ? g.monthlyAllocation : 0,
+      isActive: g.status == 'active',
     ));
   }
   for (final e in balances.byPocket.entries) {
@@ -356,6 +414,8 @@ final pocketEntriesProvider = FutureProvider<List<PocketEntry>>((ref) async {
       name: 'Tanpa kategori',
       balance: e.value,
       monthAllocation: 0,
+      isPrivate: repo.isPrivate,
+      isActive: false,
     ));
   }
   return out;
@@ -474,6 +534,7 @@ final selectedMonthProvider = StateProvider<String>(
 /// ikut segar lewat `watch`.
 List<ProviderOrFamily> get moneyProviders => [
       visibleTransactionsProvider,
+      recordHistoryProvider,
       cashSummaryProvider,
       pocketBalancesProvider,
       pocketEntriesProvider,
@@ -876,13 +937,18 @@ final onboardingProbeProvider = Provider<OnboardingProbe>((ref) {
   final db = ref.watch(databaseProvider);
   Future<bool> household() =>
       householdSetupDone(db, isAdmin: ref.read(sessionProvider).isAdmin);
+  final notificationAccess = ref.watch(notificationBridgeProvider).hasAccess;
   if (!ref.watch(neonBackendEnabledProvider)) {
-    return LocalOnboardingProbe(household: household);
+    return LocalOnboardingProbe(
+      household: household,
+      notificationAccess: notificationAccess,
+    );
   }
   return NeonOnboardingProbe(
     auth: ref.watch(neonAuthProvider),
     family: ref.watch(familyServiceProvider),
     household: household,
+    notificationAccess: notificationAccess,
     onMembership: (m) {
       if (m == null) return;
       ref.read(sessionProvider.notifier).state =

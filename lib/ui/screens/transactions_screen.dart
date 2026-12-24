@@ -717,12 +717,14 @@ class _FilterPanel extends ConsumerWidget {
   }
 }
 
-Future<void> openQuickAdd(BuildContext context) async {
+Future<void> openQuickAdd(BuildContext context, {String? categoryId}) async {
   // Jalur tol: langkah yang terlewat dituntun dulu, lalu Catat terbuka.
   if (!await ensureReadyToRecord(context)) return;
   if (!context.mounted) return;
   final saved = await Navigator.of(context).push<bool>(
-    MaterialPageRoute(builder: (_) => const QuickAddScreen()),
+    MaterialPageRoute(
+      builder: (_) => QuickAddScreen(initialCategoryId: categoryId),
+    ),
   );
   if (saved == true && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(

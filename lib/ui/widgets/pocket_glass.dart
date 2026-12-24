@@ -2,11 +2,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../domain/pocket/pocket_id.dart';
 import '../format.dart';
 import '../v2/tokens.dart';
 import 'pocket_tile.dart';
+import 'water_pour.dart';
 
 /// Nominal ringkas tanpa "Rp" untuk label gelas: 1,2 jt · 450 rb.
 String glassAmount(double v) => formatShortRupiah(v).replaceFirst('Rp ', '');
@@ -133,43 +135,15 @@ class PocketGlassTile extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                width: 60,
-                height: 62,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: GlassPainter(
-                          level: level,
-                          out: out,
-                          edge: edge,
-                          water: water,
-                          hatch: t.divider,
-                          hatchLine: t.controlLine,
-                          dashed: state == GlassState.kosong,
-                        ),
-                      ),
-                    ),
-                    if (tag.isNotEmpty)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 4,
-                        child: Text(
-                          tag,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          textScaler: TextScaler.noScaling,
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            color: tagColor,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+              _LiveGlass(
+                balance: balance,
+                level: level,
+                out: out,
+                edge: edge,
+                water: water,
+                dashed: state == GlassState.kosong,
+                tag: tag,
+                tagColor: tagColor,
               ),
               const SizedBox(height: 2),
               Text.rich(
@@ -223,10 +197,188 @@ class PocketGlassTile extends StatelessWidget {
   }
 }
 
+/// Gambar gelas yang bereaksi pada perubahan saldo: bertambah = diguyur dari
+/// atas, berkurang = air turun dan nominalnya melayang. Diam bila pengguna
+/// meminta kurangi gerakan.
+class _LiveGlass extends StatefulWidget {
+  const _LiveGlass({
+    required this.balance,
+    required this.level,
+    required this.out,
+    required this.edge,
+    required this.water,
+    required this.dashed,
+    required this.tag,
+    required this.tagColor,
+  });
+
+  final double balance;
+  final double level;
+  final double out;
+  final Color edge;
+  final Color water;
+  final bool dashed;
+  final String tag;
+  final Color tagColor;
+
+  @override
+  State<_LiveGlass> createState() => _LiveGlassState();
+}
+
+class _LiveGlassState extends State<_LiveGlass> with TickerProviderStateMixin {
+  static const Size _size = Size(60, 62);
+
+  late final Ticker _ticker;
+  Duration _last = Duration.zero;
+  PourSimulation? _pour;
+
+  late final AnimationController _drop;
+  double _dropFrom = 0;
+  double _spent = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick);
+    _drop = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+      value: 1,
+    );
+  }
+
+  @override
+  void didUpdateWidget(_LiveGlass old) {
+    super.didUpdateWidget(old);
+    final diff = widget.balance - old.balance;
+    if (diff.abs() < 0.005) return;
+    _stopPour();
+    _drop.value = 1;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (diff > 0) {
+      _pour = PourSimulation(from: old.level, to: widget.level, size: _size);
+      _last = Duration.zero;
+      _ticker.start();
+    } else {
+      _dropFrom = old.level;
+      _spent = -diff;
+      _drop.forward(from: 0);
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final pour = _pour!;
+    pour.advance((elapsed - _last).inMicroseconds / 1e6);
+    _last = elapsed;
+    if (pour.done) setState(_stopPour);
+  }
+
+  void _stopPour() {
+    _ticker.stop();
+    _pour?.dispose();
+    _pour = null;
+  }
+
+  @override
+  void dispose() {
+    _stopPour();
+    _ticker.dispose();
+    _drop.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = NyatetTokens.of(context);
+    final pour = _pour;
+    return SizedBox.fromSize(
+      size: _size,
+      child: AnimatedBuilder(
+        animation: _drop,
+        builder: (context, tag) {
+          final p = _drop.value;
+          final settle = Curves.easeOutBack.transform(math.min(1, p / 0.75));
+          final level =
+              (_dropFrom + (widget.level - _dropFrom) * settle).clamp(0.0, 1.0);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: GlassPainter(
+                    level: p < 1 ? level : widget.level,
+                    out: widget.out,
+                    edge: widget.edge,
+                    water: widget.water,
+                    hatch: t.divider,
+                    hatchLine: t.controlLine,
+                    dashed: widget.dashed,
+                    pour: pour,
+                  ),
+                ),
+              ),
+              if (tag != null) tag,
+              if (pour != null)
+                Positioned.fill(
+                  key: const Key('gelas-diguyur'),
+                  child: CustomPaint(
+                    painter: PourPainter(
+                      pour,
+                      stream: t.waterMid,
+                      drops: Color.lerp(t.waterMid, t.primary, 0.45)!,
+                    ),
+                  ),
+                ),
+              if (p < 1)
+                Positioned(
+                  left: -12,
+                  right: -12,
+                  top: 8 - 30 * p,
+                  child: Opacity(
+                    opacity: math.min(1, (1 - p) * 2),
+                    child: Text(
+                      '−${glassAmount(_spent)}',
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: t.deepWater,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+        child: widget.tag.isEmpty
+            ? null
+            : Positioned(
+                left: 0,
+                right: 0,
+                top: 4,
+                child: Text(
+                  widget.tag,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    color: widget.tagColor,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
 /// Gelas terbuka di atas, dasar membulat. [level] = tinggi air, [out] =
 /// batas atas arsir (air + yang sudah keluar), keduanya 0..1.
 class GlassPainter extends CustomPainter {
-  const GlassPainter({
+  GlassPainter({
     required this.level,
     required this.out,
     required this.edge,
@@ -235,7 +387,8 @@ class GlassPainter extends CustomPainter {
     required this.hatchLine,
     this.dashed = false,
     this.wave = true,
-  });
+    this.pour,
+  }) : super(repaint: pour);
 
   final double level;
   final double out;
@@ -246,8 +399,12 @@ class GlassPainter extends CustomPainter {
   final bool dashed;
   final bool wave;
 
+  /// Selama diguyur, permukaan air mengikuti simulasi, bukan [level].
+  final PourSimulation? pour;
+
   @override
   void paint(Canvas canvas, Size size) {
+    final level = pour?.level ?? this.level;
     final w = size.width, h = size.height;
     final r = math.min(14.0, w / 3);
     final body = RRect.fromLTRBAndCorners(
@@ -287,7 +444,9 @@ class GlassPainter extends CustomPainter {
     }
 
     // Air dengan permukaan bergelombang halus.
-    if (level > 0) {
+    if (pour case final pour?) {
+      canvas.drawPath(pour.waterPath, Paint()..color = water);
+    } else if (level > 0) {
       final top = h * (1 - level);
       final path = Path()..moveTo(0, top);
       if (wave && level < 0.995) {
@@ -345,6 +504,7 @@ class GlassPainter extends CustomPainter {
       o.out != out ||
       o.edge != edge ||
       o.water != water ||
+      o.pour != pour ||
       o.dashed != dashed;
 }
 

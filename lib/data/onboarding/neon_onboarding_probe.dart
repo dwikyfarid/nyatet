@@ -34,6 +34,7 @@ class NeonOnboardingProbe implements OnboardingProbe {
     required this.family,
     MembershipCache? cache,
     this.household,
+    this.notificationAccess,
     this.onMembership,
   }) : cache = cache ?? MembershipCache();
 
@@ -43,6 +44,9 @@ class NeonOnboardingProbe implements OnboardingProbe {
 
   /// Pemeriksa setup kantong dari DB lokal (lihat `householdSetupDone`).
   final Future<bool> Function()? household;
+
+  /// Pemeriksa izin notifikasi Android; tanpa itu dianggap mati.
+  final Future<bool> Function()? notificationAccess;
 
   /// Dipanggil tiap keanggotaan diketahui (untuk mengisi sesi app).
   final void Function(Membership?)? onMembership;
@@ -82,5 +86,6 @@ class NeonOnboardingProbe implements OnboardingProbe {
   Future<bool> hasHouseholdSetup() async => await household?.call() ?? false;
 
   @override
-  Future<bool> hasNotificationAccess() async => false;
+  Future<bool> hasNotificationAccess() async =>
+      await notificationAccess?.call() ?? false;
 }

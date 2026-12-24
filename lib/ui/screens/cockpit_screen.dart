@@ -19,8 +19,7 @@ import '../v2/tokens.dart';
 import '../v2/water_icons.dart';
 import '../widgets/pocket_glass.dart';
 import '../widgets/wallet_widgets.dart';
-import 'draft_queue_screen.dart';
-import 'pocket_detail_screen.dart';
+import '../widgets/quick_record.dart';
 import 'split_screen.dart';
 import 'settings_screen.dart';
 
@@ -128,7 +127,16 @@ class CockpitScreen extends ConsumerWidget {
             // Izin notifikasi ditolak/dicabut: satu baris, ketuk → Pengaturan.
             const AutoCaptureBanner(),
             const WalletSwitch(),
-            const SizedBox(height: 12),
+            // Judul draf sudah setinggi target ketuk, tak perlu jarak lagi.
+            if (private || (pending.value?.isEmpty ?? true))
+              const SizedBox(height: 12),
+            if (!private)
+              pending.when(
+                loading: () => const SizedBox.shrink(),
+                error: (e, _) => _ErrorBanner(message: '$e'),
+                data: (list) => DraftSection(drafts: list),
+              ),
+            const FrequentSection(),
             ...switch (cutover) {
               // Dompet Pribadi belum dimulai: ketik uang sekarang.
               AsyncData(value: null) when private => [
@@ -153,25 +161,6 @@ class CockpitScreen extends ConsumerWidget {
                 ],
               _ => [const _SkeletonCard()],
             },
-            const SizedBox(height: 12),
-            pending.when(
-              loading: () => const SizedBox.shrink(),
-              error: (e, _) => _ErrorBanner(message: '$e'),
-              data: (list) => list.isEmpty
-                  ? const SizedBox.shrink()
-                  : Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.inbox_outlined),
-                        title: Text('${list.length} draf menunggu konfirmasi'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const DraftQueueScreen(),
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
           ],
         ),
       ),
@@ -682,10 +671,9 @@ class _PocketHome extends ConsumerWidget {
       loading: () => const _SkeletonCard(),
       error: (e, _) => _ErrorBanner(message: '$e'),
       data: (b) {
-        final list = entries.maybeWhen(
-          data: (l) => l,
-          orElse: () => const <PocketEntry>[],
-        );
+        // Nilai lama dipertahankan selama memuat ulang, supaya gelas tidak
+        // dibangun ulang dan perubahannya bisa dianimasikan.
+        final list = entries.value ?? const <PocketEntry>[];
         final theme = Theme.of(context);
         final t = NyatetTokens.of(context);
         // Minus: kantong mengambil lebih dari kas; perlu dipindah balik.
@@ -713,18 +701,6 @@ class _PocketHome extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (mission.total > 0) ...[
-              _MissionCard(
-                mission: mission,
-                level: game?.level,
-                owner:
-                    ref.watch(privateWalletProvider) ? 'Pribadi' : 'Keluarga',
-                monthName: _monthShort(
-                  DateTime.parse('${ref.watch(selectedMonthProvider)}-01'),
-                ).split(' ').first,
-              ),
-              const SizedBox(height: 8),
-            ],
             UnallocatedWaterCard(
               minus: unallocatedMinus,
               ratio: b.totalKas <= 0 ? 0 : b.unallocated / b.totalKas,
@@ -875,6 +851,9 @@ class _PocketHome extends ConsumerWidget {
                         SizedBox(
                           width: w,
                           child: PocketGlassTile(
+                            // Dompet ikut di kunci: ganti dompet bukan
+                            // "isi bertambah".
+                            key: ValueKey((e.isPrivate, e.id)),
                             id: e.id,
                             name: e.name,
                             balance: e.balance,
@@ -889,18 +868,25 @@ class _PocketHome extends ConsumerWidget {
                                 game?.stars[categoryId] ?? 0,
                               _ => 0,
                             },
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    PocketDetailScreen(id: e.id, name: e.name),
-                              ),
-                            ),
+                            onTap: () => openGlass(context, e),
                           ),
                         ),
                     ],
                   );
                 },
               ),
+            if (mission.total > 0) ...[
+              const SizedBox(height: 12),
+              _MissionCard(
+                mission: mission,
+                level: game?.level,
+                owner:
+                    ref.watch(privateWalletProvider) ? 'Pribadi' : 'Keluarga',
+                monthName: _monthShort(
+                  DateTime.parse('${ref.watch(selectedMonthProvider)}-01'),
+                ).split(' ').first,
+              ),
+            ],
             if (keluar != null) ...[
               const SizedBox(height: 8),
               const Divider(height: 1),

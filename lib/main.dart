@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'data/notification/notification_bridge.dart';
 import 'data/remote/web_sign_in_return.dart';
 import 'data/sync/sync_scheduler.dart';
 import 'home_shell.dart';
@@ -17,6 +18,7 @@ import 'ui/onboarding/sign_in_step.dart' show signInFailureMessage;
 import 'ui/onboarding/step_screens.dart';
 import 'ui/v2/tokens.dart';
 import 'ui/providers.dart';
+import 'ui/widgets/notification_reader.dart';
 import 'ui/widgets/update_dialog.dart';
 
 /// Titik masuk default = build `sideload` (memuat cek update, REL-03).
@@ -40,6 +42,9 @@ Future<void> bootstrap({
   final container = ProviderContainer(
     overrides: [
       updateEnabledProvider.overrideWithValue(enableUpdateChecker),
+      if (!kIsWeb)
+        notificationBridgeProvider
+            .overrideWithValue(const MethodChannelNotificationBridge()),
       householdSetupScreenProvider
           .overrideWithValue(const HouseholdSetupScreen()),
     ],
@@ -145,7 +150,9 @@ class _NyatetAppState extends ConsumerState<NyatetApp> {
               )
           : null,
       // Jalur tol: masuk → keluarga → izin notifikasi → tutorial → app.
-      home: const OnboardingFlow(child: _Shell()),
+      home: const NotificationReader(
+        child: OnboardingFlow(child: _Shell()),
+      ),
     );
   }
 }

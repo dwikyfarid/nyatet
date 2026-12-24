@@ -72,10 +72,13 @@ Future<bool> householdSetupDone(
 class LocalOnboardingProbe implements OnboardingProbe {
   /// [household] = pemeriksa setup kantong dari data. Tanpa itu (tes gerbang
   /// tanpa DB) dipakai flag lokal [householdKey].
-  const LocalOnboardingProbe({this.household});
+  const LocalOnboardingProbe({this.household, this.notificationAccess});
 
   /// Pemeriksa setup kantong; lihat [householdSetupDone].
   final Future<bool> Function()? household;
+
+  /// Pemeriksa izin notifikasi Android; tanpa itu dianggap mati.
+  final Future<bool> Function()? notificationAccess;
 
   static const signedInKey = 'onb.signedIn';
   static const familyKey = 'onb.family';
@@ -98,7 +101,8 @@ class LocalOnboardingProbe implements OnboardingProbe {
   }
 
   @override
-  Future<bool> hasNotificationAccess() async => false;
+  Future<bool> hasNotificationAccess() async =>
+      await notificationAccess?.call() ?? false;
 }
 
 /// Menghitung [OnboardingStatus]: langkah luar dibaca ulang dari [probe]

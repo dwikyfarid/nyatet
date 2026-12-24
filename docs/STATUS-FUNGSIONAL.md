@@ -18,8 +18,8 @@ Kolom "Uji" memakai nama berkas di `test/` kecuali disebut lain; `—` = tidak a
 |---|---|---|---|---|
 | F1 | Login Google & setup keluarga | ditunda (D-39): tidak ada kode login di `main`; kode lama hanya di branch `feature/f1-login` | — | — |
 | F2 | Undang anggota | ditunda (D-39, D-24) | — | — |
-| F3 | Tangkap notifikasi bank/e-wallet | **belum**: tidak ada `NotificationListenerService` di `android/` maupun pembaca notifikasi di `lib/`; draf hanya datang dari seed uji | — (hanya sisi hilir: `lib/data/repository/draft_repository.dart`) | — (lihat resep manual M1: belum bisa dijalankan) |
-| F4 | Antrean konfirmasi draf | selesai (sumber draf dari F3 belum ada) | `lib/data/repository/draft_repository.dart`, `lib/ui/screens/draft_queue_screen.dart` | `draft_repository_test`, `draft_queue_widget_test` |
+| F3 | Tangkap notifikasi bank/e-wallet | sebagian: myBCA, Livin' by Mandiri, GoPay. Teks nyata yang teruji: myBCA masuk/keluar, Livin' masuk/keluar, GoPay menerima/isi saldo; GoPay keluar masih perkiraan. Layanan Android belum diuji di HP | `android/.../NotificationCaptureService.kt`, `lib/domain/notification_parser.dart`, `lib/data/notification/*` | `notification_parser_test`, `notification_capture_test`, `notification_reader_test` |
+| F4 | Antrean konfirmasi draf | selesai | `lib/data/repository/draft_repository.dart`, `lib/ui/screens/draft_queue_screen.dart` | `draft_repository_test`, `draft_queue_widget_test` |
 | F5 | Foto nota (OCR) | sebagian: pipeline + parser + fallback teruji dengan engine palsu; OCR asli di perangkat tidak teruji otomatis | `lib/ocr/*`, `lib/ui/screens/receipt_scan_screen.dart`, `lib/ui/widgets/receipt_thumbnail.dart` | `receipt_parser_test`, `receipt_ocr_test`, `u4_ocr_test` (hanya tombol & thumbnail) |
 | F6 | Input manual & CRUD + hak akses | selesai | `lib/domain/transaction_service.dart`, `lib/domain/access_policy.dart`, `lib/data/repository/transaction_repository.dart` | `transaction_service_test`, `access_policy_test`, `transaction_repository_test` |
 | F7 | Kategori & budget bulanan | selesai | `lib/domain/budget_repository.dart`, `lib/ui/screens/budget_screen.dart` | `budget_test`, `allocation_spend_test` |
@@ -72,7 +72,7 @@ F1, F2, F3, F12 (hanya tautan), F13, U9, U10, REL-02, REL-05, dan sebagian F5/U4
 
 | # | Yang diuji | Langkah | Lulus bila |
 |---|---|---|---|
-| M1 | F3 notifikasi bank | **Belum bisa**: listener belum dikode. Setelah ada: beri izin akses notifikasi, daftarkan satu aplikasi bank/e-wallet, kirim notifikasi uji. | Draf muncul di antrean dengan nominal, arah, waktu; teks notifikasi tidak tersimpan; cabut izin → tak ada draf baru. |
+| M1 | F3 notifikasi bank | Pasang APK. Android 13+ (APK luar Play): Info aplikasi → ⋮ → Izinkan setelan terbatas. Lalu Beranda → "Catat otomatis mati · Aktifkan" dan nyalakan Nyatet. Tutup app, lakukan satu transaksi di myBCA/Livin'/GoPay, buka lagi. | Draf muncul di Beranda dengan nominal, arah, tempat, waktu; teks notifikasi tidak tersimpan; promo/OTP tidak menjadi draf; cabut izin → tak ada draf baru. |
 | M2 | F5/U4 kamera & OCR | Build `sideload` debug di HP. Catat → Foto nota → Kamera (lalu Galeri) → foto struk jelas, lalu foto buram/gelap. | Nominal diambil dari baris TOTAL (bukan TUNAI/KEMBALI); field keyakinan <85% amber dan harus disentuh sebelum Simpan aktif; foto buram → "tidak terbaca" + foto ulang/isi manual, tanpa transaksi kosong; thumbnail tampil di detail. Ulangi di HP 32-bit bila ada (fallback ML Kit). |
 | M3 | REL-03 pasang update | `adb push foreign.apk` ke cache aplikasi, lalu `flutter test integration_test/update_verify_test.dart -d <emulator>` (lihat `UJI.md`). Lalu rilis uji: pasang versi lama, tunggu rilis baru. | APK bersertifikat lain ditolak; APK sah memunculkan dialog pasang, terpasang di atas versi lama tanpa uninstall, data tetap. |
 | M4 | U3 keyboard sistem | Buka Catat di HP. Ketuk nominal. | Keyboard sistem tidak muncul; keypad sendiri + Simpan tetap terlihat di skala teks 1.3. |
