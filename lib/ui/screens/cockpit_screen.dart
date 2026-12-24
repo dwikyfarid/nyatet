@@ -1,27 +1,30 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
 import '../../domain/allocation_repository.dart';
+import '../../domain/daily_allowance.dart';
 import '../../domain/gamification.dart';
 import '../../domain/report_service.dart';
 import '../../domain/pocket/pocket_id.dart';
 import '../../domain/pocket/pocket_ledger.dart';
 import '../format.dart';
-import '../../home_shell.dart';
 import '../onboarding/auto_capture_banner.dart';
 import '../providers.dart';
 import 'allocation_screen.dart';
 import '../v2/date_field.dart';
 import '../v2/number_source_sheet.dart';
-import '../v2/tokens.dart';
-import '../v2/water_icons.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/beranda_hero.dart';
 import '../widgets/pocket_glass.dart';
-import '../widgets/wallet_widgets.dart';
 import '../widgets/quick_record.dart';
+import '../widgets/tetes.dart';
+import '../widgets/wallet_widgets.dart';
 import 'split_screen.dart';
-import 'settings_screen.dart';
 
 /// L2 — Beranda cockpit: setelah setup kantong, Total kas → Belum dibagi →
 /// daftar kantong → transaksi kantong; sebelum setup, cockpit lama (4
@@ -37,7 +40,6 @@ class CockpitScreen extends ConsumerWidget {
     final summary = ref.watch(cashSummaryProvider);
     final goals = ref.watch(goalsProvider);
     final allocations = ref.watch(allocationRowsProvider);
-    final pending = ref.watch(pendingDraftsProvider);
     final showAlloc = ref.watch(allocationVisibleProvider);
     final private = ref.watch(privateWalletProvider);
 
@@ -63,107 +65,314 @@ class CockpitScreen extends ConsumerWidget {
       ),
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const NyatetLogo(),
-        titleSpacing: 16,
-        actions: [
-          // Flexible: label bulan boleh menyempit (ellipsis) bila AppBar
-          // penuh (skala teks 1.3 + Menu pengujian), bukan overflow.
-          Flexible(
-            child: NyatetDateField(
-              label: 'Bulan',
-              value: month,
-              monthOnly: true,
-              dense: true,
-              onPicked: (picked) => ref
-                  .read(selectedMonthProvider.notifier)
-                  .state = ReportService.monthKey(picked),
+    final Widget wallet = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: switch (cutover) {
+        // Dompet Pribadi belum dimulai: ketik uang sekarang.
+        AsyncData(value: null) when private => [
+            const SizedBox(height: 12),
+            const StartPrivateWallet(),
+          ],
+        AsyncData() when private => [
+            _MonthRow(month: month, showAlloc: showAlloc),
+            const _PocketHome(),
+            const SizedBox(height: 12),
+            const Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AllowanceButton(),
+            ),
+          ],
+        // Sebelum setup kantong: cockpit lama tanpa perubahan.
+        // Setelah setup: anak tanpa sakelar tetap melihat ringkasan lama
+        // miliknya (D-03), bukan layar kosong.
+        AsyncData(value: final start) => [
+            _MonthRow(month: month, showAlloc: showAlloc),
+            if (start != null && showAlloc) const _PocketHome() else ...legacy,
+          ],
+        // hasError juga benar saat Riverpod mengulang (loading + error).
+        _ when cutover.hasError => [
+            _ErrorBanner(message: '${cutover.error}'),
+          ],
+        _ => [const _SkeletonCard()],
+      },
+    );
+
+    return TetesTheme(
+      child: Builder(
+        builder: (context) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle.light
+              .copyWith(statusBarColor: Colors.transparent),
+          child: Scaffold(
+            body: Column(
+              children: [
+                ColoredBox(
+                  color: SkyColors.of(context).sky,
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: MediaQuery.paddingOf(context).top,
+                  ),
+                ),
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: () async => ref.refreshMoneyProviders(),
+                    child: ListView(
+                      padding: EdgeInsets.zero,
+                      children: [
+                        _HomeHero(
+                          pockets:
+                              cutover.value != null && (private || showAlloc),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              // Izin notifikasi ditolak/dicabut: satu baris,
+                              // ketuk → Pengaturan.
+                              const AutoCaptureBanner(),
+                              const FrequentSection(),
+                              wallet,
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bulan yang ditampilkan (ketuk = ganti) dan pintu mode "Atur".
+class _MonthRow extends ConsumerWidget {
+  const _MonthRow({required this.month, required this.showAlloc});
+
+  final DateTime month;
+  final bool showAlloc;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final thisYear = month.year == ref.watch(nowProvider)().year;
+    final label = monthLabel(month);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: NyatetDateField(
+                label: 'Bulan',
+                value: month,
+                monthOnly: true,
+                onPicked: (picked) => ref
+                    .read(selectedMonthProvider.notifier)
+                    .state = ReportService.monthKey(picked),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          thisYear ? label.split(' ').first : label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TetesStyle.title(20),
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down_rounded),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ),
           // Tema air: Alokasi digabung ke Beranda sebagai mode "Atur".
           if (showAlloc)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: OutlinedButton.icon(
-                key: const Key('atur-gelas'),
-                onPressed: () => openAturGelas(context),
-                style: OutlinedButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: const Text('Atur'),
-              ),
+            TextButton(
+              key: const Key('atur-gelas'),
+              onPressed: () => openAturGelas(context),
+              child: const Text('Atur'),
             ),
-          IconButton(
-            tooltip: 'Pengaturan',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const SettingsScreen(),
-              ),
-            ),
-            icon: const Icon(Icons.settings_outlined),
-          ),
-          // D-47: tidak dirender (dan tidak ter-compile) di build rilis.
-          if (ref.watch(devToolsEnabledProvider)) const DevMenu(),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(cashSummaryProvider);
-          ref.invalidate(goalsProvider);
-          ref.invalidate(allocationRowsProvider);
-          ref.invalidate(pocketBalancesProvider);
-          ref.invalidate(pocketEntriesProvider);
-          ref.invalidate(cutoverProvider);
-        },
-        child: ListView(
-          // 72 = tinggi FAB (56) + margin (16): cukup agar kartu terakhir tidak
-          // tertutup FAB; 88 dulu membuat isi beranda melewati satu layar
-          // setelah pemilih bulan memakai target ketuk 48dp (F8/D-18).
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 72),
-          children: [
-            // Izin notifikasi ditolak/dicabut: satu baris, ketuk → Pengaturan.
-            const AutoCaptureBanner(),
-            const WalletSwitch(),
-            // Judul draf sudah setinggi target ketuk, tak perlu jarak lagi.
-            if (private || (pending.value?.isEmpty ?? true))
-              const SizedBox(height: 12),
-            if (!private)
-              pending.when(
-                loading: () => const SizedBox.shrink(),
-                error: (e, _) => _ErrorBanner(message: '$e'),
-                data: (list) => DraftSection(drafts: list),
+    );
+  }
+}
+
+/// Kepala Beranda: draf di balon ucapan, jatah hari ini, Belum dibagi.
+/// [pockets] = role ini boleh melihat gelas dan gelasnya sudah disiapkan.
+class _HomeHero extends ConsumerWidget {
+  const _HomeHero({required this.pockets});
+
+  final bool pockets;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final private = ref.watch(privateWalletProvider);
+    final pending = ref.watch(pendingDraftsProvider);
+    final drafts =
+        private ? const <TransactionDraft>[] : pending.value ?? const [];
+    final daily = pockets ? ref.watch(dailyAllowanceProvider).value : null;
+    final allowance = daily?.allowance;
+    final balances = pockets ? ref.watch(pocketBalancesProvider).value : null;
+
+    return BerandaHero(
+      bubble: switch (drafts) {
+        [final draft, ...] => DraftBubble(draft: draft),
+        // Kepala pendek (gelas belum ada): tanpa Tetes, tanpa ucapan.
+        _ when !pockets => null,
+        _ when private => const BubbleText('Cuma kamu yang lihat.'),
+        _ when pending.hasError =>
+          BubbleText('Draf belum bisa dimuat: ${pending.error}'),
+        _ when pending.hasValue => const BubbleText('Semua sudah dicatat!'),
+        _ => const SizedBox.shrink(),
+      },
+      underBubble: drafts.length < 2
+          ? null
+          : Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8),
+              child: TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                onPressed: () => openDraftQueue(context),
+                child: Text('${drafts.length - 1} draf lagi ›'),
               ),
-            const FrequentSection(),
-            ...switch (cutover) {
-              // Dompet Pribadi belum dimulai: ketik uang sekarang.
-              AsyncData(value: null) when private => [
-                  const StartPrivateWallet(),
-                ],
-              AsyncData() when private => [
-                  const _PocketHome(),
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: AllowanceButton(),
-                  ),
-                ],
-              // Sebelum setup kantong: cockpit lama tanpa perubahan.
-              AsyncData(value: null) => legacy,
-              // Setelah setup: anak tanpa sakelar tetap melihat ringkasan
-              // lama miliknya (D-03), bukan layar kosong.
-              AsyncData() when showAlloc => [const _PocketHome()],
-              AsyncData() => legacy,
-              // hasError juga benar saat Riverpod mengulang (loading + error).
-              _ when cutover.hasError => [
-                  _ErrorBanner(message: '${cutover.error}'),
-                ],
-              _ => [const _SkeletonCard()],
-            },
+            ),
+      tetes: pockets
+          ? HomeTetes(
+              mood:
+                  allowance?.low ?? false ? TetesMood.cemas : TetesMood.senang,
+            )
+          : null,
+      main: daily == null ? null : _DailyAllowance(daily: daily),
+      footer: balances == null ? null : _Unallocated(balances: balances),
+      water: allowance?.ratio ?? 0.5,
+    );
+  }
+}
+
+/// "Jatah hari ini"; ketuk = rumusnya.
+class _DailyAllowance extends ConsumerWidget {
+  const _DailyAllowance({required this.daily});
+
+  final ({DailyAllowance allowance, int count, List<Transaction> rows}) daily;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final a = daily.allowance;
+    return InkWell(
+      key: const Key('jatah-hari-ini'),
+      onTap: () => unawaited(showNumberSourceSheet(
+        context,
+        NumberSourceData(
+          title: 'Jatah hari ini',
+          periodLabel: a.daysLeft == 1
+              ? 'hari terakhir bulan ini'
+              : '${a.daysLeft} hari lagi',
+          value: a.left,
+          formulaLines: [
+            for (final g in a.glasses) (g.name, g.balance),
+            if (a.spentToday > 0) ('Sudah keluar hari ini', a.spentToday),
+            ('Dibagi ${a.daysLeft} hari', a.perDay.floorToDouble()),
+            if (a.spentToday > 0) ('Dikurangi keluar hari ini', -a.spentToday),
           ],
+          count: daily.count,
+          rangeLabel: 'hari ini',
+          topRows: [
+            for (final t in daily.rows.take(5))
+              (t.merchant ?? t.note ?? 'Transaksi', -t.amount),
+          ],
+          onOpenTransactions: () => openTransactionsWithFilter(
+            ref,
+            type: TransactionType.outFlow,
+          ),
         ),
+      )),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Jatah hari ini', style: TetesStyle.body(15)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatRupiah(a.left),
+              key: const Key('jatah-amount'),
+              maxLines: 1,
+              style: TetesStyle.title(38,
+                  height: 1.15, color: a.left < 0 ? _minusOnSky : null),
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+/// Merah muda yang terbaca di atas air gelap.
+const Color _minusOnSky = Color(0xFFFFC9C2);
+
+/// "Belum dibagi" di atas air gelap, dengan tombol Bagi (admin).
+class _Unallocated extends ConsumerWidget {
+  const _Unallocated({required this.balances});
+
+  final PocketBalances balances;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final b = balances;
+    final entries =
+        ref.watch(pocketEntriesProvider).value ?? const <PocketEntry>[];
+    final isAdmin = ref.watch(canManagePocketsProvider);
+    // Minus: kantong mengambil lebih dari kas; perlu dipindah balik.
+    final minus = b.unallocated < -0.005;
+    final VoidCallback act = minus
+        ? () => _moveFromPocket(context, ref, entries)
+        : () => openSplit(context, ref);
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            key: const Key('belum-dibagi'),
+            onTap:
+                isAdmin ? act : () => _openTotalKas(context, ref, b, entries),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  minus ? 'Belum dibagi, minus' : 'Belum dibagi',
+                  style: TetesStyle.body(14, color: TetesStyle.onSky),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    formatRupiah(b.unallocated),
+                    key: const Key('belum-dibagi-amount'),
+                    style:
+                        TetesStyle.title(20, color: minus ? _minusOnSky : null),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (isAdmin && b.unallocated.abs() > 0.005)
+          FilledButton(
+            key: Key(minus ? 'pindahkan' : 'bagi'),
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: SkyColors.of(context).deep,
+              minimumSize: const Size(48, 48),
+            ),
+            onPressed: act,
+            child: Text(minus ? 'Pindahkan' : 'Bagi'),
+          ),
+      ],
     );
   }
 }
@@ -434,7 +643,7 @@ class _AllocationTopCard extends ConsumerWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(nameFor(b.categoryId)),
+                                Expanded(child: Text(nameFor(b.categoryId))),
                                 Text(pct >= 100 ? '$pct% ▲' : '$pct% ▼'),
                               ],
                             ),
@@ -645,27 +854,19 @@ void openTransactionsWithFilter(
   ref.read(homeTabProvider.notifier).state = 1;
 }
 
-/// Beranda setelah setup kantong, tema air (mockup 11 Des 2026): kartu
-/// air "Belum dibagi" (+ Total kas), garis "di kantong", gelas kantong 4
-/// kolom (tinggi = alokasi, air = saldo, arsir = sudah keluar), lalu baris
-/// "Keluar bulan ini". Hanya dirender bila role boleh melihatnya (admin, atau
-/// anak dengan sakelar aktif).
+/// Gelas-gelas, angka bulan ini, dan misi. Hanya dirender bila role boleh
+/// melihatnya (admin, atau anak dengan sakelar aktif).
 class _PocketHome extends ConsumerWidget {
   const _PocketHome();
+
+  static const int _columns = 3;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final balances = ref.watch(pocketBalancesProvider);
     final entries = ref.watch(pocketEntriesProvider);
-    final spend = ref.watch(categorySpendProvider).maybeWhen(
-          data: (m) => m,
-          orElse: () => const <String, double>{},
-        );
-    final keluar = ref.watch(cashSummaryProvider).maybeWhen(
-          data: (s) => s.terpakai,
-          orElse: () => null,
-        );
-    final isAdmin = ref.watch(canManagePocketsProvider);
+    final spend = ref.watch(categorySpendProvider).value ?? const {};
+    final keluar = ref.watch(cashSummaryProvider).value?.terpakai;
     final game = ref.watch(gamificationProvider).value;
     return balances.when(
       loading: () => const _SkeletonCard(),
@@ -674,22 +875,6 @@ class _PocketHome extends ConsumerWidget {
         // Nilai lama dipertahankan selama memuat ulang, supaya gelas tidak
         // dibangun ulang dan perubahannya bisa dianimasikan.
         final list = entries.value ?? const <PocketEntry>[];
-        final theme = Theme.of(context);
-        final t = NyatetTokens.of(context);
-        // Minus: kantong mengambil lebih dari kas; perlu dipindah balik.
-        final unallocatedMinus = b.unallocated < -0.005;
-        final hasUnallocated = b.unallocated > 0.005;
-        final inPockets = list.fold<double>(
-          0,
-          (sum, e) => sum + (e.balance > 0 ? e.balance : 0),
-        );
-        final VoidCallback? onUnallocated = !isAdmin
-            ? null
-            : unallocatedMinus
-                ? () => _moveFromPocket(context, ref, list)
-                : () => openSplit(context, ref);
-        final labelStyle = TextStyle(fontSize: 12, color: t.label);
-
         final cats = [
           for (final e in list)
             if (e.id is CategoryPocket) e,
@@ -701,182 +886,74 @@ class _PocketHome extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            UnallocatedWaterCard(
-              minus: unallocatedMinus,
-              ratio: b.totalKas <= 0 ? 0 : b.unallocated / b.totalKas,
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
-                  key: const Key('belum-dibagi'),
-                  onTap: onUnallocated,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Belum dibagi',
-                          style: unallocatedMinus
-                              ? labelStyle.copyWith(color: t.redText)
-                              : labelStyle,
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: Text(
-                                      formatRupiah(b.unallocated),
-                                      key: const Key('belum-dibagi-amount'),
-                                      style: TextStyle(
-                                        fontSize: t.heroSize,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.3,
-                                        color:
-                                            unallocatedMinus ? t.redText : null,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  if (unallocatedMinus)
-                                    Text(
-                                      isAdmin
-                                          ? 'Minus — pindahkan dari kantong'
-                                          : 'Minus',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: t.redText,
-                                      ),
-                                    ),
-                                  InkWell(
-                                    key: const Key('total-kas-tap'),
-                                    onTap: () =>
-                                        _openTotalKas(context, ref, b, list),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 4,
-                                      ),
-                                      child: Text.rich(
-                                        TextSpan(
-                                          style: labelStyle,
-                                          children: [
-                                            const TextSpan(text: 'Total kas'),
-                                            const TextSpan(text: ' '),
-                                            TextSpan(
-                                              text: formatRupiah(b.totalKas),
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                            const TextSpan(text: ' ›'),
-                                          ],
-                                        ),
-                                        key: const Key('total-kas'),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (isAdmin && hasUnallocated) ...[
-                              const SizedBox(width: 8),
-                              FilledButton(
-                                key: const Key('bagi'),
-                                onPressed: onUnallocated,
-                                child: const Text('Bagi ↓'),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: _PourLine(color: t.primary)),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text.rich(
-                    TextSpan(
-                      style: TextStyle(fontSize: 11, color: t.label),
-                      children: [
-                        const TextSpan(text: 'di kantong '),
-                        TextSpan(
-                          text: formatShortRupiah(inPockets),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: theme.colorScheme.onSurface,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Expanded(child: _PourLine(color: t.primary)),
-              ],
-            ),
-            const SizedBox(height: 10),
             if (list.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
-                child: Text('Belum ada kantong', textAlign: TextAlign.center),
+                child: Text('Belum ada gelas', textAlign: TextAlign.center),
               )
             else
               LayoutBuilder(
-                builder: (context, c) {
-                  // 4 kolom di 360dp; skala teks besar → 3 kolom.
-                  final cols =
-                      c.maxWidth / MediaQuery.textScalerOf(context).scale(1) >=
-                              300
-                          ? 4
-                          : 3;
-                  final w = (c.maxWidth - 8 * (cols - 1)) / cols;
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final e in list)
-                        SizedBox(
-                          width: w,
-                          child: PocketGlassTile(
-                            // Dompet ikut di kunci: ganti dompet bukan
-                            // "isi bertambah".
-                            key: ValueKey((e.isPrivate, e.id)),
-                            id: e.id,
-                            name: e.name,
-                            balance: e.balance,
-                            monthAllocation: e.monthAllocation,
-                            spent: switch (e.id) {
-                              CategoryPocket(:final categoryId) =>
-                                spend[categoryId] ?? 0,
-                              _ => 0,
-                            },
-                            stars: switch (e.id) {
-                              CategoryPocket(:final categoryId) =>
-                                game?.stars[categoryId] ?? 0,
-                              _ => 0,
-                            },
-                            onTap: () => openGlass(context, e),
-                          ),
+                builder: (context, c) => Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final e in list)
+                      SizedBox(
+                        width: (c.maxWidth - 6 * (_columns - 1)) / _columns,
+                        child: PocketGlassTile(
+                          // Dompet ikut di kunci: ganti dompet bukan
+                          // "isi bertambah".
+                          key: ValueKey((e.isPrivate, e.id)),
+                          id: e.id,
+                          name: e.name,
+                          balance: e.balance,
+                          monthAllocation: e.monthAllocation,
+                          spent: switch (e.id) {
+                            CategoryPocket(:final categoryId) =>
+                              spend[categoryId] ?? 0,
+                            _ => 0,
+                          },
+                          stars: switch (e.id) {
+                            CategoryPocket(:final categoryId) =>
+                              game?.stars[categoryId] ?? 0,
+                            _ => 0,
+                          },
+                          onTap: () => openGlass(context, e),
                         ),
-                    ],
-                  );
-                },
+                      ),
+                  ],
+                ),
               ),
+            const SizedBox(height: 18),
+            IntrinsicHeight(
+                child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 10,
+              children: [
+                if (keluar != null)
+                  Expanded(
+                    child: _NumberTile(
+                      key: const Key('keluar-bulan-ini'),
+                      label: 'Keluar bulan ini',
+                      value: keluar,
+                      onTap: () => openTransactionsWithFilter(
+                        ref,
+                        type: TransactionType.outFlow,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: _NumberTile(
+                    key: const Key('total-kas-tap'),
+                    label: 'Total kas',
+                    value: b.totalKas,
+                    onTap: () => _openTotalKas(context, ref, b, list),
+                  ),
+                ),
+              ],
+            )),
             if (mission.total > 0) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               _MissionCard(
                 mission: mission,
                 level: game?.level,
@@ -887,46 +964,48 @@ class _PocketHome extends ConsumerWidget {
                 ).split(' ').first,
               ),
             ],
-            if (keluar != null) ...[
-              const SizedBox(height: 8),
-              const Divider(height: 1),
-              InkWell(
-                key: const Key('keluar-bulan-ini'),
-                onTap: () => openTransactionsWithFilter(
-                  ref,
-                  type: TransactionType.outFlow,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      Icon(Icons.water_drop_outlined, size: 16, color: t.label),
-                      const SizedBox(width: 10),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Keluar bulan ini',
-                              style: TextStyle(fontSize: 11, color: t.label)),
-                          Text(
-                            '${formatRupiah(keluar)} ›',
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
           ],
         );
       },
     );
   }
+}
+
+/// Satu angka di kotak krem; ketuk = asalnya.
+class _NumberTile extends StatelessWidget {
+  const _NumberTile({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
+
+  final String label;
+  final double value;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: TetesStyle.cream,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(formatRupiah(value), style: TetesStyle.title(20)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 /// Misi bulanan keluarga: tutup bulan tanpa gelas minus + level keluarga.
@@ -946,21 +1025,16 @@ class _MissionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
     return Container(
       key: const Key('misi-bulanan'),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: t.surface,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: const [
-          BoxShadow(
-              color: Color(0x0D000000), blurRadius: 2, offset: Offset(0, 1)),
-        ],
+        color: TetesStyle.line,
+        borderRadius: BorderRadius.circular(22),
       ),
       child: Row(
         children: [
-          Icon(Icons.star_rounded, color: t.gold, size: 22),
+          const Icon(Icons.star_rounded, color: TetesStyle.goldDeep, size: 26),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -968,11 +1042,11 @@ class _MissionCard extends StatelessWidget {
               children: [
                 Text.rich(
                   TextSpan(
-                    style: const TextStyle(fontSize: 12),
+                    style: TetesStyle.body(13),
                     children: [
                       TextSpan(
                         text: 'Misi $monthName: ',
-                        style: const TextStyle(fontWeight: FontWeight.w700),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                       const TextSpan(text: 'tutup bulan tanpa gelas minus'),
                     ],
@@ -980,12 +1054,12 @@ class _MissionCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
+                  borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: mission.progress,
-                    minHeight: 5,
-                    backgroundColor: t.divider,
-                    color: t.amberText,
+                    minHeight: 8,
+                    backgroundColor: Colors.white,
+                    color: TetesStyle.goldDeep,
                   ),
                 ),
               ],
@@ -997,14 +1071,13 @@ class _MissionCard extends StatelessWidget {
             children: [
               Text(
                 '${mission.safe}/${mission.total} aman',
-                style:
-                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                style: TetesStyle.title(15),
               ),
               if (level != null)
                 Text(
                   '$owner Lv $level',
                   key: const Key('level-keluarga'),
-                  style: TextStyle(fontSize: 10, color: t.label),
+                  style: TetesStyle.body(12, color: TetesStyle.grey),
                 ),
             ],
           ),
@@ -1012,21 +1085,6 @@ class _MissionCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _PourLine extends StatelessWidget {
-  const _PourLine({required this.color});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        height: 4,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(2),
-        ),
-      );
 }
 
 /// Sheet asal-usul Total kas (sejak awal pemakaian kantong).

@@ -6,6 +6,7 @@ import '../../data/database/app_database.dart';
 import '../../domain/transaction_service.dart';
 import '../format.dart';
 import '../providers.dart';
+import '../v2/tetes_style.dart';
 import '../v2/tokens.dart';
 
 /// Pilih dompet di atas Beranda: Keluarga | Pribadi. Pribadi hanya milik
@@ -16,24 +17,50 @@ class WalletSwitch extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final private = ref.watch(privateWalletProvider);
-    return SegmentedButton<bool>(
+    final sky = SkyColors.of(context);
+    Widget side(bool value, String label, IconData icon) => Semantics(
+          button: true,
+          selected: private == value,
+          child: Tooltip(
+            message: label,
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: () =>
+                  ref.read(privateWalletProvider.notifier).state = value,
+              child: Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                child: Container(
+                  width: 40,
+                  height: 38,
+                  decoration: private == value
+                      ? const ShapeDecoration(
+                          color: Colors.white,
+                          shape: StadiumBorder(),
+                        )
+                      : null,
+                  child: Icon(
+                    icon,
+                    size: 20,
+                    color: private == value ? sky.deep : Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+    return Material(
       key: const Key('wallet-switch'),
-      showSelectedIcon: false,
-      segments: const [
-        ButtonSegment(
-          value: false,
-          label: Text('Keluarga'),
-          icon: Icon(Icons.home_outlined, size: 18),
-        ),
-        ButtonSegment(
-          value: true,
-          label: Text('Pribadi'),
-          icon: Icon(Icons.lock_outline, size: 18),
-        ),
-      ],
-      selected: {private},
-      onSelectionChanged: (s) =>
-          ref.read(privateWalletProvider.notifier).state = s.first,
+      color: sky.deep,
+      shape: const StadiumBorder(),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          side(false, 'Dompet Keluarga', Icons.home_rounded),
+          side(true, 'Dompet Pribadi', Icons.lock_rounded),
+        ],
+      ),
     );
   }
 }
@@ -127,6 +154,11 @@ class AllowanceButton extends ConsumerWidget {
     final isAdmin = ref.watch(sessionProvider).isAdmin;
     return TextButton.icon(
       key: const Key('uang-saku'),
+      style: TextButton.styleFrom(
+        backgroundColor: TetesStyle.cream,
+        foregroundColor: TetesStyle.ink,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+      ),
       onPressed: () => _open(context, ref, isAdmin),
       icon: const Icon(Icons.volunteer_activism_outlined, size: 18),
       label: Text(isAdmin ? 'Ambil uang saku' : 'Catat uang saku'),

@@ -130,7 +130,7 @@ void main() {
     final h = await pumpScreen(t, const HomeShell(),
         textScale: scale, session: _bapak, seed: false);
     expect(find.byKey(const Key('wallet-switch')), findsOneWidget);
-    await t.tap(find.text('Pribadi'));
+    await t.tap(find.byTooltip('Dompet Pribadi'));
     await settleScreen(t, h);
     expect(h.container.read(privateWalletProvider), isTrue);
     expect(find.byKey(const Key('private-start')), findsOneWidget);
@@ -141,11 +141,8 @@ void main() {
     expect(find.text('Rp 500.000'), findsWidgets);
     if (scale == 1.0) await snapshotIfAsked(t, 'pribadi.png');
 
-    await t.scrollUntilVisible(
-      find.byKey(const Key('uang-saku')),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await t.ensureVisible(find.byKey(const Key('uang-saku')));
+    await settleScreen(t, h);
     await t.tap(find.byKey(const Key('uang-saku')));
     await settleScreen(t, h);
     await t.enterText(find.byKey(const Key('uang-saku-amount')), '100000');
@@ -167,9 +164,9 @@ void main() {
       -200,
       scrollable: find.byType(Scrollable).first,
     );
-    await t.ensureVisible(find.text('Keluarga'));
+    await t.ensureVisible(find.byTooltip('Dompet Keluarga'));
     await t.pump();
-    await t.tap(find.text('Keluarga'));
+    await t.tap(find.byTooltip('Dompet Keluarga'));
     await settleScreen(t, h);
     expect(h.container.read(privateWalletProvider), isFalse);
     expect(find.byKey(const Key('private-start')), findsNothing);

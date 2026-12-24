@@ -11,6 +11,8 @@ import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/draft_queue_screen.dart';
 import 'package:nyatet/ui/v2/tokens.dart';
 
+import 'helpers/screen_harness.dart';
+
 /// Regresi audit UI 3 Des 2026: tiap bug yang ditemukan saat mengetuk
 /// tombol satu per satu di 360×760.
 Future<void> _settle(WidgetTester t, [int n = 10]) async {
@@ -53,7 +55,7 @@ Future<(ProviderContainer, AppDatabase)> _boot(
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpScreenHarness();
 
   test('tile ringkas: 12,5 jt bukan 13 jt', () {
     expect(formatShortRupiah(12500000), 'Rp 12,5 jt');
@@ -105,7 +107,7 @@ void main() {
 
   testWidgets('Catat: kategori Masuk tidak muncul saat Keluar', (t) async {
     await _boot(t);
-    await t.tap(find.text('Catat').last);
+    await t.tap(find.byTooltip('Catat'));
     await _settle(t);
     expect(find.text('Gaji'), findsNothing);
     await t.tap(find.text('▲ Masuk'));
@@ -115,7 +117,7 @@ void main() {
 
   testWidgets('Catat: pilihan dari Lainnya terlihat terpilih', (t) async {
     await _boot(t);
-    await t.tap(find.text('Catat').last);
+    await t.tap(find.byTooltip('Catat'));
     await _settle(t);
     await t.tap(find.text('Lainnya'));
     await _settle(t);
@@ -123,6 +125,8 @@ void main() {
     const name = 'Transport';
     await t.scrollUntilVisible(find.text(name), 100,
         scrollable: find.byType(Scrollable).last);
+    await t.ensureVisible(find.text(name));
+    await _settle(t);
     await t.tap(find.text(name));
     await _settle(t);
     expect(

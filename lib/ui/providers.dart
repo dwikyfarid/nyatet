@@ -25,6 +25,7 @@ import '../domain/access_policy.dart';
 import '../domain/allocation_repository.dart';
 import '../domain/onboarding/onboarding_step.dart';
 import '../domain/budget_repository.dart';
+import '../domain/daily_allowance.dart';
 import '../domain/delete_reason.dart';
 import '../domain/edit_history.dart';
 import '../domain/income_average.dart';
@@ -510,6 +511,53 @@ final totalKasActivityProvider = FutureProvider.autoDispose<TotalKasActivity>(
   retry: (_, __) => null,
 );
 
+/// Jatah hari ini beserta belanja hari ini yang dihitung di dalamnya
+/// ([rows] hanya yang boleh dilihat role). Null = belum ada gelas harian.
+final dailyAllowanceProvider = FutureProvider<
+    ({DailyAllowance allowance, int count, List<Transaction> rows})?>(
+  (ref) async {
+    final db = ref.watch(databaseProvider);
+    final policy = ref.watch(accessPolicyProvider);
+    final now = ref.watch(nowProvider)();
+    final cutover = await ref.watch(cutoverProvider.future);
+    if (cutover == null) return null;
+    final glasses = {
+      for (final e in await ref.watch(pocketEntriesProvider.future))
+        if (e.id case CategoryPocket(:final categoryId)
+            when e.isActive &&
+                isDailyGlass(e.name) &&
+                (e.monthAllocation > 0 || e.balance.abs() > 0.005))
+          categoryId: (name: e.name, balance: e.balance),
+    };
+    if (glasses.isEmpty) return null;
+    final today = (await (db.select(db.transactions)
+              ..where((t) => t.isDeleted.equals(false))
+              ..where((t) => t.isPrivate.equals(policy.privateWallet))
+              ..where((t) => t.type.equals(TransactionType.outFlow))
+              ..where((t) => t.goalId.isNull())
+              ..where((t) => t.categoryId.isIn(glasses.keys)))
+            .get())
+        .where((t) =>
+            t.date.year == now.year &&
+            t.date.month == now.month &&
+            t.date.day == now.day &&
+            countsSinceCutover(t, cutover))
+        .toList();
+    return (
+      allowance: DailyAllowance(
+        glasses: glasses.values.toList(),
+        spentToday: today.fold(0, (a, t) => a + t.amount),
+        daysLeft: daysLeftInMonth(now),
+      ),
+      count: today.length,
+      rows: [
+        for (final t in today)
+          if (policy.canView(t).allowed) t,
+      ],
+    );
+  },
+);
+
 /// Kategori + budget + terpakai bulan berjalan (F7/L8).
 /// F15: chip status kategori di L8 (aktif / nonaktif).
 final budgetShowInactiveProvider = StateProvider<bool>((ref) => false);
@@ -538,6 +586,7 @@ List<ProviderOrFamily> get moneyProviders => [
       cashSummaryProvider,
       pocketBalancesProvider,
       pocketEntriesProvider,
+      dailyAllowanceProvider,
       pocketActivityProvider,
       totalKasActivityProvider,
       tuangMovesProvider,
