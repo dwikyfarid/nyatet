@@ -1,10 +1,16 @@
-// ignore: deprecated_member_use
+// ignore_for_file: deprecated_member_use
+import 'package:drift/drift.dart' show BooleanExpressionOperators, OrderingTerm;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../data/database/app_database.dart' show Member, MemberRole;
 import '../../data/remote/family_service.dart';
 import '../providers.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/quick_record.dart';
+import '../widgets/tetes.dart';
+import '../widgets/tetes_controls.dart';
 import 'family_step.dart';
 
 /// Membuka share sheet Android dengan teks; tes menimpanya.
@@ -18,44 +24,154 @@ final shareTextProvider = Provider<Future<void> Function(String)>(
 String inviteShareText(String code) =>
     'Kode gabung Nyatet: $code (berlaku 7 hari, sekali pakai)';
 
-/// Baris Pengaturan (admin): buat kode undangan lalu bagikan.
-class InviteMemberTile extends ConsumerStatefulWidget {
-  const InviteMemberTile({super.key});
+/// Anggota yang masih di keluarga, urut nama.
+final familyMembersProvider = FutureProvider.autoDispose<List<Member>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return (db.select(db.members)
+        ..where((m) => m.status.equals('removed').not())
+        ..orderBy([(m) => OrderingTerm.asc(m.name)]))
+      .get();
+});
+
+/// Kode gabung dalam enam kotak huruf.
+class CodeBoxes extends StatelessWidget {
+  const CodeBoxes(this.code, {super.key, this.empty = kTetesSoft});
+
+  final String code;
+
+  /// Warna kotak yang belum terisi.
+  final Color empty;
 
   @override
-  ConsumerState<InviteMemberTile> createState() => _InviteMemberTileState();
+  Widget build(BuildContext context) => Semantics(
+        container: true,
+        label: 'Kode ${code.split('').join(' ')}',
+        excludeSemantics: true,
+        child: Row(
+          spacing: 6,
+          children: [
+            for (var i = 0; i < 6; i++)
+              Expanded(
+                child: Container(
+                  height: 60,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: i < code.length ? Colors.white : empty,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: FittedBox(
+                    child: Text(
+                      i < code.length ? code[i] : '',
+                      style: TetesStyle.title(28),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 }
 
-class _InviteMemberTileState extends ConsumerState<InviteMemberTile> {
-  bool _busy = false;
+/// Undang anggota (admin): buat kode, bagikan, dan lihat siapa saja di sini.
+class InviteScreen extends ConsumerStatefulWidget {
+  const InviteScreen({super.key});
 
-  Future<void> _invite() async {
-    final service = ref.read(familyServiceProvider);
-    final share = ref.read(shareTextProvider);
-    final messenger = ScaffoldMessenger.of(context);
+  @override
+  ConsumerState<InviteScreen> createState() => _InviteScreenState();
+}
+
+class _InviteScreenState extends ConsumerState<InviteScreen> {
+  bool _busy = false;
+  String? _code;
+
+  Future<void> _create(BuildContext context) async {
+    final recorder = QuickRecorder.of(context);
     setState(() => _busy = true);
-    final InviteResult result;
+    InviteResult? result;
     try {
-      result = await service.createInvite();
+      result = await ref.read(familyServiceProvider).createInvite();
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _code = result?.code;
+        });
+      }
     }
-    final code = result.code;
-    if (code == null) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(
-              familyFailureMessage(result.failure ?? FamilyFailure.unknown))));
-      return;
+    if (result.code == null) {
+      recorder
+          .warn(familyFailureMessage(result.failure ?? FamilyFailure.unknown));
     }
-    await share(inviteShareText(code));
   }
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        leading: const Icon(Icons.person_add_alt_1_outlined),
-        title: const Text('Undang anggota'),
-        subtitle: const Text('Kode 6 huruf, berlaku 7 hari'),
-        enabled: !_busy,
-        onTap: _invite,
-      );
+  Widget build(BuildContext context) {
+    final code = _code;
+    final members = ref.watch(familyMembersProvider).value ?? const <Member>[];
+    return TetesPage(
+      bottom: SafeArea(
+        minimum: const EdgeInsets.all(16),
+        child: Builder(
+          builder: (context) => FilledButton(
+            style: tetesPill(TetesStyle.gold, TetesStyle.ink),
+            onPressed: _busy
+                ? null
+                : code == null
+                    ? () => _create(context)
+                    : () => ref.read(shareTextProvider)(inviteShareText(code)),
+            child: Text(code == null ? 'Buat kode' : 'Bagikan kode'),
+          ),
+        ),
+      ),
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          SkyHeader(
+            title: SkyHeader.heading('Undang'),
+            mood: code == null ? TetesMood.senang : TetesMood.girang,
+            child: Text(
+              'Nyatet lebih seru bareng-bareng',
+              style: TetesStyle.title(22, color: Colors.white),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (code != null) ...[
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: TetesStyle.cream,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Kode gabung', style: TetesStyle.body(15)),
+                        const SizedBox(height: 8),
+                        CodeBoxes(code),
+                        const SizedBox(height: 8),
+                        Text('Berlaku 7 hari, sekali pakai',
+                            style: TetesStyle.body(14)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                if (members.isNotEmpty)
+                  Text('Anggota', style: TetesStyle.title(18)),
+                for (final m in members)
+                  TetesRow(
+                    label: m.name,
+                    value: m.role == MemberRole.admin ? 'Admin' : 'Anggota',
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

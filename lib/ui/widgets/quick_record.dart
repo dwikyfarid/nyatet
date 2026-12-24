@@ -15,6 +15,7 @@ import '../screens/pocket_detail_screen.dart';
 import '../screens/transactions_screen.dart';
 import '../v2/tetes_style.dart';
 import '../v2/tokens.dart';
+import '../v2/tx_avatar.dart';
 import 'hold_button.dart';
 import 'pocket_glass.dart';
 import 'tetes.dart';
@@ -87,6 +88,12 @@ class QuickRecorder {
           await service.undoCreate(policy: policy, id: id);
           await drafts.undoSave(draft.id);
         });
+      });
+
+  Future<void> ignoreDraft(TransactionDraft draft) => _run(() async {
+        final drafts = _container.read(draftRepositoryProvider);
+        await drafts.ignore(draft.id);
+        _done('Diabaikan', undo: () => drafts.undoSave(draft.id));
       });
 
   Future<void> pour(PocketEntry glass, double amount) => _run(() async {
@@ -176,7 +183,7 @@ class QuickRecorder {
       );
 }
 
-void _holdHint(BuildContext context) =>
+void holdHint(BuildContext context) =>
     QuickRecorder.of(context).hint('Tahan sebentar untuk mencatat');
 
 /// Draf notifikasi terbaru di balon ucapan Tetes: tahan = tercatat.
@@ -199,7 +206,7 @@ class DraftBubble extends ConsumerWidget {
       final recorder = QuickRecorder.of(context);
       var id = category?.id;
       if (!transfer && (choose || id == null)) {
-        id = await _pickGlass(context, ref, draft.type);
+        id = await pickGlass(context, ref, draft.type);
         if (id == null) return;
       }
       await recorder.saveDraft(draft, categoryId: id);
@@ -286,7 +293,7 @@ class DraftBubble extends ConsumerWidget {
       fillColor: TetesStyle.goldDeep,
       radius: 25,
       minHeight: 50,
-      onShortTap: () => _holdHint(context),
+      onShortTap: () => holdHint(context),
       onHeld: save,
       child: Text('Tahan', style: TetesStyle.title(17, color: TetesStyle.ink)),
     );
@@ -329,12 +336,14 @@ void openDraftQueue(BuildContext context) => Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => const DraftQueueScreen()),
     );
 
-/// Pilih gelas untuk satu draf; langsung mencatat begitu dipilih.
-Future<String?> _pickGlass(
+/// Pilih gelas (atau sumber uang masuk) menurut [type]; hasilnya id kategori.
+/// [extra] = pilihan tambahan di atas daftar.
+Future<String?> pickGlass(
   BuildContext context,
   WidgetRef ref,
-  String type,
-) async {
+  String type, {
+  (String id, String label)? extra,
+}) async {
   final categories = await ref.read(categoriesProvider.future);
   if (!context.mounted) return null;
   final looks = ref.read(glassLooksProvider);
@@ -345,11 +354,21 @@ Future<String?> _pickGlass(
       child: ListView(
         shrinkWrap: true,
         children: [
+          if (extra case (final id, final label))
+            ListTile(
+              leading: const TxnIcon(type: TransactionType.transfer, size: 36),
+              title: Text(label, style: TetesStyle.body(16, heavy: true)),
+              onTap: () => Navigator.of(sheet).pop(id),
+            ),
           for (final c in categories)
             if (c.type == type)
               ListTile(
-                leading:
-                    VesselIcon.look(looks.glass(c.name), size: 36, level: 0.6),
+                leading: VesselIcon.look(
+                    type == TransactionType.inFlow
+                        ? looks.txn(type, c.name)
+                        : looks.glass(c.name),
+                    size: 36,
+                    level: 0.6),
                 title: Text(c.name, style: TetesStyle.body(16, heavy: true)),
                 onTap: () => Navigator.of(sheet).pop(c.id),
               ),
@@ -416,7 +435,7 @@ class _FrequentChip extends StatelessWidget {
       radius: 18,
       minHeight: 56,
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      onShortTap: () => _holdHint(context),
+      onShortTap: () => holdHint(context),
       onHeld: () async {
         if (!await ensureReadyToRecord(context) || !context.mounted) return;
         await QuickRecorder.of(context).spend(

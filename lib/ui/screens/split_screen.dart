@@ -2,11 +2,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/database/app_database.dart' show TransactionType;
 import '../../domain/pocket/pocket_id.dart';
 import '../format.dart';
 import '../providers.dart';
 import '../v2/state_views.dart';
+import '../v2/tetes_style.dart';
 import '../v2/tokens.dart';
+import '../widgets/number_keypad.dart';
+import '../widgets/quick_record.dart';
+import '../widgets/tetes.dart';
+import '../widgets/tetes_controls.dart';
+import '../widgets/vessel.dart';
 
 /// Membuka layar Bagi. [from] null = bagi dari Belum dibagi; selain itu mode
 /// pindah antar-kantong dari [from]. Selesai saat layar ditutup.
@@ -16,7 +23,7 @@ Future<void> openSplit(
   PocketId? from,
 }) {
   return Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => SplitScreen(from: from)),
+    tetesRoute(context, SplitScreen(from: from)),
   );
 }
 
@@ -79,7 +86,7 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
       var available = balances.unallocated;
       if (from is! Unallocated) {
         available = balances.byPocket[from] ?? 0;
-        _sourceName = names[from] ?? 'Kantong';
+        _sourceName = names[from] ?? 'Gelas';
       }
       if (widget.from == null) {
         final suggested = await repo.suggestedSplit(ref.read(nowProvider)());
@@ -110,7 +117,7 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
     setState(() {
       _error = null;
       var text = (_amounts[id] ?? 0) == 0 ? '' : '${_amounts[id]}';
-      if (key == '⌫') {
+      if (key == kBackspace) {
         text = text.isEmpty ? '' : text.substring(0, text.length - 1);
       } else {
         if (text.isEmpty && key.startsWith('0')) return;
@@ -126,7 +133,9 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
     });
   }
 
-  Future<void> _save() async {
+  Future<void> _save(BuildContext context) async {
+    final recorder = QuickRecorder.of(context);
+    final navigator = Navigator.of(context);
     setState(() {
       _saving = true;
       _error = null;
@@ -140,7 +149,9 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
       await repo.moveManyFrom(policy, _from, targets);
       ref.refreshMoneyProviders();
       if (!mounted) return;
-      Navigator.of(context).pop();
+      recorder.hint('${formatRupiah(_total)} '
+          '${widget.from == null ? 'masuk ke gelas' : 'dipindah'}');
+      navigator.pop();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -152,214 +163,199 @@ class _SplitScreenState extends ConsumerState<SplitScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
     final isAdmin = ref.watch(canManagePocketsProvider);
     final rows = _rows;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.from == null ? 'Bagi uang' : 'Pindah uang'),
-      ),
-      body: !isAdmin
-          ? const Center(child: Text('Hanya admin yang boleh membagi uang'))
-          : _loadError != null
-              ? NyatetErrorSection(
-                  message: 'Kantong gagal dimuat',
-                  onRetry: () {
-                    setState(() => _loadError = null);
-                    _load();
-                  },
-                )
-              : rows == null
-                  ? const NyatetSkeletonCard(height: 160)
-                  : Column(
-                      children: [
-                        _Header(
-                          label: widget.from == null
-                              ? 'Sisa Belum dibagi'
-                              : 'Sisa di $_sourceName',
-                          remaining: _remaining,
-                          tokens: t,
-                        ),
-                        Expanded(
-                          child: ListView(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+    final over = _remaining < 0;
+    return TetesPage(
+      bottom: rows == null || !isAdmin
+          ? null
+          : SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  NumberKeypad(onKey: _tapKey),
+                  const SizedBox(height: 8),
+                  Builder(
+                    builder: (context) => FilledButton(
+                      style: tetesPill(TetesStyle.gold, TetesStyle.ink),
+                      onPressed: _canSave ? () => _save(context) : null,
+                      child: const Text('Simpan'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      body: Column(
+        children: [
+          SkyHeader(
+            title:
+                SkyHeader.heading(widget.from == null ? 'Bagi uang' : 'Pindah'),
+            mascot: false,
+            child: rows == null || !isAdmin
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(children: [
+                      Expanded(
+                          child: Column(
+                        key: const Key('split-remaining'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.from == null
+                                ? 'Sisa Belum dibagi'
+                                : 'Sisa di $_sourceName',
+                            style: TetesStyle.body(15, color: Colors.white),
+                          ),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              formatRupiah(_remaining),
+                              style: TetesStyle.title(30, color: Colors.white),
+                            ),
+                          ),
+                          if (over)
+                            Text(
+                              'Melebihi saldo',
+                              style: TetesStyle.body(15,
+                                  heavy: true, color: TetesStyle.cream),
+                            ),
+                        ],
+                      )),
+                      Tetes(
+                          mood: over ? TetesMood.cemas : TetesMood.senang,
+                          width: 60)
+                    ])),
+          ),
+          Expanded(
+            child: !isAdmin
+                ? const TetesMessage(
+                    title: 'Hanya admin yang boleh membagi uang',
+                    mood: TetesMood.cemas,
+                  )
+                : _loadError != null
+                    ? TetesMessage(
+                        title: 'Gelas gagal dimuat',
+                        mood: TetesMood.cemas,
+                        actions: [
+                          FilledButton(
+                            onPressed: () {
+                              setState(() => _loadError = null);
+                              _load();
+                            },
+                            child: const Text('Coba lagi'),
+                          ),
+                        ],
+                      )
+                    : rows == null
+                        ? const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Align(
+                              alignment: Alignment.topCenter,
+                              child: NyatetSkeletonCard(height: 160),
+                            ),
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                             children: [
+                              if (_error case final error?)
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: Text(
+                                    error,
+                                    style: TetesStyle.body(14,
+                                        color:
+                                            NyatetTokens.of(context).redText),
+                                  ),
+                                ),
                               for (final r in rows)
                                 _PocketRow(
                                   key: Key('split-row-${r.id.encode()}'),
+                                  id: r.id,
                                   name: r.name,
                                   amount: _amounts[r.id] ?? 0,
                                   selected: _selected == r.id,
                                   onTap: () => setState(() => _selected = r.id),
                                 ),
-                              if (_error != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Text(
-                                    _error!,
-                                    style: TextStyle(color: t.redText),
-                                  ),
-                                ),
                             ],
                           ),
-                        ),
-                        _SplitKeypad(
-                          onKey: _tapKey,
-                          onSave: _canSave ? _save : null,
-                        ),
-                      ],
-                    ),
-    );
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.label,
-    required this.remaining,
-    required this.tokens,
-  });
-
-  final String label;
-  final double remaining;
-  final NyatetTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    final over = remaining < 0;
-    return Container(
-      key: const Key('split-remaining'),
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: over ? tokens.redBg : tokens.divider,
-        borderRadius: BorderRadius.circular(tokens.radius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(color: tokens.label)),
-          Text(
-            formatRupiah(remaining),
-            style: TextStyle(
-              fontSize: tokens.heroSize,
-              fontWeight: FontWeight.w700,
-              color: over ? tokens.redText : null,
-            ),
           ),
-          if (over)
-            Text('Melebihi saldo', style: TextStyle(color: tokens.redText)),
         ],
       ),
     );
   }
 }
 
-class _PocketRow extends StatelessWidget {
+class _PocketRow extends ConsumerWidget {
   const _PocketRow({
     super.key,
+    required this.id,
     required this.name,
     required this.amount,
     required this.selected,
     required this.onTap,
   });
 
+  final PocketId id;
   final String name;
   final int amount;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final looks = ref.watch(glassLooksProvider);
+    final look = switch (id) {
+      GoalPocket() => GlassLooks.wish(name),
+      CategoryPocket() => looks.glass(name),
+      _ => looks.txn(TransactionType.inFlow, null),
+    };
     return Semantics(
       button: true,
       selected: selected,
-      label: 'Kantong $name, ${formatRupiah(amount)}',
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(t.radius),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          margin: const EdgeInsets.symmetric(vertical: 3),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(t.radius),
-            border: Border.all(
-              color: selected ? t.primary : t.divider,
-              width: selected ? 2 : 1,
-            ),
+      label: 'Gelas $name, ${formatRupiah(amount)}',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Material(
+          color: selected ? look.soft : Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: selected
+                ? BorderSide(color: look.dark, width: 3)
+                : const BorderSide(color: TetesStyle.line, width: 2),
           ),
-          child: Row(
-            children: [
-              Expanded(child: Text(name)),
-              const SizedBox(width: 8),
-              Text(
-                formatRupiah(amount),
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SplitKeypad extends StatelessWidget {
-  const _SplitKeypad({required this.onKey, required this.onSave});
-
-  final ValueChanged<String> onKey;
-  final VoidCallback? onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget key(String k) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(3),
-            child: Semantics(
-              button: true,
-              label: 'Tombol $k',
-              child: SizedBox(
-                height: 48,
-                child: OutlinedButton(
-                  onPressed: () => onKey(k),
-                  child: Text(k),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 58),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: Row(
+                  children: [
+                    VesselIcon.look(look,
+                        size: 40, level: amount > 0 ? 0.75 : 0.2),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child:
+                          Text(name, style: TetesStyle.body(16, heavy: true)),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      formatRupiah(amount),
+                      style: TetesStyle.title(17,
+                          color: amount > 0 ? null : TetesStyle.grey),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-        );
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Column(
-          children: [
-            for (final row in const [
-              ['1', '2', '3', '⌫'],
-              ['4', '5', '6', '000'],
-              ['7', '8', '9', '00'],
-              ['0'],
-            ])
-              Row(
-                children: [
-                  for (final k in row) key(k),
-                  for (var i = row.length; i < 4; i++)
-                    const Expanded(child: SizedBox()),
-                ],
-              ),
-            const SizedBox(height: 4),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: FilledButton(
-                onPressed: onSave,
-                child: const Text('Simpan'),
-              ),
-            ),
-          ],
         ),
       ),
     );

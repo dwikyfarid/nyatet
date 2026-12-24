@@ -523,3 +523,131 @@ class TetesChoices extends StatelessWidget {
           ),
         );
 }
+
+/// Satu baris pengaturan atau isian: nama di kiri, nilainya di kanan.
+class TetesRow extends StatelessWidget {
+  const TetesRow({
+    super.key,
+    required this.label,
+    this.value,
+    this.leading,
+    this.trailing,
+    this.valueColor,
+    this.labelColor,
+    this.strong = false,
+    this.onTap,
+  });
+
+  final String label;
+  final String? value;
+  final Widget? leading;
+
+  /// Pengganti tanda panah di ujung kanan.
+  final Widget? trailing;
+  final Color? valueColor;
+  final Color? labelColor;
+
+  /// true = nilainya yang utama (isi nota), bukan namanya.
+  final bool strong;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final end =
+        trailing ?? (onTap == null ? null : const Icon(Icons.chevron_right));
+    return Semantics(
+      button: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: const BoxDecoration(
+            border:
+                Border(bottom: BorderSide(color: TetesStyle.line, width: 2)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TetesStyle.body(
+                    strong ? 14 : 16,
+                    heavy: !strong,
+                    color: labelColor ??
+                        (strong ? TetesStyle.grey : TetesStyle.ink),
+                  ),
+                ),
+              ),
+              if (leading case final icon?) ...[
+                icon,
+                const SizedBox(width: 8),
+              ],
+              if (value case final text?)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.sizeOf(context).width * 0.5,
+                  ),
+                  child: Text(
+                    text,
+                    textAlign: TextAlign.end,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: strong
+                        ? TetesStyle.title(17,
+                            color: valueColor ?? TetesStyle.ink)
+                        : TetesStyle.body(14,
+                            color: valueColor ?? TetesStyle.grey),
+                  ),
+                ),
+              if (end != null) ...[const SizedBox(width: 6), end],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Layar kosong, memuat, atau gagal: Tetes besar dan satu kalimat.
+class TetesMessage extends StatelessWidget {
+  const TetesMessage({
+    super.key,
+    required this.title,
+    this.text,
+    this.mood = TetesMood.senang,
+    this.actions = const [],
+  });
+
+  final String title;
+  final String? text;
+  final TetesMood mood;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(child: Tetes(mood: mood)),
+              const SizedBox(height: 18),
+              Text(title,
+                  textAlign: TextAlign.center, style: TetesStyle.title(24)),
+              if (text case final more?) ...[
+                const SizedBox(height: 4),
+                Text(
+                  more,
+                  textAlign: TextAlign.center,
+                  style: TetesStyle.body(15, color: TetesStyle.grey),
+                ),
+              ],
+              if (actions.isNotEmpty) const SizedBox(height: 20),
+              for (final a in actions) ...[a, const SizedBox(height: 6)],
+            ],
+          ),
+        ),
+      );
+}

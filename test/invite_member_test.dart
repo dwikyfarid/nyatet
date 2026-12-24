@@ -35,6 +35,11 @@ void main() {
         ]);
     await t.tap(find.text('Undang anggota'));
     await settleScreen(t, h);
+    await t.tap(find.text('Buat kode'));
+    await settleScreen(t, h);
+    expect(shared, isEmpty);
+    await t.tap(find.text('Bagikan kode'));
+    await settleScreen(t, h);
     expect(
         shared, ['Kode gabung Nyatet: ABC234 (berlaku 7 hari, sekali pakai)']);
   });
@@ -62,6 +67,8 @@ void main() {
           shareTextProvider.overrideWithValue((text) async => shared.add(text)),
         ]);
     await t.tap(find.text('Undang anggota'));
+    await settleScreen(t, h);
+    await t.tap(find.text('Buat kode'));
     await settleScreen(t, h);
     expect(shared, isEmpty);
     expect(find.text('Tidak ada internet. Coba lagi.'), findsOneWidget);

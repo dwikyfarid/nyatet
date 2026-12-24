@@ -138,8 +138,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Cek update sekarang'), findsNothing);
-    expect(find.textContaining('Terakhir dicek'), findsNothing);
+    expect(find.text('Cek pembaruan'), findsNothing);
+    expect(find.textContaining('Dicek'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
