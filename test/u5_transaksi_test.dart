@@ -10,6 +10,8 @@ import 'package:nyatet/ui/providers.dart';
 import 'package:nyatet/ui/screens/global_search_screen.dart';
 import 'package:nyatet/ui/screens/transactions_screen.dart';
 
+import 'helpers/screen_harness.dart';
+
 Transaction _tx(String type, double amount, DateTime date) => Transaction(
       id: '$type$amount',
       date: date,
@@ -31,7 +33,7 @@ Future<void> _settle(WidgetTester t) async {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpScreenHarness();
 
   test('header hari: Hari ini / Kemarin / tanggal saja', () {
     final now = DateTime(2026, 11, 28, 10);
@@ -76,7 +78,7 @@ void main() {
     expect(both.every((t) => t.memberEmail.contains('anak')), isTrue);
   });
 
-  testWidgets('daftar dikelompokkan per hari, ringkasan ▲/▼ buka sheet',
+  testWidgets('daftar dikelompokkan per hari, ketuk total = asal angkanya',
       (t) async {
     t.view.physicalSize = const Size(360 * 3, 760 * 3);
     t.view.devicePixelRatio = 3;
@@ -96,7 +98,8 @@ void main() {
 
     await t.tap(find.byKey(const Key('tx-result-summary')));
     await _settle(t);
-    expect(find.text('Buka di Transaksi'), findsOneWidget);
+    expect(find.textContaining('Keluar · '), findsOneWidget);
+    expect(find.text('Buka di Transaksi'), findsNothing);
   });
 
   testWidgets('0 hasil cari → Cari di semua membuka cari global', (t) async {

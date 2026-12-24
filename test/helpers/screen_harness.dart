@@ -225,3 +225,23 @@ void testWidgetsScaled(
     if (skip != null) debugPrint('SKIP $name @ skala $s: $skip');
   }
 }
+
+/// Tekan tombol angka di layar Catat.
+Future<void> tapDigits(WidgetTester t, List<String> keys) async {
+  for (final k in keys) {
+    await t.tap(find.byKey(Key('angka-$k')));
+    await t.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// Tahan "Tahan untuk simpan" di layar Catat sampai tersimpan.
+Future<void> holdToSave(WidgetTester t) async {
+  final press =
+      await t.startGesture(t.getCenter(find.byKey(const Key('catat-simpan'))));
+  // Bingkai pertama memulai animasi, bingkai berikutnya melewatinya.
+  await t.pump();
+  await t.pump(const Duration(milliseconds: 120));
+  await t.pump(const Duration(milliseconds: 600));
+  await press.up();
+  await t.pump();
+}

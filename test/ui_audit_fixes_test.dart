@@ -8,6 +8,7 @@ import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/format.dart';
 import 'package:nyatet/ui/onboarding/onboarding_flow.dart';
 import 'package:nyatet/ui/providers.dart';
+import 'package:nyatet/ui/widgets/tetes_controls.dart';
 import 'package:nyatet/ui/screens/draft_queue_screen.dart';
 import 'package:nyatet/ui/v2/tokens.dart';
 
@@ -92,10 +93,10 @@ void main() {
     final last = (cats..sort((a, b) => a.name.compareTo(b.name))).last;
     c.read(homeTabProvider.notifier).state = 1;
     await _settle(t);
-    await t.tap(find.textContaining('Filter').first);
+    await t.tap(find.byKey(const Key('tx-filter')));
     await _settle(t);
     expect(t.takeException(), isNull); // panel tidak overflow
-    final chip = find.widgetWithText(ChoiceChip, last.name);
+    final chip = find.widgetWithText(TetesChip, last.name);
     await t.ensureVisible(chip);
     await t.tap(chip);
     await _settle(t);
@@ -110,28 +111,23 @@ void main() {
     await t.tap(find.byTooltip('Catat'));
     await _settle(t);
     expect(find.text('Gaji'), findsNothing);
-    await t.tap(find.text('▲ Masuk'));
+    await t.tap(find.byKey(const Key('catat-jenis-Masuk')));
     await _settle(t);
     expect(find.text('Gaji'), findsOneWidget);
   });
 
-  testWidgets('Catat: pilihan dari Lainnya terlihat terpilih', (t) async {
+  testWidgets('Catat: gelas di luar layar bisa digeser dan dipilih', (t) async {
     await _boot(t);
     await t.tap(find.byTooltip('Catat'));
     await _settle(t);
-    await t.tap(find.text('Lainnya'));
-    await _settle(t);
-    // Transport tidak masuk 7 kategori pertama grid.
     const name = 'Transport';
-    await t.scrollUntilVisible(find.text(name), 100,
-        scrollable: find.byType(Scrollable).last);
     await t.ensureVisible(find.text(name));
     await _settle(t);
     await t.tap(find.text(name));
     await _settle(t);
     expect(
       find.byWidgetPredicate((w) =>
-          w is Semantics && w.properties.label == 'Kategori $name, terpilih'),
+          w is Semantics && w.properties.label == 'Gelas $name, terpilih'),
       findsOneWidget,
     );
   });

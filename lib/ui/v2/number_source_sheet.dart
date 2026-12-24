@@ -16,7 +16,7 @@ class NumberSourceData {
     required this.count,
     required this.rangeLabel,
     required this.topRows,
-    required this.onOpenTransactions,
+    this.onOpenTransactions,
   });
 
   final String title;
@@ -30,7 +30,9 @@ class NumberSourceData {
 
   /// Pasangan (judul baris, nominal) maksimal 5.
   final List<(String, double)> topRows;
-  final VoidCallback onOpenTransactions;
+
+  /// null = tanpa tombol (sheet dibuka dari Transaksi sendiri).
+  final VoidCallback? onOpenTransactions;
 }
 
 Future<void> showNumberSourceSheet(
@@ -43,7 +45,7 @@ Future<void> showNumberSourceSheet(
     showDragHandle: true,
     isScrollControlled: true,
     builder: (ctx) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -79,7 +81,8 @@ Future<void> showNumberSourceSheet(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(line.$1),
+                          Expanded(child: Text(line.$1)),
+                          const SizedBox(width: 8),
                           Text(formatRupiah(line.$2)),
                         ],
                       ),
@@ -104,17 +107,19 @@ Future<void> showNumberSourceSheet(
                   ],
                 ),
               ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () {
-                  Navigator.of(ctx).pop();
-                  data.onOpenTransactions();
-                },
-                child: const Text('Buka di Transaksi'),
+            if (data.onOpenTransactions case final open?) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    open();
+                  },
+                  child: const Text('Buka di Transaksi'),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),

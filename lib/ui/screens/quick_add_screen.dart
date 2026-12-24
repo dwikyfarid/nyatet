@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,11 +13,19 @@ import '../format.dart';
 import '../providers.dart';
 import '../v2/date_field.dart';
 import '../v2/state_views.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/hold_button.dart';
+import '../widgets/pocket_glass.dart' show glassAmount;
+import '../widgets/quick_record.dart';
+import '../widgets/tetes.dart';
+import '../widgets/tetes_controls.dart';
+import '../widgets/vessel.dart';
 import 'receipt_scan_screen.dart';
 import 'split_screen.dart';
 
-/// U3 — Catat (D-18/D-66): keypad sendiri, grid kategori 4×2, area field
-/// bisa digulir, keypad + Simpan freeze. Target ketuk ≥48dp.
+/// U3 — Catat (D-18/D-66): keypad sendiri, gelas digeser menyamping, area
+/// isian bisa digulir, keypad + simpan tetap di bawah. Ditutup dengan
+/// [SavedEntry] bila ada yang tercatat.
 class QuickAddScreen extends ConsumerStatefulWidget {
   const QuickAddScreen({super.key, this.initialCategoryId});
 
@@ -32,58 +42,38 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
   late String? _categoryId = widget.initialCategoryId;
   bool _fromGoal = false;
   String? _goalId;
-  DateTime _date = DateTime.now();
+  late DateTime _date = ref.read(nowProvider)();
   String _memberEmail = '';
   final _noteController = TextEditingController();
   bool _saving = false;
   String? _error;
 
+  /// Sudah tercatat: layar "Glek!" tampil sebentar, lalu layar ini ditutup.
+  SavedEntry? _done;
+  Timer? _leaving;
+
+  static const Duration _doneFor = Duration(milliseconds: 1300);
+
   @override
   void dispose() {
+    _leaving?.cancel();
     _noteController.dispose();
     super.dispose();
   }
 
-  double get _value {
-    if (_amount.isEmpty) return 0;
-    final normalized = _amount.replaceAll('.', '').replaceAll(',', '.');
-    return double.tryParse(normalized) ?? 0;
-  }
-
-  String get _display {
-    if (_amount.isEmpty) return 'Rp 0';
-    final parts = _amount.split(',');
-    final intPart = parts.first;
-    final buffer = StringBuffer();
-    for (var i = 0; i < intPart.length; i++) {
-      if (i > 0 && (intPart.length - i) % 3 == 0) buffer.write('.');
-      buffer.write(intPart[i]);
-    }
-    return 'Rp ${buffer.toString()}${parts.length > 1 ? ',${parts[1]}' : ''}';
-  }
+  double get _value => double.tryParse(_amount) ?? 0;
 
   void _tapKey(String key) {
     setState(() {
       _error = null;
-      if (key == '⌫') {
+      if (key == _backspace) {
         if (_amount.isNotEmpty) {
           _amount = _amount.substring(0, _amount.length - 1);
         }
-      } else if (key == ',') {
-        if (!_amount.contains(',')) {
-          _amount = _amount.isEmpty ? '0,' : '$_amount,';
-        }
-      } else {
-        final decimal = _amount.contains(',');
-        if (decimal) {
-          final decimals = _amount.split(',').last;
-          if (decimals.length >= 2) return;
-        }
-        if (_amount.replaceAll('.', '').replaceAll(',', '').length >= 11) {
-          return;
-        }
-        _amount += key;
+        return;
       }
+      final next = (_amount + key).replaceFirst(RegExp('^0+'), '');
+      if (next.length <= 11) _amount = next;
     });
   }
 
@@ -102,7 +92,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     });
     try {
       final policy = ref.read(accessPolicyProvider);
-      await ref.read(transactionServiceProvider).createManual(
+      final id = await ref.read(transactionServiceProvider).createManual(
             policy: policy,
             date: _date,
             type: _type,
@@ -116,12 +106,14 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           );
       ref.refreshMoneyProviders();
       if (!mounted) return;
+      final text = '$_entryName ${glassAmount(_value)} tercatat';
       // Admin yang mencatat pemasukan langsung diajak membagi uangnya, kecuali
       // kantong belum dimulai (cutover belum diset). Transaksi sudah tersimpan:
       // kegagalan langkah bagi tidak boleh membuka Simpan lagi (duplikat).
       final navigator = Navigator.of(context);
+      var openSplitAfter = false;
       try {
-        final openSplitAfter = _type == TransactionType.inFlow &&
+        openSplitAfter = _type == TransactionType.inFlow &&
             policy.canManagePockets &&
             await ref.read(familySettingsProvider).cutover() != null;
         if (mounted && openSplitAfter) {
@@ -131,7 +123,10 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
         // Abaikan: pembagian bisa dibuka lagi dari Kantong.
       }
       if (!mounted) return;
-      navigator.pop(true);
+      // Uangnya sudah dibagi ke gelas: "Batal" sesaat tidak lagi aman.
+      if (openSplitAfter) return navigator.pop(SavedEntry(text));
+      setState(() => _done = SavedEntry(text, id: id));
+      _leaving = Timer(_doneFor, _leave);
     } on AccessDenied catch (e) {
       setState(() {
         _error = e.reason;
@@ -150,13 +145,29 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     }
   }
 
+  void _leave() {
+    _leaving?.cancel();
+    if (mounted) Navigator.of(context).pop(_done);
+  }
+
+  /// Nama catatan ini di kabar "tercatat": gelasnya, atau jenisnya.
+  String get _entryName =>
+      ref
+          .read(categoriesProvider)
+          .value
+          ?.where((c) => c.id == _categoryId)
+          .firstOrNull
+          ?.name ??
+      labelTipe(_type);
+
   /// Spec UI v2 §6.1: pilih Kamera/Galeri → layar "Hasil baca nota".
   /// Foto ulang = pilih lagi; Simpan = Catat ikut tertutup; Isi manual =
   /// tetap di Catat.
-  Future<void> _scanReceipt() async {
+  Future<void> _scanReceipt(BuildContext themed) async {
     while (mounted) {
+      if (!themed.mounted) return;
       final source = await showModalBottomSheet<ImageSource>(
-        context: context,
+        context: themed,
         showDragHandle: true,
         builder: (ctx) => SafeArea(
           child: Column(
@@ -176,7 +187,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
           ),
         ),
       );
-      if (source == null || !mounted) return;
+      if (source == null || !mounted || !themed.mounted) return;
       final picked = await ImagePicker().pickImage(
         source: source,
         imageQuality: 90,
@@ -191,7 +202,9 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
       );
       if (!mounted) return;
       if (outcome == ReceiptScanOutcome.retake) continue;
-      if (outcome == ReceiptScanOutcome.saved) Navigator.of(context).pop(true);
+      if (outcome == ReceiptScanOutcome.saved) {
+        Navigator.of(context).pop(const SavedEntry('Nota tercatat'));
+      }
       return;
     }
   }
@@ -203,12 +216,13 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     ];
     if (goals.isEmpty) return const SizedBox.shrink();
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SwitchListTile(
           key: const Key('catat-dari-tujuan'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Dari kantong tujuan'),
+          contentPadding: const EdgeInsetsDirectional.only(start: 4),
+          dense: true,
+          title: Text('Dari wishlist', style: TetesStyle.body(14, heavy: true)),
           value: _fromGoal,
           onChanged: (v) => setState(() {
             _fromGoal = v;
@@ -220,16 +234,15 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
             key: const Key('catat-pilih-tujuan'),
             isExpanded: true,
             initialValue: _goalId,
-            decoration: const InputDecoration(
-              labelText: 'Pilih tujuan',
-              border: OutlineInputBorder(),
-            ),
+            decoration: tetesInput('Pilih wishlist'),
             items: [
               for (final p in goals)
                 DropdownMenuItem(
                   value: p.goal.id,
                   child: Text(
                     '${p.goal.name} · ${formatRupiah(p.collected)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
             ],
@@ -239,7 +252,7 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     );
   }
 
-  /// "Dari kantong tujuan": hanya admin, Keluar, dan kantong sudah dimulai.
+  /// "Dari wishlist": hanya admin, Keluar, dan kantong sudah dimulai.
   bool get _showGoalPocket =>
       _type == TransactionType.outFlow &&
       ref.read(sessionProvider).isAdmin &&
@@ -251,125 +264,256 @@ class _QuickAddScreenState extends ConsumerState<QuickAddScreen> {
     final session = ref.watch(sessionProvider);
     ref.watch(cutoverProvider);
     if (_memberEmail.isEmpty) _memberEmail = session.email;
-    final categories = ref.watch(categoriesProvider);
+    // Papan ketik sistem terbuka (catatan): keypad angka memberi tempat.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final done = _done;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Catat'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Tooltip(
-              message:
-                  'Foto nota / kwitansi, OCR mengisi nominal, tanggal, merchant',
-              child: ActionChip(
+    return PopScope(
+      canPop: done == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: TetesPage(
+        top: done == null ? Colors.white : null,
+        body: done != null
+            ? _Glek(text: done.text, onTap: _leave)
+            : Builder(
+                builder: (context) => Column(
+                  children: [
+                    _bar(context),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, box) => SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: ConstrainedBox(
+                            constraints:
+                                BoxConstraints(minHeight: box.maxHeight),
+                            child: IntrinsicHeight(child: _fields()),
+                          ),
+                        ),
+                      ),
+                    ),
+                    SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (!typing) _Keypad(onKey: _tapKey),
+                            const SizedBox(height: 8),
+                            _saveButton(context),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _bar(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 60),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 4, end: 12),
+          child: Row(
+            children: [
+              const BackButton(),
+              Expanded(
+                child: Text('Catat', style: TetesStyle.title(24)),
+              ),
+              FilledButton.icon(
                 key: const Key('catat-foto-nota'),
-                avatar: const Icon(Icons.photo_camera_outlined, size: 18),
+                style: FilledButton.styleFrom(
+                  backgroundColor: TetesStyle.cream,
+                  minimumSize: const Size(48, 46),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  textStyle: TetesStyle.body(14, heavy: true),
+                ),
+                onPressed: () => _scanReceipt(context),
+                icon: const Icon(Icons.photo_camera_outlined, size: 20),
                 label: const Text('Foto nota'),
-                onPressed: _scanReceipt,
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _fields() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TetesSegments<String>(
+            keyPrefix: 'catat-jenis',
+            items: const [
+              (TransactionType.outFlow, 'Keluar'),
+              (TransactionType.inFlow, 'Masuk'),
+              (TransactionType.transfer, 'Pindah'),
+            ],
+            value: _type,
+            onChanged: (v) => setState(() {
+              if (v == _type) return;
+              _type = v;
+              _error = null;
+              // Kategori jenis lain tidak berlaku lagi.
+              _categoryId = null;
+              _fromGoal = false;
+              _goalId = null;
+            }),
+          ),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: _short ? 60 : 92),
+              child: _amountRow(),
+            ),
+          ),
+          if (_error case final error?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                error,
+                textAlign: TextAlign.center,
+                style: TetesStyle.body(
+                  15,
+                  heavy: true,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+              ),
+            ),
+          // Pindah antar-rekening sendiri tidak berkategori.
+          if (_type != TransactionType.transfer)
+            ref.watch(categoriesProvider).when(
+                  loading: () => const NyatetSkeletonCard(height: 88),
+                  error: (e, _) => NyatetErrorSection(
+                    message: 'Gelas gagal dimuat',
+                    onRetry: () => ref.invalidate(categoriesProvider),
+                  ),
+                  data: (list) => _GlassStrip(
+                    // Hanya kategori sesuai jenis (Gaji tidak di Keluar).
+                    categories: _mostUsedFirst([
+                      for (final c in list)
+                        if (c.type == _type) c,
+                    ]),
+                    selected: _categoryId,
+                    onSelected: (id) => setState(() => _categoryId = id),
+                  ),
+                ),
+          if (_showGoalPocket) _goalPocketSection(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              children: [
+                NyatetDateField(
+                  label: 'Tanggal transaksi',
+                  value: _date,
+                  onPicked: (picked) => setState(() {
+                    // Hari ini tetap memakai jam sekarang.
+                    final now = ref.read(nowProvider)();
+                    _date = DateUtils.isSameDay(picked, now) ? now : picked;
+                  }),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F3FB),
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Text(
+                      DateUtils.isSameDay(_date, ref.read(nowProvider)())
+                          ? 'Hari ini'
+                          : NyatetDateField.display(_date),
+                      style: TetesStyle.body(14, heavy: true),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _noteController,
+                    style: TetesStyle.body(16),
+                    decoration: tetesInput('Catatan'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+
+  /// Yang paling sering dicatat di depan; sisanya urutan semula.
+  List<Category> _mostUsedFirst(List<Category> list) {
+    final uses = <String, int>{};
+    for (final t in ref.watch(recordHistoryProvider).value ?? const []) {
+      if (t.categoryId case final String id) uses[id] = (uses[id] ?? 0) + 1;
+    }
+    int count(Category c) => uses[c.id] ?? 0;
+    return [
+      for (final (_, c) in list.indexed.toList()
+        ..sort((a, b) {
+          final byUse = count(b.$2).compareTo(count(a.$2));
+          return byUse != 0 ? byUse : a.$1.compareTo(b.$1);
+        }))
+        c,
+    ];
+  }
+
+  /// HP pendek: jarak dirapatkan supaya gelas tetap terlihat.
+  bool get _short => MediaQuery.sizeOf(context).height < 700;
+
+  Widget _amountRow() => Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Tetes(
+            mood: _error != null
+                ? TetesMood.cemas
+                : _value > 0
+                    ? TetesMood.senang
+                    : TetesMood.tidur,
+            width: _short ? 48 : 70,
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatRupiah(_value),
+                key: const Key('quick-add-amount'),
+                maxLines: 1,
+                softWrap: false,
+                style: TetesStyle.title(42),
               ),
             ),
           ),
         ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              children: [
-                Text(
-                  _display,
-                  key: const Key('quick-add-amount'),
-                  style: const TextStyle(
-                    fontSize: 34,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 48,
-                  child: SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(
-                          value: TransactionType.outFlow,
-                          label: Text('▼ Keluar')),
-                      ButtonSegment(
-                          value: TransactionType.inFlow,
-                          label: Text('▲ Masuk')),
-                      ButtonSegment(
-                          value: TransactionType.transfer,
-                          label: Text('⇄ Transfer')),
-                    ],
-                    selected: {_type},
-                    onSelectionChanged: (v) => setState(() {
-                      _type = v.first;
-                      // Kategori jenis lain tidak berlaku lagi.
-                      _categoryId = null;
-                      _fromGoal = false;
-                      _goalId = null;
-                    }),
-                  ),
-                ),
-                if (_showGoalPocket) _goalPocketSection(),
-                // Transfer antar-rekening sendiri tidak berkategori.
-                if (_type != TransactionType.transfer) ...[
-                  const SizedBox(height: 12),
-                  Text('Kategori',
-                      style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 8),
-                  categories.when(
-                    loading: () => const NyatetSkeletonCard(height: 120),
-                    error: (e, _) => NyatetErrorSection(
-                      message: 'Kategori gagal dimuat',
-                      onRetry: () => ref.invalidate(categoriesProvider),
-                    ),
-                    data: (list) => _CategoryGrid(
-                      // Hanya kategori sesuai jenis (Gaji tidak muncul di Keluar).
-                      categories: [
-                        for (final c in list)
-                          if (c.type == _type) c,
-                      ],
-                      selected: _categoryId,
-                      onSelected: (id) => setState(() => _categoryId = id),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                NyatetDateField(
-                  label: 'Tanggal transaksi',
-                  value: _date,
-                  onPicked: (picked) => setState(() => _date = picked),
-                ),
-                TextField(
-                  controller: _noteController,
-                  decoration: const InputDecoration(
-                    labelText: 'Catatan (opsional)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _error!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ),
-              ],
-            ),
+      );
+
+  Widget _saveButton(BuildContext context) => AnimatedOpacity(
+        opacity: _value > 0 ? 1 : 0.45,
+        duration: const Duration(milliseconds: 150),
+        child: HoldButton(
+          key: const Key('catat-simpan'),
+          semanticLabel: 'Simpan ${labelTipe(_type)} ${formatRupiah(_value)}',
+          color: TetesStyle.gold,
+          fillColor: TetesStyle.goldDeep,
+          radius: 28,
+          minHeight: 56,
+          onHeld: () async {
+            if (!_saving) await _save();
+          },
+          child: Text(
+            'Tahan untuk simpan',
+            style: TetesStyle.title(18, color: TetesStyle.ink),
           ),
-          _Keypad(onKey: _tapKey, onSave: _saving ? null : _save),
-        ],
-      ),
-    );
-  }
+        ),
+      );
 }
 
-class _CategoryGrid extends StatelessWidget {
-  const _CategoryGrid({
+/// Gelas berjajar, digeser menyamping; yang terpilih dibawa ke pandangan.
+class _GlassStrip extends StatefulWidget {
+  const _GlassStrip({
     required this.categories,
     required this.selected,
     required this.onSelected,
@@ -380,95 +524,102 @@ class _CategoryGrid extends StatelessWidget {
   final ValueChanged<String> onSelected;
 
   @override
+  State<_GlassStrip> createState() => _GlassStripState();
+}
+
+class _GlassStripState extends State<_GlassStrip> {
+  final _selectedKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    // Dibuka dari gelas: gelas itu bisa berada di luar layar.
+    if (widget.selected == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _selectedKey.currentContext;
+      if (target != null) Scrollable.ensureVisible(target, alignment: 0.5);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final visible = categories.take(7).toList();
-    // Pilihan dari "Lainnya" yang tidak ada di grid tetap terlihat terpilih.
-    final extra = categories
-        .where((c) => c.id == selected && !visible.contains(c))
-        .firstOrNull;
-    return Column(
-      children: [
-        GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 1.25,
-          children: [
-            for (final c in visible)
-              _CategoryCell(
-                label: c.name,
-                selected: selected == c.id,
-                onTap: () => onSelected(c.id),
+    final scale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.3);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 4,
+        children: [
+          for (final c in widget.categories)
+            KeyedSubtree(
+              key: c.id == widget.selected ? _selectedKey : ValueKey(c.id),
+              child: _GlassChoice(
+                name: c.name,
+                vessel: Vessel.forTxn(c.type, c.name),
+                width: 88 * scale,
+                selected: c.id == widget.selected,
+                onTap: () => widget.onSelected(c.id),
               ),
-            _CategoryCell(
-              label: extra?.name ?? 'Lainnya',
-              selected: extra != null,
-              onTap: () async {
-                final picked = await showModalBottomSheet<Category>(
-                  context: context,
-                  showDragHandle: true,
-                  builder: (_) => ListView(
-                    children: [
-                      for (final c in categories)
-                        ListTile(
-                          minVerticalPadding: 16,
-                          title: Text(c.name),
-                          onTap: () => Navigator.of(ctxOrNull(context)).pop(c),
-                        ),
-                    ],
-                  ),
-                );
-                if (picked != null) onSelected(picked.id);
-              },
             ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// Helper kecil agar tidak bergantung pada context di dalam builder sheet.
-BuildContext ctxOrNull(BuildContext context) => context;
-
-class _CategoryCell extends StatelessWidget {
-  const _CategoryCell({
-    required this.label,
+class _GlassChoice extends StatelessWidget {
+  const _GlassChoice({
+    required this.name,
+    required this.vessel,
+    required this.width,
     required this.selected,
     required this.onTap,
   });
 
-  final String label;
+  final String name;
+  final Vessel vessel;
+  final double width;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Kategori $label${selected ? ', terpilih' : ''}',
+      label: 'Gelas $name${selected ? ', terpilih' : ''}',
       button: true,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).dividerColor,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: selected ? vessel.soft : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: selected
+              ? BorderSide(color: vessel.dark, width: 3)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: width,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(4, 8, 4, 7),
+              child: Column(
+                children: [
+                  VesselIcon(vessel, size: 50, level: selected ? 0.75 : 0.45),
+                  const SizedBox(height: 3),
+                  Text(
+                    // Nama gabungan boleh patah di garis miringnya.
+                    name.replaceAll('/', '/\u200B'),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TetesStyle.body(13, heavy: selected),
+                  ),
+                ],
+              ),
             ),
-          ),
-          alignment: Alignment.center,
-          padding: const EdgeInsets.all(4),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
           ),
         ),
       ),
@@ -476,63 +627,116 @@ class _CategoryCell extends StatelessWidget {
   }
 }
 
+const String _backspace = '⌫';
+
 class _Keypad extends StatelessWidget {
-  const _Keypad({required this.onKey, required this.onSave});
+  const _Keypad({required this.onKey});
 
   final ValueChanged<String> onKey;
-  final VoidCallback? onSave;
 
   @override
   Widget build(BuildContext context) {
-    Widget key(String k) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.all(3),
-            child: Semantics(
-              button: true,
-              label: 'Tombol $k',
-              child: SizedBox(
-                height: 52,
-                child: OutlinedButton(
-                  onPressed: () => onKey(k),
-                  child: Text(k),
+    // HP pendek: tombol sedikit lebih rendah, tetap ≥48dp.
+    final height = MediaQuery.sizeOf(context).height < 700 ? 48.0 : 54.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 8,
+      children: [
+        for (final row in const [
+          ['1', '2', '3'],
+          ['4', '5', '6'],
+          ['7', '8', '9'],
+          ['000', '0', _backspace],
+        ])
+          Row(
+            spacing: 8,
+            children: [
+              for (final k in row)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    label: k == _backspace ? 'Hapus angka' : k,
+                    excludeSemantics: true,
+                    onTap: () => onKey(k),
+                    child: Material(
+                      key: Key('angka-$k'),
+                      color: const Color(0xFFF1F3FB),
+                      borderRadius: BorderRadius.circular(20),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => onKey(k),
+                        child: SizedBox(
+                          height: height,
+                          child: Center(
+                            child: k == _backspace
+                                ? const Icon(Icons.backspace_outlined)
+                                : Text(k, style: TetesStyle.title(24)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// Selesai mencatat: Tetes menelan catatannya. Ketuk = langsung lanjut.
+class _Glek extends StatelessWidget {
+  const _Glek({required this.text, required this.onTap});
+
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        button: true,
+        label: text,
+        excludeSemantics: true,
+        onTap: onTap,
+        child: GestureDetector(
+          key: const Key('glek'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: ColoredBox(
+            color: SkyColors.of(context).sky,
+            child: SizedBox.expand(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0.6, end: 1),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 600),
+                      curve: Curves.elasticOut,
+                      builder: (context, v, child) =>
+                          Transform.scale(scale: v, child: child),
+                      child: const CustomPaint(
+                        size: Size(180, 206),
+                        painter: TetesPainter(TetesMood.girang),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Text('Glek!',
+                        style: TetesStyle.title(34, color: Colors.white)),
+                    const SizedBox(height: 4),
+                    Text(
+                      text,
+                      textAlign: TextAlign.center,
+                      style: TetesStyle.body(17, color: Colors.white),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-        );
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: Column(
-          children: [
-            for (final row in const [
-              ['1', '2', '3', '⌫'],
-              ['4', '5', '6', '000'],
-              ['7', '8', '9', '00'],
-              [',', '0'],
-            ])
-              Row(
-                children: [
-                  for (final k in row) key(k),
-                  // baris pendek diisi ruang kosong; jangan menduplikasi tombol
-                  for (var i = row.length; i < 4; i++)
-                    const Expanded(child: SizedBox()),
-                ],
-              ),
-            const SizedBox(height: 4),
-            SizedBox(
-              width: double.infinity,
-              height: 56,
-              child: FilledButton(
-                onPressed: onSave,
-                child: const Text('Simpan transaksi'),
-              ),
-            ),
-          ],
         ),
-      ),
-    );
-  }
+      );
 }

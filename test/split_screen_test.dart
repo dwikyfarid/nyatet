@@ -84,11 +84,10 @@ void main() {
   });
 
   Future<void> income(WidgetTester t) async {
-    await _tap(t, '5');
-    await _tap(t, '000');
-    await t.tap(find.text('▲ Masuk'));
+    await tapDigits(t, ['5', '000']);
+    await t.tap(find.byKey(const Key('catat-jenis-Masuk')));
     await t.pump(const Duration(milliseconds: 50));
-    await t.tap(find.text('Simpan transaksi'));
+    await holdToSave(t);
   }
 
   testWidgets('admin income opens split', (t) async {
@@ -108,7 +107,7 @@ void main() {
         builder: (context) => Scaffold(
           body: TextButton(
             onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<bool>(builder: (_) => const QuickAddScreen()),
+              MaterialPageRoute<void>(builder: (_) => const QuickAddScreen()),
             ),
             child: const Text('buka'),
           ),
@@ -128,6 +127,8 @@ void main() {
     await settleScreen(t, h);
     expect(find.byType(QuickAddScreen), findsOneWidget);
     await income(t);
+    await settleScreen(t, h);
+    await t.tap(find.byKey(const Key('glek')), warnIfMissed: false);
     await settleScreen(t, h);
     expect(find.byType(QuickAddScreen), findsNothing);
     expect(find.textContaining('Gagal menyimpan'), findsNothing);

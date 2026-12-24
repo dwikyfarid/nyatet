@@ -3,7 +3,7 @@
 enum DeleteReason {
   duplicate('duplicate', 'Dobel'),
   misparse('misparse', 'Salah baca notifikasi'),
-  ownTransfer('own_transfer', 'Transfer ke rekening sendiri'),
+  ownTransfer('own_transfer', 'Pindah dana sendiri'),
   cancelled('cancelled', 'Batal / gagal / refund'),
   notFamily('not_family', 'Bukan uang keluarga'),
   inputError('input_error', 'Salah input / uji coba'),

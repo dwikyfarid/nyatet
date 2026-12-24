@@ -39,7 +39,7 @@ Future<void> _seed(AppDatabase db, {bool cutover = true}) async {
 
 Future<void> _type(WidgetTester t, List<String> keys) async {
   for (final k in keys) {
-    await t.tap(find.widgetWithText(OutlinedButton, k));
+    await t.tap(find.byKey(Key('angka-$k')));
     await t.pump(const Duration(milliseconds: 50));
   }
 }
@@ -51,12 +51,12 @@ void main() {
       (t, scale) async {
     await pumpScreen(t, const QuickAddScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
-    expect(find.text('Dari kantong tujuan'), findsOneWidget);
+    expect(find.text('Dari wishlist'), findsOneWidget);
 
     // Bukan Keluar: pilihan hilang.
-    await t.tap(find.text('▲ Masuk'));
+    await t.tap(find.byKey(const Key('catat-jenis-Masuk')));
     await t.pump(const Duration(milliseconds: 100));
-    expect(find.text('Dari kantong tujuan'), findsNothing);
+    expect(find.text('Dari wishlist'), findsNothing);
   });
 
   testWidgetsScaled('quick add hides goal pocket before cutover',
@@ -65,7 +65,7 @@ void main() {
         textScale: scale,
         seed: false,
         seedExtra: (db) => _seed(db, cutover: false));
-    expect(find.text('Dari kantong tujuan'), findsNothing);
+    expect(find.text('Dari wishlist'), findsNothing);
   });
 
   testWidgetsScaled('quick add hides goal pocket for member', (t, scale) async {
@@ -75,7 +75,7 @@ void main() {
         seedExtra: _seed,
         session: const Session(
             email: 'anak@example.com', role: MemberRole.member, name: 'Anak'));
-    expect(find.text('Dari kantong tujuan'), findsNothing);
+    expect(find.text('Dari wishlist'), findsNothing);
   });
 
   testWidgets('admin spends from goal pocket; over balance is rejected',
@@ -90,8 +90,8 @@ void main() {
     await settleScreen(t, h);
 
     // 100.000 > saldo kantong 50.000 → ditolak dengan pesan.
-    await _type(t, ['1', '000', '00']);
-    await t.tap(find.text('Simpan transaksi'));
+    await _type(t, ['1', '000', '0', '0']);
+    await holdToSave(t);
     await settleScreen(t, h);
     expect(find.text('Melebihi saldo kantong tujuan', skipOffstage: false),
         findsOneWidget);
@@ -101,7 +101,7 @@ void main() {
     // 50.000 muat: tersimpan dengan goalId.
     await _type(t, ['⌫', '⌫', '⌫', '⌫', '⌫', '⌫']);
     await _type(t, ['5', '000', '0']);
-    await t.tap(find.text('Simpan transaksi'));
+    await holdToSave(t);
     await t
         .runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pump(const Duration(milliseconds: 200));

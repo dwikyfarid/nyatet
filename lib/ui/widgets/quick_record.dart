@@ -27,6 +27,14 @@ const double _pourAmount = 100000;
 /// ketuk ganda di gelas tidak ikut mencatat.
 const Duration _tapGuard = Duration(milliseconds: 450);
 
+/// Hasil layar Catat. [id] null = tanpa tombol Batal.
+class SavedEntry {
+  const SavedEntry(this.text, {this.id});
+
+  final String text;
+  final String? id;
+}
+
 /// Catat cepat dari Beranda. Memegang container dan messenger, bukan konteks
 /// lembar, supaya "Batal" tetap bekerja setelah lembarnya ditutup.
 class QuickRecorder {
@@ -90,6 +98,22 @@ class QuickRecorder {
         _done('${glass.name} +${glassAmount(amount)}',
             undo: () => move(glass.id, const Unallocated()));
       });
+
+  /// Kabar setelah layar Catat ditutup.
+  void saved(SavedEntry entry) {
+    final id = entry.id;
+    if (id == null) return hint(entry.text);
+    _done(
+      entry.text,
+      undo: () => _container
+          .read(transactionServiceProvider)
+          .undoCreate(policy: _container.read(accessPolicyProvider), id: id),
+    );
+  }
+
+  /// Kabar gagal dari Tetes.
+  void warn(String text) =>
+      _show(text, TetesMood.cemas, const Duration(seconds: 4));
 
   void hint(String text) =>
       _show(text, TetesMood.senang, const Duration(seconds: 2));

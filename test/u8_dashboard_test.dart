@@ -12,6 +12,7 @@ import 'package:nyatet/domain/report_service.dart';
 import 'package:nyatet/ui/format.dart';
 import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/providers.dart';
+import 'package:nyatet/ui/widgets/transaction_detail.dart';
 import 'package:nyatet/ui/screens/dashboard_sections.dart';
 import 'package:nyatet/ui/screens/dashboard_screen.dart';
 import 'package:nyatet/ui/screens/level_drill_screen.dart';
@@ -369,7 +370,7 @@ void main() {
     // dihitung dari ikon 📊).
     await t.tap(find.byType(TransactionRow).first);
     await settleScreen(t, h);
-    expect(find.textContaining('No. transaksi'), findsOneWidget);
+    expect(find.byType(TransactionDetailScreen), findsOneWidget);
     await t.tapAt(const Offset(10, 10));
     await settleScreen(t, h);
 

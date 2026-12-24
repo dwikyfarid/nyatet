@@ -11,6 +11,12 @@ Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 - **Jatah hari ini:** isi gelas harian dibagi sisa hari bulan ini. Ketuk angkanya untuk melihat hitungannya.
 - Tiap gelas punya bentuk, warna, dan wajah sendiri sesuai keperluannya.
 - Hitungan hari mencatat berturut-turut, dan tombol Catat di tengah menu dari semua tab.
+- **Catat baru:** gelas digeser dengan yang paling sering dipakai di depan, tahan tombol untuk menyimpan, lalu "Batal" bila salah.
+- **Transaksi baru:** total bulan ini per tab, ketuk angkanya untuk melihat asalnya per gelas. Detail, filter, dan alasan hapus ikut bergaya Tetes.
+- "Transfer" kini disebut "Pindah".
+
+### Diperbaiki
+- Tuang di dompet Pribadi tidak lagi ikut tampil di riwayat tuang Keluarga.
 
 ## v0.4.3+9 — 2026-12-09
 

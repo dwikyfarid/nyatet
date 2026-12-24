@@ -51,11 +51,11 @@ void main() {
 
     // U3: layar Catat memakai keypad sendiri, bukan TextField nominal.
     for (final k in ['3', '0', '000']) {
-      await tester.tap(find.widgetWithText(OutlinedButton, k));
+      await tester.tap(find.byKey(Key('angka-$k')));
       await tester.pump(const Duration(milliseconds: 80));
     }
-    await tester.tap(find.text('Simpan transaksi'));
-    for (var i = 0; i < 12; i++) {
+    await holdToSave(tester);
+    for (var i = 0; i < 24; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expectNoFlutterErrors(tester);

@@ -2,7 +2,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/database/app_database.dart';
@@ -23,6 +22,7 @@ import '../widgets/beranda_hero.dart';
 import '../widgets/pocket_glass.dart';
 import '../widgets/quick_record.dart';
 import '../widgets/tetes.dart';
+import '../widgets/tetes_controls.dart';
 import '../widgets/wallet_widgets.dart';
 import 'split_screen.dart';
 
@@ -97,51 +97,29 @@ class CockpitScreen extends ConsumerWidget {
       },
     );
 
-    return TetesTheme(
-      child: Builder(
-        builder: (context) => AnnotatedRegion<SystemUiOverlayStyle>(
-          value: SystemUiOverlayStyle.light
-              .copyWith(statusBarColor: Colors.transparent),
-          child: Scaffold(
-            body: Column(
-              children: [
-                ColoredBox(
-                  color: SkyColors.of(context).sky,
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: MediaQuery.paddingOf(context).top,
-                  ),
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    onRefresh: () async => ref.refreshMoneyProviders(),
-                    child: ListView(
-                      padding: EdgeInsets.zero,
-                      children: [
-                        _HomeHero(
-                          pockets:
-                              cutover.value != null && (private || showAlloc),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              // Izin notifikasi ditolak/dicabut: satu baris,
-                              // ketuk → Pengaturan.
-                              const AutoCaptureBanner(),
-                              const FrequentSection(),
-                              wallet,
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+    return TetesPage(
+      body: RefreshIndicator(
+        onRefresh: () async => ref.refreshMoneyProviders(),
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            _HomeHero(
+              pockets: cutover.value != null && (private || showAlloc),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Izin notifikasi ditolak/dicabut: satu baris,
+                  // ketuk → Pengaturan.
+                  const AutoCaptureBanner(),
+                  const FrequentSection(),
+                  wallet,
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

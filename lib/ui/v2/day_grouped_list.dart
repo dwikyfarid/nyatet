@@ -6,7 +6,7 @@ import '../../data/database/app_database.dart';
 import '../format.dart';
 import '../providers.dart';
 import '../widgets/transaction_detail.dart';
-import 'category_icon.dart';
+import 'tetes_style.dart';
 import 'tx_avatar.dart';
 
 /// Daftar transaksi per hari dengan header lengket + total harian
@@ -34,50 +34,51 @@ class DayGroupedList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = ref.watch(nowProvider)();
-    Widget tile(Transaction t) => TransactionRow(
-          txn: t,
-          category: categories[t.categoryId],
-          memberName: memberLabel(names, t.memberEmail),
-        );
-
-    if (!grouped) {
-      return CustomScrollView(
-        controller: controller,
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.only(bottom: 24),
-            sliver: SliverList.builder(
-              itemCount: rows.length,
-              itemBuilder: (_, i) => tile(rows[i]),
-            ),
-          ),
-        ],
-      );
-    }
-
-    final groups = groupRowsByDay(rows);
     return CustomScrollView(
       controller: controller,
       slivers: [
-        for (final entry in groups.entries)
-          SliverMainAxisGroup(
-            slivers: [
-              SliverPersistentHeader(
-                pinned: true,
-                delegate:
-                    _DayHeader(day: entry.key, rows: entry.value, now: now),
-              ),
-              SliverList.builder(
-                itemCount: entry.value.length,
-                itemBuilder: (_, i) => tile(entry.value[i]),
-              ),
-            ],
-          ),
+        ...dayGroupedSlivers(
+          rows: rows,
+          grouped: grouped,
+          categories: categories,
+          names: names,
+          now: ref.watch(nowProvider)(),
+        ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );
   }
+}
+
+/// Isi [DayGroupedList] untuk layar yang menggulir kepala bersama daftarnya.
+List<Widget> dayGroupedSlivers({
+  required List<Transaction> rows,
+  required bool grouped,
+  required Map<String, Category> categories,
+  required Map<String, String> names,
+  required DateTime now,
+}) {
+  Widget list(List<Transaction> rows) => SliverList.builder(
+        itemCount: rows.length,
+        itemBuilder: (_, i) => TransactionRow(
+          txn: rows[i],
+          category: categories[rows[i].categoryId],
+          memberName: memberLabel(names, rows[i].memberEmail),
+        ),
+      );
+  if (!grouped) return [list(rows)];
+  return [
+    for (final entry in groupRowsByDay(rows).entries)
+      SliverMainAxisGroup(
+        slivers: [
+          SliverPersistentHeader(
+            pinned: true,
+            delegate: _DayHeader(day: entry.key, rows: entry.value, now: now),
+          ),
+          list(entry.value),
+        ],
+      ),
+  ];
 }
 
 /// Kelompok hari (tanggal lokal 00:00) dengan urutan kemunculan baris.
@@ -118,7 +119,7 @@ double dayNet(List<Transaction> rows) => rows.fold(0.0, (sum, t) {
 /// Label sumber transaksi untuk baris & ringkasan filter.
 String sourceLabel(String v) => switch (v) {
       TransactionSource.notif => 'Notifikasi',
-      TransactionSource.ocr => 'OCR',
+      TransactionSource.ocr => 'Foto nota',
       TransactionSource.manual => 'Manual',
       _ => v,
     };
@@ -131,17 +132,14 @@ class _DayHeader extends SliverPersistentHeaderDelegate {
   final DateTime now;
 
   @override
-  double get minExtent => 36;
+  double get minExtent => 40;
   @override
-  double get maxExtent => 36;
+  double get maxExtent => 40;
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlaps) {
     final net = dayNet(rows);
-    final style = Theme.of(context)
-        .textTheme
-        .labelLarge
-        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    final style = TetesStyle.body(14, color: TetesStyle.grey, heavy: true);
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -170,8 +168,8 @@ class _DayHeader extends SliverPersistentHeaderDelegate {
       old.day != day || old.rows != rows || old.now != now;
 }
 
-/// Satu baris transaksi: ikon kategori, nama, `kategori · anggota · jam`,
-/// nomor transaksi kecil, nominal dengan penanda jenis ▲▼◆⇄.
+/// Satu baris transaksi: wadah gelasnya, nama, `gelas, anggota, jam`, dan
+/// nominal bertanda.
 class TransactionRow extends ConsumerWidget {
   const TransactionRow({
     super.key,
@@ -189,49 +187,44 @@ class TransactionRow extends ConsumerWidget {
     final local = txn.date.toLocal();
     final time = '${local.hour.toString().padLeft(2, '0')}:'
         '${local.minute.toString().padLeft(2, '0')}';
-    final sub = [
-      waterTxPlace(txn.type, category?.name),
-      memberName,
-      time,
-      if (txn.source != TransactionSource.manual) sourceLabel(txn.source),
-    ].join(' · ');
-    final theme = Theme.of(context);
+    final place = txnPlace(txn.type, category?.name);
+    final title = txn.merchant ?? txn.note ?? place;
     return InkWell(
       onTap: () => showTransactionDetail(context, ref, txn),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        constraints: const BoxConstraints(minHeight: 62),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: TetesStyle.line, width: 2)),
+        ),
         child: Row(
           children: [
-            WaterTxAvatar(type: txn.type),
+            TxnIcon(type: txn.type, category: category?.name),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    txn.merchant ?? txn.note ?? labelTipe(txn.type),
+                    title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style:
+                        TetesStyle.body(16, color: TetesStyle.ink, heavy: true),
                   ),
-                  Text(sub, style: theme.textTheme.bodySmall),
-                  if (txn.txnNo != null)
-                    Text(
-                      txn.txnNo!,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                  Text(
+                    [if (title != place) place, memberName, time].join(', '),
+                    style: TetesStyle.body(14, color: TetesStyle.grey),
+                  ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
             Text(
-              '${typeMarker(txn.type)} '
-              '${formatRupiah(txn.amount).replaceFirst('Rp ', '')}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
+              signedAmount(txn.type, txn.amount),
+              style: TetesStyle.title(17, color: amountColor(txn.type)),
             ),
           ],
         ),

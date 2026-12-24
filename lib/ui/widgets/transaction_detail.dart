@@ -5,10 +5,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/database/app_database.dart';
 import '../../domain/delete_reason.dart';
 import '../../domain/edit_history.dart';
+import '../../domain/pocket/pocket_id.dart';
 import '../../domain/transaction_service.dart';
 import '../format.dart';
 import '../providers.dart';
+import '../screens/pocket_detail_screen.dart';
+import '../v2/day_grouped_list.dart' show sourceLabel;
+import '../v2/tetes_style.dart';
+import '../v2/tx_avatar.dart';
+import 'quick_record.dart';
 import 'receipt_thumbnail.dart';
+import 'tetes.dart';
+import 'tetes_controls.dart';
+import 'vessel.dart';
 
 /// Level 3.3 drill-down (D-16): detail satu transaksi + aksi sesuai role.
 /// Dipakai dari daftar transaksi maupun dari cockpit/drill-down.
@@ -16,116 +25,278 @@ Future<void> showTransactionDetail(
   BuildContext context,
   WidgetRef ref,
   Transaction txn,
-) async {
-  final policy = ref.read(accessPolicyProvider);
-  final editDecision = policy.canEdit(txn);
-  final deleteDecision = policy.canDelete(txn);
+) =>
+    Navigator.of(context)
+        .push<void>(tetesRoute(context, TransactionDetailScreen(txn: txn)));
 
-  await showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (ctx) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SelectableText(
-              'No. transaksi ${txn.txnNo ?? '-'}',
-              style: Theme.of(ctx).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              txn.merchant ?? labelTipe(txn.type),
-              style: Theme.of(ctx).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 8),
-            Text('${labelTipe(txn.type)} ${formatRupiah(txn.amount)}'),
-            const SizedBox(height: 4),
-            Text(formatTanggalWaktu(txn.date)),
-            const SizedBox(height: 4),
-            Text('${txn.memberEmail} • sumber ${txn.source}'),
-            if (txn.receiptUrl != null && txn.receiptUrl!.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              ReceiptThumbnail(source: txn.receiptUrl!),
-            ],
-            if (txn.refNo != null && txn.refNo!.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text('No. referensi: ${txn.refNo}'),
-            ],
-            if (txn.note != null) ...[
-              const SizedBox(height: 8),
-              Text('Catatan: ${txn.note}'),
-            ],
-            if (txn.rawText != null) ...[
-              const SizedBox(height: 8),
-              Text('Teks asli: ${txn.rawText}'),
-            ],
-            const SizedBox(height: 16),
-            // Aksi yang pasti ditolak tidak ditampilkan sebagai tombol mati:
-            // alasannya ditulis di tempat, bukan hilang di balik sheet.
-            for (final reason in {
-              if (!editDecision.allowed) editDecision.reason,
-              if (!deleteDecision.allowed) deleteDecision.reason,
-            })
-              if (reason != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.lock_outline, size: 18),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(reason)),
-                    ],
+class TransactionDetailScreen extends ConsumerWidget {
+  const TransactionDetailScreen({super.key, required this.txn});
+
+  final Transaction txn;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final policy = ref.watch(accessPolicyProvider);
+    final edit = policy.canEdit(txn);
+    final delete = policy.canDelete(txn);
+    final category = (ref.watch(categoriesProvider).value ?? const [])
+        .where((c) => c.id == txn.categoryId)
+        .firstOrNull;
+    final goal = (ref.watch(goalsProvider).value ?? const [])
+        .where((g) => g.goal.id == txn.goalId)
+        .firstOrNull;
+    final names = ref.watch(memberNamesProvider).value ?? const {};
+    final place = txnPlace(txn.type, category?.name);
+    final soft = txn.type == TransactionType.transfer
+        ? const Color(0xFFDFE7FF)
+        : Vessel.forTxn(txn.type, category?.name).soft;
+
+    // Ketuk gelas atau wishlist → riwayatnya.
+    VoidCallback? openPocket(PocketId id, String name) =>
+        ref.watch(allocationVisibleProvider)
+            ? () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => PocketDetailScreen(id: id, name: name),
+                  ),
+                )
+            : null;
+
+    return TetesPage(
+      top: soft,
+      bottom: !delete.allowed
+          ? null
+          : Builder(
+              builder: (context) => SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: FilledButton.icon(
+                    style: tetesPill(
+                        const Color(0xFFFFDEDB), const Color(0xFF9C2A23)),
+                    onPressed: () async {
+                      final gone = await deleteTransaction(context, ref, txn);
+                      if (gone && context.mounted) Navigator.of(context).pop();
+                    },
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Hapus'),
                   ),
                 ),
-            if (editDecision.allowed || deleteDecision.allowed)
-              Container(
-                padding: const EdgeInsets.only(top: 12),
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: Color(0xFFECECF4))),
-                ),
-                child: Row(
-                  children: [
-                    if (editDecision.allowed)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(ctx).pop();
-                            editTransaction(context, ref, txn);
-                          },
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text('Edit transaksi'),
-                        ),
-                      ),
-                    if (editDecision.allowed && deleteDecision.allowed)
-                      const SizedBox(width: 12),
-                    if (deleteDecision.allowed)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(ctx).pop();
-                            deleteTransaction(context, ref, txn);
-                          },
-                          icon: const Icon(Icons.delete_outline),
-                          label: const Text('Hapus transaksi'),
-                        ),
-                      ),
-                  ],
-                ),
               ),
-            if (policy.canView(txn).allowed) ...[
-              const SizedBox(height: 16),
-              _RiwayatSection(txnId: txn.id),
-            ],
+            ),
+      body: Builder(
+        builder: (context) => ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            _DetailHeader(
+              txn: txn,
+              soft: soft,
+              title: txn.merchant ?? txn.note ?? place,
+              category: category?.name,
+              onEdit: !edit.allowed
+                  ? null
+                  : () async {
+                      final saved = await editTransaction(context, ref, txn);
+                      if (saved && context.mounted) Navigator.of(context).pop();
+                    },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Fact('Jenis', labelTipe(txn.type)),
+                  if (goal != null)
+                    _Fact(
+                      'Wishlist',
+                      goal.goal.name,
+                      onTap:
+                          openPocket(GoalPocket(goal.goal.id), goal.goal.name),
+                    ),
+                  if (category != null)
+                    _Fact(
+                      category.type == TransactionType.outFlow
+                          ? 'Gelas'
+                          : 'Kategori',
+                      category.name,
+                      onTap: category.type == TransactionType.outFlow
+                          ? openPocket(
+                              CategoryPocket(category.id), category.name)
+                          : null,
+                    ),
+                  _Fact('Dicatat oleh', memberLabel(names, txn.memberEmail)),
+                  _Fact('Sumber', sourceLabel(txn.source)),
+                  if (txn.txnNo case final no?) _Fact('Nomor', no, copy: true),
+                  if (txn.refNo case final no? when no.isNotEmpty)
+                    _Fact('No. referensi', no, copy: true),
+                  if (txn.note case final note?) _Fact('Catatan', note),
+                  if (txn.rawText case final raw?) _Fact('Teks asli', raw),
+                  if (txn.receiptUrl case final url? when url.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ReceiptThumbnail(source: url),
+                    ),
+                  ],
+                  // Aksi yang pasti ditolak tidak ditampilkan sebagai tombol
+                  // mati: alasannya ditulis di tempat.
+                  for (final reason in {
+                    if (!edit.allowed) edit.reason,
+                    if (!delete.allowed) delete.reason,
+                  })
+                    if (reason != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(Icons.lock_outline_rounded,
+                                size: 20, color: TetesStyle.grey),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                reason,
+                                style:
+                                    TetesStyle.body(15, color: TetesStyle.grey),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  if (policy.canView(txn).allowed) ...[
+                    const SizedBox(height: 24),
+                    _RiwayatSection(txnId: txn.id),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _DetailHeader extends StatelessWidget {
+  const _DetailHeader({
+    required this.txn,
+    required this.soft,
+    required this.title,
+    required this.category,
+    required this.onEdit,
+  });
+
+  final Transaction txn;
+  final Color soft;
+  final String title;
+  final String? category;
+  final VoidCallback? onEdit;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: soft,
+        child: Stack(
+          children: [
+            Positioned(
+              right: 22,
+              bottom: 34,
+              child: TxnIcon(type: txn.type, category: category, size: 104),
+            ),
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: -1,
+              height: 22,
+              child: WaveEdge(),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const BackButton(),
+                      if (onEdit case final edit?)
+                        IconButton(
+                          tooltip: 'Ubah transaksi',
+                          onPressed: edit,
+                          icon: const Icon(Icons.edit_outlined),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding:
+                      const EdgeInsetsDirectional.fromSTEB(20, 12, 136, 56),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TetesStyle.body(17),
+                      ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          signedAmount(txn.type, txn.amount),
+                          style: TetesStyle.title(36, height: 1.15),
+                        ),
+                      ),
+                      Text(
+                        formatTanggalWaktu(txn.date),
+                        style: TetesStyle.body(14),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+}
+
+/// Satu baris fakta; [onTap] membuka asalnya.
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, this.value, {this.onTap, this.copy = false});
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  /// Nilai bisa diseleksi untuk disalin.
+  final bool copy;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TetesStyle.body(16, heavy: true);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: TetesStyle.line, width: 2)),
+        ),
+        child: Row(
+          children: [
+            Text(label, style: TetesStyle.body(15, color: TetesStyle.grey)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: copy
+                  ? SelectableText(value,
+                      textAlign: TextAlign.end, style: style)
+                  : Text(value, textAlign: TextAlign.end, style: style),
+            ),
+            if (onTap != null) const Icon(Icons.chevron_right_rounded),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Bagian "Riwayat": memuat audit log transaksi. Tersembunyi bila kosong.
@@ -175,7 +346,7 @@ class HistoryList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Riwayat', style: theme.textTheme.titleSmall),
+        Text('Riwayat', style: TetesStyle.title(20)),
         const SizedBox(height: 8),
         for (final e in entries)
           Padding(
@@ -219,87 +390,106 @@ class HistoryList extends StatelessWidget {
   }
 }
 
-Future<void> editTransaction(
+/// Ubah nominal. `true` bila tersimpan.
+Future<bool> editTransaction(
   BuildContext context,
   WidgetRef ref,
   Transaction txn,
 ) async {
-  final controller = TextEditingController(
-    text: formatRupiah(txn.amount).replaceFirst('Rp ', ''),
-  );
-  final saved = await showModalBottomSheet<bool>(
+  final amount = await showModalBottomSheet<double>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (ctx) => Padding(
-      padding: EdgeInsets.only(
-        left: 16,
-        right: 16,
-        bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-        top: 8,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Edit transaksi', style: Theme.of(ctx).textTheme.titleMedium),
-          const SizedBox(height: 12),
-          TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            inputFormatters: [RupiahInputFormatter()],
-            decoration: const InputDecoration(
-              labelText: 'Jumlah',
-              prefixText: 'Rp ',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Simpan perubahan'),
-            ),
-          ),
-        ],
-      ),
-    ),
+    builder: (_) => _EditSheet(amount: txn.amount),
   );
-  if (saved != true) return;
+  if (amount == null || !context.mounted) return false;
 
+  final recorder = QuickRecorder.of(context);
   try {
     await ref.read(transactionServiceProvider).updateManual(
           policy: ref.read(accessPolicyProvider),
           txn: txn,
           date: txn.date,
           type: txn.type,
-          amount: parseRupiah(controller.text),
+          amount: amount,
           categoryId: txn.categoryId,
           note: txn.note,
         );
-    _refreshReports(ref);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Perubahan tersimpan, tercatat di audit log')),
-      );
-    }
+    ref.refreshMoneyProviders();
+    recorder.hint('Perubahan tersimpan');
+    return true;
   } on AccessDenied catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.reason)));
-    }
+    recorder.warn(e.reason);
+    return false;
   }
 }
 
-Future<void> deleteTransaction(
+class _EditSheet extends StatefulWidget {
+  const _EditSheet({required this.amount});
+
+  final double amount;
+
+  @override
+  State<_EditSheet> createState() => _EditSheetState();
+}
+
+class _EditSheetState extends State<_EditSheet> {
+  late final _amount = TextEditingController(
+    text: formatRupiah(widget.amount).replaceFirst('Rp ', ''),
+  );
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+              20, 0, 20, MediaQuery.viewInsetsOf(context).bottom + 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Ubah jumlah', style: TetesStyle.title(24)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _amount,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                inputFormatters: [RupiahInputFormatter()],
+                style: TetesStyle.title(26),
+                decoration: tetesInput('0').copyWith(prefixText: 'Rp '),
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                style: tetesPill(TetesStyle.gold, TetesStyle.ink),
+                onPressed: () =>
+                    Navigator.of(context).pop(parseRupiah(_amount.text)),
+                child: const Text('Simpan'),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+/// Hapus dengan alasan. `true` bila terhapus.
+Future<bool> deleteTransaction(
   BuildContext context,
   WidgetRef ref,
   Transaction txn,
 ) async {
-  final choice = await showDeleteReasonSheet(context);
-  if (choice == null) return;
+  final choice = await showDeleteReasonSheet(
+    context,
+    subject: '${txn.merchant ?? txn.note ?? labelTipe(txn.type)}, '
+        '${formatRupiah(txn.amount)}',
+  );
+  if (choice == null || !context.mounted) return false;
 
+  final recorder = QuickRecorder.of(context);
   try {
     await ref.read(transactionServiceProvider).delete(
           policy: ref.read(accessPolicyProvider),
@@ -307,18 +497,12 @@ Future<void> deleteTransaction(
           reason: choice.reason,
           note: choice.note,
         );
-    _refreshReports(ref);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Transaksi ditandai terhapus (soft delete)')),
-      );
-    }
+    ref.refreshMoneyProviders();
+    recorder.hint('Transaksi dihapus');
+    return true;
   } on AccessDenied catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.reason)));
-    }
+    recorder.warn(e.reason);
+    return false;
   }
 }
 
@@ -329,19 +513,24 @@ class DeleteChoice {
   final String? note;
 }
 
-/// Sheet pilih alasan hapus. Null bila dibatalkan. "Simpan" baru aktif setelah
+/// Sheet pilih alasan hapus. Null bila dibatalkan. "Hapus" baru aktif setelah
 /// alasan dipilih; untuk `other` catatan wajib terisi.
-Future<DeleteChoice?> showDeleteReasonSheet(BuildContext context) {
-  return showModalBottomSheet<DeleteChoice>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (ctx) => const _DeleteReasonSheet(),
-  );
-}
+Future<DeleteChoice?> showDeleteReasonSheet(
+  BuildContext context, {
+  String? subject,
+}) =>
+    showModalBottomSheet<DeleteChoice>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _DeleteReasonSheet(subject: subject),
+    );
 
 class _DeleteReasonSheet extends StatefulWidget {
-  const _DeleteReasonSheet();
+  const _DeleteReasonSheet({this.subject});
+
+  final String? subject;
 
   @override
   State<_DeleteReasonSheet> createState() => _DeleteReasonSheetState();
@@ -361,86 +550,101 @@ class _DeleteReasonSheetState extends State<_DeleteReasonSheet> {
       _reason != null &&
       (_reason != DeleteReason.other || _note.text.trim().isNotEmpty);
 
+  void _submit() {
+    final n = _note.text.trim();
+    Navigator.of(context).pop(DeleteChoice(_reason!, n.isEmpty ? null : n));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final subject = widget.subject;
     return SafeArea(
+      top: false,
       child: Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 0,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-        ),
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Kenapa dihapus?', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              'Transaksi tidak dihapus permanen, hanya ditandai terhapus.',
-              style: theme.textTheme.bodySmall,
-            ),
             Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final r in DeleteReason.values)
-                    Semantics(
-                      inMutuallyExclusiveGroup: true,
-                      checked: _reason == r,
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        minVerticalPadding: 8,
-                        leading: Icon(_reason == r
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked),
-                        title: Text(r.label),
-                        onTap: () => setState(() => _reason = r),
-                      ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Kenapa dihapus?',
+                                  style: TetesStyle.title(26)),
+                              if (subject != null)
+                                Text(
+                                  subject,
+                                  style: TetesStyle.body(15,
+                                      color: TetesStyle.grey),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const Tetes(mood: TetesMood.cemas, width: 72),
+                      ],
                     ),
-                  if (_reason == DeleteReason.other)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: TextField(
+                    const SizedBox(height: 14),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final r in DeleteReason.values)
+                          TetesChip(
+                            label: r.label,
+                            selected: _reason == r,
+                            onTap: () => setState(() => _reason = r),
+                          ),
+                      ],
+                    ),
+                    if (_reason == DeleteReason.other) ...[
+                      const SizedBox(height: 14),
+                      TextField(
                         controller: _note,
                         onChanged: (_) => setState(() {}),
-                        maxLines: 2,
-                        decoration: const InputDecoration(
-                          labelText: 'Catatan (wajib)',
-                          border: OutlineInputBorder(),
-                        ),
+                        style: TetesStyle.body(16),
+                        decoration: tetesInput('Catatan'),
                       ),
+                    ],
+                    const SizedBox(height: 14),
+                    Text(
+                      'Tetap tersimpan di riwayat.',
+                      style: TetesStyle.body(15, color: TetesStyle.grey),
                     ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Batal'),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Row(
+                spacing: 10,
+                children: [
+                  Expanded(
+                    child: FilledButton(
+                      style: tetesPill(kTetesSoft, SkyColors.of(context).deep),
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Batal'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: _valid
-                        ? () {
-                            final n = _note.text.trim();
-                            Navigator.of(context).pop(DeleteChoice(
-                              _reason!,
-                              n.isEmpty ? null : n,
-                            ));
-                          }
-                        : null,
-                    child: const Text('Simpan'),
+                  Expanded(
+                    child: FilledButton(
+                      style: tetesPill(const Color(0xFFBA1A1A), Colors.white),
+                      onPressed: _valid ? _submit : null,
+                      child: const Text('Hapus'),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
@@ -448,5 +652,3 @@ class _DeleteReasonSheetState extends State<_DeleteReasonSheet> {
     );
   }
 }
-
-void _refreshReports(WidgetRef ref) => ref.refreshMoneyProviders();
