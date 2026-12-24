@@ -137,6 +137,13 @@ class TimbaCountdown {
   /// Perkiraan dalam bulan, untuk [roughDuration].
   int get approxMonths => (count / rhythm.perMonth).ceil();
 
+  /// Bulan tercapainya, dihitung dari [now].
+  DateTime finishMonth(DateTime now) => switch (rhythm) {
+        TimbaRhythm.daily => _monthOf(now.add(Duration(days: count))),
+        TimbaRhythm.weekly => _monthOf(now.add(Duration(days: 7 * count))),
+        TimbaRhythm.monthly => DateTime(now.year, now.month + count),
+      };
+
   /// "12 minggu lagi (± 1 tahun 2 bulan)".
   String get text {
     final rough = roughDuration(approxMonths);
@@ -157,4 +164,24 @@ TimbaCountdown? timbaCountdown({
       rhythmAmount > 0 ? rhythmAmount : monthlyAllocation / rhythm.perMonth;
   if (perPeriod <= 0) return null;
   return TimbaCountdown((remaining / perPeriod).ceil(), rhythm);
+}
+
+/// Kebalikan [TimbaCountdown.finishMonth]: nominal sekali timba supaya
+/// [remaining] lunas paling lambat akhir bulan [target]. Dibulatkan ke atas
+/// ke ribuan.
+double timbaAmountFor({
+  required double remaining,
+  required TimbaRhythm rhythm,
+  required DateTime target,
+  required DateTime now,
+}) {
+  final days = DateTime(target.year, target.month + 1).difference(now).inDays;
+  final periods = switch (rhythm) {
+    TimbaRhythm.daily => days,
+    TimbaRhythm.weekly => days ~/ 7,
+    TimbaRhythm.monthly =>
+      (target.year - now.year) * 12 + target.month - now.month,
+  };
+  final each = remaining / (periods < 1 ? 1 : periods);
+  return (each / 1000).ceil() * 1000;
 }

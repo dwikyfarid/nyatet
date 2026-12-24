@@ -51,37 +51,40 @@ Future<void> _seed(AppDatabase db) async {
 void main() {
   setUpScreenHarness();
 
-  testWidgetsScaled('Tujuan: kartu ringkas, kartu tujuan, tanpa filter',
-      (t, scale) async {
+  testWidgetsScaled('Tujuan: total dan kartu tujuan', (t, scale) async {
     await pumpScreen(t, const GoalsScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
 
     // Terkumpul 6,2 + 4,5 + 8 + 0 = 18,7 jt; target 10 + 15 + 6 + 5 = 36 jt.
     expect(find.text('Rp 18.700.000'), findsOneWidget);
-    expect(find.text('dari target Rp 36.000.000'), findsOneWidget);
-    expect(find.text('4 impian'), findsOneWidget);
-
-    expect(find.byType(FilterChip), findsNothing);
-    expect(find.byType(DropdownButton<Object>), findsNothing);
+    expect(find.text('dari Rp 36.000.000'), findsOneWidget);
     expect(find.byTooltip('Tambah impian'), findsOneWidget);
 
-    // Dana darurat: kurang 3,8 jt, tenggat Des 2026 → 2 bulan → 1,9 jt.
-    expect(find.text('Des 2026'), findsOneWidget);
-    expect(find.text('Rp 6.200.000 / Rp 10.000.000'), findsOneWidget);
     expect(find.text('62%'), findsOneWidget);
-    expect(find.text('Kurang Rp 3.800.000 · perlu Rp 1.900.000/bln'),
-        findsOneWidget);
-    // Liburan: kurang 10,5 jt, Nov..Mar = 5 bulan → 2,1 jt.
-    expect(find.text('Kurang Rp 10.500.000 · perlu Rp 2.100.000/bln'),
-        findsOneWidget);
-    // Tanpa tenggat: tanpa "perlu".
-    expect(find.text('tanpa tenggat'), findsOneWidget);
-    expect(find.text('Kurang Rp 5.000.000'), findsOneWidget);
+    expect(find.text('Kurang Rp 3.800.000'), findsOneWidget);
+    expect(
+        find.text('Kurang Rp 10.500.000', skipOffstage: false), findsOneWidget);
+  });
 
-    // Bar netral: warna primary tanpa amber/merah.
-    final bar = t.widget<LinearProgressIndicator>(
-        find.byType(LinearProgressIndicator).first);
-    expect(bar.color, const Color(0xFF39579C));
+  testWidgetsScaled('Detail tujuan: tenggat dan perlu per bulan',
+      (t, scale) async {
+    // Dana darurat: kurang 3,8 jt, tenggat Des 2026 → 2 bulan → 1,9 jt.
+    await pumpScreen(t, const GoalDetailScreen(goalId: 'g1'),
+        textScale: scale, seed: false, seedExtra: _seed);
+    expect(find.text('Des 2026'), findsOneWidget);
+    expect(find.text('Rp 6.200.000'), findsOneWidget);
+    expect(find.text('Kurang Rp 3.800.000 dari Rp 10.000.000'), findsOneWidget);
+    expect(find.text('Perlu Rp 1.900.000 per bulan'), findsOneWidget);
+    // Tanpa nominal timba: tanpa tombol timba.
+    expect(find.byKey(const Key('wish-timba')), findsNothing);
+  });
+
+  testWidgetsScaled('Detail tujuan tanpa tenggat', (t, scale) async {
+    await pumpScreen(t, const GoalDetailScreen(goalId: 'g4'),
+        textScale: scale, seed: false, seedExtra: _seed);
+    expect(find.text('tanpa tenggat'), findsOneWidget);
+    expect(find.textContaining('per bulan'), findsNothing);
+    expect(find.text('Belum ada timba', skipOffstage: false), findsOneWidget);
   });
 
   testWidgetsScaled('Tujuan: urutan belum tercapai dulu, tercapai terakhir',
@@ -95,11 +98,11 @@ void main() {
     expect(y('Tabungan haji'), lessThan(y('Sekolah Adik')));
   });
 
-  testWidgetsScaled('Tujuan tercapai: ✓ tercapai, tanpa tombol Setor',
+  testWidgetsScaled('Tujuan tercapai: Tercapai!, tanpa tombol Setor',
       (t, scale) async {
     await pumpScreen(t, const GoalsScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
-    expect(find.text('✓ tercapai', skipOffstage: false), findsOneWidget);
+    expect(find.text('Tercapai!', skipOffstage: false), findsOneWidget);
     expect(find.text('◆ Setor', skipOffstage: false), findsNothing);
     expect(find.byKey(const Key('goal-deposit-g1'), skipOffstage: false),
         findsNothing);
@@ -111,51 +114,34 @@ void main() {
         textScale: scale, seed: false, seedExtra: _seed);
     await t.tap(find.text('Dana darurat'));
     await settleScreen(t, h);
-    expect(find.text('Riwayat'), findsOneWidget);
-    expect(find.textContaining('◆ Rp 4.000.000'), findsOneWidget);
-    expect(find.textContaining('◆ Rp 2.200.000'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('+Rp 2.200.000'), 200,
+        scrollable: find.byType(Scrollable).last);
+    await t.ensureVisible(find.text('+Rp 4.000.000'));
+    await settleScreen(t, h);
 
-    await t.tap(find.textContaining('◆ Rp 4.000.000'));
+    await t.tap(find.text('+Rp 4.000.000'));
     await settleScreen(t, h);
     expect(find.byType(TransactionDetailScreen), findsOneWidget);
   });
 
-  testWidgetsScaled('Wizard buat tujuan punya tenggat bulan', (t, scale) async {
-    final h = await pumpScreen(t, const GoalsScreen(),
-        textScale: scale, seed: false, seedExtra: _seed);
-    await t.tap(find.byTooltip('Tambah impian'));
-    await settleScreen(t, h);
-    expect(find.text('Pakai tenggat'), findsOneWidget);
-    await t.tap(find.byType(Switch));
-    await settleScreen(t, h);
-    expect(find.bySemanticsLabel(RegExp('^Tenggat \\(bulan\\): ')),
-        findsOneWidget);
-  });
-
-  testWidgetsScaled('Wizard impian: ritme mingguan tersimpan + padanan bulan',
+  testWidgetsScaled('Form impian: ritme mingguan tersimpan + padanan bulan',
       (t, scale) async {
     final h = await pumpScreen(t, const GoalsScreen(),
         textScale: scale, seed: false, seedExtra: _seed);
     await t.tap(find.byTooltip('Tambah impian'));
     await settleScreen(t, h);
-    final fields = find.byType(TextField);
-    await t.enterText(fields.at(0), 'Sepeda');
-    await t.enterText(fields.at(1), '6000000');
-    await t.tap(find.text('Lanjut'));
+    await t.enterText(find.byKey(const Key('wish-name')), 'Sepeda');
+    await t.enterText(find.byKey(const Key('wish-price')), '6000000');
+    await t.ensureVisible(find.byKey(const Key('wish-rhythm-Minggu')));
     await settleScreen(t, h);
-    await t.tap(find.text('Mingguan'));
+    await t.tap(find.byKey(const Key('wish-rhythm-Minggu')));
     await settleScreen(t, h);
-    expect(find.text('Timba per minggu'), findsOneWidget);
     await t.enterText(find.byKey(const Key('wish-rhythm-amount')), '100000');
     await settleScreen(t, h);
+    expect(find.text('60 minggu lagi (± 1 tahun 2 bulan)'), findsOneWidget);
     expect(
-      find.text('60 minggu lagi (± 1 tahun 2 bulan) · ≈ Rp 433.334/bulan'),
-      findsOneWidget,
-    );
-    await t.tap(find.text('Lanjut'));
-    await settleScreen(t, h);
-    expect(find.text('Timba per minggu: Rp 100.000'), findsOneWidget);
-    await t.tap(find.text('Simpan impian'));
+        find.bySemanticsLabel(RegExp('^Tercapai: Jan 2028')), findsOneWidget);
+    await t.tap(find.byKey(const Key('wish-save')));
     await settleScreen(t, h);
     final g = await (h.db.select(h.db.goals)
           ..where((g) => g.name.equals('Sepeda')))
@@ -163,13 +149,11 @@ void main() {
     expect(g.rhythm, 'weekly');
     expect(g.rhythmAmount, 100000);
     expect(g.monthlyAllocation, 433334);
-    expect(find.text('60 minggu lagi (± 1 tahun 2 bulan) · Semangat!'),
-        findsOneWidget);
   });
 
   testWidgetsScaled('Tujuan kosong: tidak overflow', (t, scale) async {
     await pumpScreen(t, const GoalsScreen(), textScale: scale, seed: false);
-    expect(find.text('Sumurmu masih kosong'), findsOneWidget);
+    expect(find.text('Mau nabung buat apa?'), findsOneWidget);
   });
 
   testWidgetsScaled('goal progress equals goal pocket balance',
@@ -192,7 +176,8 @@ void main() {
       );
     });
     // Setoran lama g1 (6,2 jt) terbawa + 0,5 jt dibagi = 6,7 jt.
-    expect(find.text('Rp 6.700.000 / Rp 10.000.000'), findsOneWidget);
+    expect(find.text('67%'), findsOneWidget);
+    expect(find.text('Kurang Rp 3.300.000'), findsOneWidget);
   });
 
   test('goal history lists legacy rows and out rows with the goal id',

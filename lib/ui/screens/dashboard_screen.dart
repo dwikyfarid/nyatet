@@ -2,12 +2,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../data/database/app_database.dart';
 import '../../domain/period_report.dart';
 import '../../domain/report_service.dart';
 import '../providers.dart';
+import '../v2/day_grouped_list.dart';
 import '../v2/period_labels.dart';
 import '../v2/state_views.dart';
-import '../v2/tokens.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/tetes_controls.dart';
+import '../widgets/timba_source.dart';
 import 'global_search_screen.dart';
 import 'dashboard_sections.dart';
 import 'level_drill_screen.dart';
@@ -23,8 +27,8 @@ int? defaultBucketIndex(List<PeriodBucket> buckets, DateTime now) {
   return past < 0 ? null : past;
 }
 
-/// L16 — Dashboard (SPEC v2 §8.2): segmented periode, 4 keranjang, chart
-/// balance, `Lihat per`. Layar push tanpa bottom nav.
+/// L16 — Rincian per periode gaya Tetes: pilihan periode di kepala, empat
+/// angka, batang uang keluar, lalu daftar per anggota atau gelas.
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
@@ -56,7 +60,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   void _openLevel(LevelDrillArgs args) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => LevelDrillScreen(args: args)),
+      tetesRoute<void>(context, LevelDrillScreen(args: args)),
     );
   }
 
@@ -77,91 +81,96 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final key = (view: view, anchor: _anchor);
     final data = ref.watch(dashboardDataProvider(key));
     final count = data.maybeWhen(data: (d) => d.txCount, orElse: () => null);
-    final title = periodTitle(view, _anchor);
-    final theme = Theme.of(context);
+    return TetesPage(
+      body: Builder(
+        builder: (context) => ListView(
+          key: const Key('dash-scroll'),
+          padding: EdgeInsets.zero,
+          children: [
+            _header(context, view, count),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              child: data.when(
+                loading: () => const NyatetSkeletonCard(height: 220),
+                error: (e, _) => NyatetErrorSection(
+                  message: 'Rincian gagal dimuat',
+                  onRetry: () => ref.invalidate(dashboardDataProvider),
+                ),
+                data: (d) => _body(context, view, d),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Rincian per periode'),
+  Widget _header(BuildContext context, PeriodView view, int? count) =>
+      SkyHeader(
+        mascot: false,
+        title: SkyHeader.heading('Rincian'),
         actions: [
           IconButton(
             tooltip: 'Cari',
+            color: Colors.white,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                   builder: (_) => const GlobalSearchScreen()),
             ),
-            icon: const Icon(Icons.search),
+            icon: const Icon(Icons.search_rounded),
           ),
         ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-            child: SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<PeriodView>(
-                key: const Key('dash-segmented'),
-                showSelectedIcon: false,
-                style: SegmentedButton.styleFrom(
-                  minimumSize: const Size(0, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  side: BorderSide(color: NyatetTokens.of(context).controlLine),
-                ),
-                segments: const [
-                  ButtonSegment(value: PeriodView.year, label: Text('Tahun')),
-                  ButtonSegment(value: PeriodView.month, label: Text('Bulan')),
-                  ButtonSegment(value: PeriodView.week, label: Text('Minggu')),
-                  ButtonSegment(value: PeriodView.day, label: Text('Hari')),
-                ],
-                selected: {view},
-                onSelectionChanged: (s) => _go(s.first, _anchor),
-              ),
+        child: Column(
+          children: [
+            TetesSegments<PeriodView>(
+              key: const Key('dash-segmented'),
+              onSky: true,
+              items: const [
+                (PeriodView.year, 'Tahun'),
+                (PeriodView.month, 'Bulan'),
+                (PeriodView.week, 'Minggu'),
+                (PeriodView.day, 'Hari'),
+              ],
+              value: view,
+              onChanged: (v) => _go(v, _anchor),
             ),
-          ),
-          Row(
-            children: [
-              IconButton(
-                tooltip: 'Periode sebelumnya',
-                onPressed: () => _go(view, shiftPeriod(view, _anchor, -1)),
-                icon: const Icon(Icons.chevron_left),
-              ),
-              Expanded(
-                child: Text(
-                  count == null ? title : '$title · $count transaksi',
-                  key: const Key('dash-period'),
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Periode sebelumnya',
+                  color: Colors.white,
+                  onPressed: () => _go(view, shiftPeriod(view, _anchor, -1)),
+                  icon: const Icon(Icons.chevron_left_rounded),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Periode berikutnya',
-                onPressed: () => _go(view, shiftPeriod(view, _anchor, 1)),
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
-          ),
-          Expanded(
-            child: data.when(
-              loading: () => const Padding(
-                padding: EdgeInsets.all(16),
-                child: NyatetSkeletonCard(height: 220),
-              ),
-              error: (e, _) => Padding(
-                padding: const EdgeInsets.all(16),
-                child: NyatetErrorSection(
-                  message: 'Dashboard gagal dimuat',
-                  onRetry: () => ref.invalidate(dashboardDataProvider),
+                Expanded(
+                  child: Column(
+                    children: [
+                      Text(
+                        periodTitle(view, _anchor),
+                        key: const Key('dash-period'),
+                        textAlign: TextAlign.center,
+                        style: TetesStyle.title(22, color: Colors.white),
+                      ),
+                      Text(
+                        count == null ? '' : '$count transaksi',
+                        key: const Key('dash-count'),
+                        style: TetesStyle.body(14, color: TetesStyle.onSky),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              data: (d) => _body(context, view, d),
+                IconButton(
+                  tooltip: 'Periode berikutnya',
+                  color: Colors.white,
+                  onPressed: () => _go(view, shiftPeriod(view, _anchor, 1)),
+                  icon: const Icon(Icons.chevron_right_rounded),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
+          ],
+        ),
+      );
 
   Widget _body(BuildContext context, PeriodView view, DashboardData d) {
     LevelDrillArgs args(String title,
@@ -174,48 +183,90 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           categoryId: categoryId,
           memberEmail: memberEmail,
         );
+    final title = periodTitle(view, _anchor);
 
-    if (view == PeriodView.day && d.txCount == 0) {
-      return NyatetEmptyState(
+    if (view == PeriodView.day && d.txCount == 0 && d.timba.isEmpty) {
+      return Padding(
         key: const Key('dash-day-empty'),
-        title: 'Tidak ada transaksi pada ${periodTitle(view, _anchor)}',
-        actionLabel: 'Pindah periode',
-        action: () => _go(PeriodView.week, _anchor),
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          children: [
+            Text(
+              'Tidak ada transaksi',
+              textAlign: TextAlign.center,
+              style: TetesStyle.title(24),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => _go(PeriodView.week, _anchor),
+              child: const Text('Lihat seminggu'),
+            ),
+          ],
+        ),
       );
     }
 
     final selected =
         _selected ?? defaultBucketIndex(d.buckets, ref.read(nowProvider)());
-    return ListView(
-      key: const Key('dash-scroll'),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DashboardBasketCard(
-          totals: d.totals,
+        DashboardStats(
+          data: d,
           view: view,
           onTile: (title, basket) => _openLevel(args(title, basket: basket)),
+          onTimba: () => showTimbaSource(
+            context,
+            ref,
+            period: title,
+            range: title,
+            moves: d.timba,
+            legacy: d.totals.current.disisihkan,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 24),
         if (view == PeriodView.day)
-          DashboardDayCard(
-            rows: d.dayRows,
-            onAll: () => _openLevel(args(periodTitle(view, _anchor))),
-          )
+          DayTransactions(rows: d.dayRows)
         else
-          DashboardChartCard(
+          DashboardChart(
             view: view,
             buckets: d.buckets,
             selected: selected,
-            periodKey: (view, _anchor),
             onColumn: (i) => _onColumn(view, d.buckets, i),
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 24),
         DashboardGroupSection(
           view: view,
           anchor: _anchor,
           onGroup: _openLevel,
           argsFor: args,
         ),
+      ],
+    );
+  }
+}
+
+/// Daftar transaksi satu hari, urut jam.
+class DayTransactions extends ConsumerWidget {
+  const DayTransactions({super.key, required this.rows});
+
+  final List<Transaction> rows;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final categories = {
+      for (final c in ref.watch(categoriesProvider).value ?? const <Category>[])
+        c.id: c,
+    };
+    final names = ref.watch(memberNamesProvider).value ?? const {};
+    return Column(
+      children: [
+        for (final t in rows)
+          TransactionRow(
+            txn: t,
+            category: categories[t.categoryId],
+            memberName: memberLabel(names, t.memberEmail),
+          ),
       ],
     );
   }

@@ -6,7 +6,7 @@ import 'report_service.dart';
 enum PeriodView { year, month, week, day }
 
 /// Pengelompokan daftar "Lihat per" (D-61).
-enum LihatPer { anggota, kategori, pemasukan, pengeluaran, arusKas }
+enum LihatPer { anggota, kategori, pemasukan }
 
 /// Satu batang chart. `end` eksklusif (awal bucket berikutnya).
 class PeriodBucket {
@@ -227,9 +227,8 @@ class PeriodReport {
     return _reports.rangeRows(policy, r.start, r.end);
   }
 
-  /// Daftar "Lihat per". Anggota/Kategori memeringkat pengeluaran (Terpakai);
-  /// Pemasukan/Pengeluaran = per kategori pada keranjang Masuk/Terpakai;
-  /// Arus kas = empat keranjang sebagai empat baris.
+  /// Daftar "Lihat per". Anggota/Kategori memeringkat uang keluar; Pemasukan
+  /// = per kategori pada keranjang Masuk.
   Future<List<GroupTotal>> groupBy(
     AccessPolicy policy,
     PeriodView view,
@@ -240,40 +239,10 @@ class PeriodReport {
     final rows = await _reports.rangeRows(policy, r.start, r.end);
     Iterable<Transaction> only(Basket b) =>
         rows.where((t) => basketOf(t.type) == b);
-    switch (per) {
-      case LihatPer.anggota:
-        return _reports.groupByMember(only(Basket.terpakai));
-      case LihatPer.kategori:
-      case LihatPer.pengeluaran:
-        return _reports.groupByCategory(only(Basket.terpakai));
-      case LihatPer.pemasukan:
-        return _reports.groupByCategory(only(Basket.masuk));
-      case LihatPer.arusKas:
-        final c = ReportService.summarize(rows);
-        int n(Basket b) => only(b).length;
-        return [
-          GroupTotal(
-              id: 'masuk',
-              label: 'Masuk',
-              total: c.masuk,
-              count: n(Basket.masuk)),
-          GroupTotal(
-              id: 'terpakai',
-              label: 'Terpakai',
-              total: c.terpakai,
-              count: n(Basket.terpakai)),
-          GroupTotal(
-              id: 'disisihkan',
-              label: 'Disisihkan',
-              total: c.disisihkan,
-              count: n(Basket.disisihkan)),
-          GroupTotal(
-            id: 'sisa',
-            label: 'Sisa kas',
-            total: c.sisaKas,
-            count: n(Basket.masuk) + n(Basket.terpakai) + n(Basket.disisihkan),
-          ),
-        ];
-    }
+    return switch (per) {
+      LihatPer.anggota => _reports.groupByMember(only(Basket.terpakai)),
+      LihatPer.kategori => _reports.groupByCategory(only(Basket.terpakai)),
+      LihatPer.pemasukan => _reports.groupByCategory(only(Basket.masuk)),
+    };
   }
 }

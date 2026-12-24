@@ -383,13 +383,8 @@ class AllocationRepository {
     String rhythm = 'monthly',
     double rhythmAmount = 0,
   }) async {
-    final decision = policy.canManageGoals();
-    if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
-    if (targetAmount <= 0) {
-      throw AllocationRuleViolation('Target dana harus lebih dari nol');
-    }
+    _checkGoal(policy, targetAmount);
     final id = const Uuid().v4();
-    final now = DateTime.now().toUtc();
     await _db.transaction(() async {
       await _db.into(_db.goals).insert(
             GoalsCompanion.insert(
@@ -401,20 +396,60 @@ class AllocationRepository {
               rhythm: Value(rhythm),
               rhythmAmount: Value(rhythmAmount),
               status: const Value('active'),
-              updatedAt: now,
+              updatedAt: DateTime.now().toUtc(),
             ),
           );
-      final saved = await (_db.select(_db.goals)..where((g) => g.id.equals(id)))
-          .getSingle();
-      // Master data lewat endpoint `goal.save`, bukan sync.push (D-22).
-      await _db.enqueueSync(
-        tableName: 'goals',
-        rowId: id,
-        action: SyncOp.create,
-        payload: goalToMap(saved),
-      );
+      await _enqueueGoal(id, SyncOp.create);
     });
     return id;
+  }
+
+  /// Ubah tujuan — admin saja. Uang yang sudah terkumpul tidak berubah.
+  Future<void> updateGoal({
+    required AccessPolicy policy,
+    required String id,
+    required String name,
+    required double targetAmount,
+    required double monthlyAllocation,
+    required DateTime? dueDate,
+    required String rhythm,
+    required double rhythmAmount,
+  }) async {
+    _checkGoal(policy, targetAmount);
+    await _db.transaction(() async {
+      await (_db.update(_db.goals)..where((g) => g.id.equals(id))).write(
+        GoalsCompanion(
+          name: Value(name),
+          targetAmount: Value(targetAmount),
+          dueDate: Value(dueDate),
+          monthlyAllocation: Value(monthlyAllocation),
+          rhythm: Value(rhythm),
+          rhythmAmount: Value(rhythmAmount),
+          updatedAt: Value(DateTime.now().toUtc()),
+        ),
+      );
+      await _enqueueGoal(id, SyncOp.update);
+    });
+  }
+
+  void _checkGoal(AccessPolicy policy, double targetAmount) {
+    final decision = policy.canManageGoals();
+    if (!decision.allowed) throw AllocationRuleViolation(decision.reason!);
+    if (targetAmount <= 0) {
+      throw AllocationRuleViolation('Target dana harus lebih dari nol');
+    }
+  }
+
+  /// Master data lewat endpoint `goal.save`, bukan sync.push (D-22).
+  Future<void> _enqueueGoal(String id, String action) async {
+    final saved = await (_db.select(_db.goals)..where((g) => g.id.equals(id)))
+        .getSingle();
+    await _db.enqueueSync(
+      tableName: 'goals',
+      rowId: id,
+      action: action,
+      payload: goalToMap(saved),
+    );
   }
 
   static DateTime _monthFromKey(String key) {

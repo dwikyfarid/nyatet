@@ -2,286 +2,167 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../data/database/app_database.dart';
 import '../../domain/period_report.dart';
 import '../../domain/report_service.dart';
 import '../format.dart';
 import '../providers.dart';
-import '../v2/balance_chart.dart';
-import '../v2/category_icon.dart';
-import '../v2/day_grouped_list.dart';
+import '../v2/keluar_bars.dart';
 import '../v2/period_labels.dart';
 import '../v2/state_views.dart';
-import '../v2/tokens.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/tetes_controls.dart';
+import '../widgets/vessel.dart';
 import 'level_drill_screen.dart';
 
-/// Kartu 4 keranjang 2×2 nominal penuh + baris pembanding eksplisit.
-class DashboardBasketCard extends StatelessWidget {
-  const DashboardBasketCard({
+/// Empat angka periode dan perbandingannya dengan periode sebelumnya.
+class DashboardStats extends StatelessWidget {
+  const DashboardStats({
     super.key,
-    required this.totals,
+    required this.data,
     required this.view,
     required this.onTile,
+    required this.onTimba,
   });
 
-  final PeriodTotals totals;
+  final DashboardData data;
   final PeriodView view;
   final void Function(String title, Basket? basket) onTile;
+  final VoidCallback onTimba;
 
   @override
   Widget build(BuildContext context) {
-    final c = totals.current;
-    final p = totals.previous;
-    final t = NyatetTokens.of(context);
-    Widget tile(String marker, String label, double v, Basket? b) {
-      final negative = v < 0;
-      return Expanded(
-        child: Semantics(
-          button: true,
-          label: '$label ${formatRupiah(v)}',
-          excludeSemantics: true,
-          child: InkWell(
+    final c = data.totals.current;
+    final p = data.totals.previous;
+    Widget tile(String label, double v, Color color, VoidCallback onTap) =>
+        Expanded(
+          child: TetesStat(
             key: Key('dash-tile-$label'),
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => onTile(label, b),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 64),
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: t.divider.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('$marker $label',
-                      style: Theme.of(context).textTheme.bodySmall),
-                  Text(
-                    negative ? '▼ −${formatRupiah(v.abs())}' : formatRupiah(v),
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: negative ? t.redText : null,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            label: label,
+            amount: formatRupiah(v),
+            color: color,
+            onTap: onTap,
           ),
-        ),
-      );
-    }
+        );
 
     String diff(String label, double now, double before) {
       final d = now - before;
-      if (d == 0) return '$label = sama';
-      return '$label ${d > 0 ? '▲' : '▼'} ${formatRupiah(d.abs())}';
+      if (d == 0) return '$label sama';
+      return '$label ${d > 0 ? 'naik' : 'turun'} ${formatRupiah(d.abs())}';
     }
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          spacing: 8,
           children: [
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  tile('▲', 'Masuk', c.masuk, Basket.masuk),
-                  const SizedBox(width: 8),
-                  tile('▼', 'Terpakai', c.terpakai, Basket.terpakai),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  tile('◆', 'Disisihkan', c.disisihkan, Basket.disisihkan),
-                  const SizedBox(width: 8),
-                  tile('=', 'Sisa kas', c.sisaKas, null),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'vs ${periodTitle(view, totals.previousStart)}: '
-              '${diff('Terpakai', c.terpakai, p.terpakai)} · '
-              '${diff('Masuk', c.masuk, p.masuk)}',
-              key: const Key('dash-compare'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            tile('Masuk', c.masuk, VesselTone.krem.soft,
+                () => onTile('Masuk', Basket.masuk)),
+            tile('Keluar', c.terpakai, VesselTone.biru.soft,
+                () => onTile('Keluar', Basket.terpakai)),
           ],
         ),
-      ),
+        const SizedBox(height: 8),
+        Row(
+          spacing: 8,
+          children: [
+            tile('Ditimba', data.ditimba, VesselTone.hijau.soft, onTimba),
+            tile('Sisa kas', data.sisa, VesselTone.toska.soft,
+                () => onTile('Sisa kas', null)),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          'Dibanding ${periodTitle(view, data.totals.previousStart)}: '
+          '${diff('keluar', c.terpakai, p.terpakai)}, '
+          '${diff('masuk', c.masuk, p.masuk)}',
+          key: const Key('dash-compare'),
+          style: TetesStyle.body(14, color: TetesStyle.grey),
+        ),
+      ],
     );
   }
 }
 
-/// Chart balance + legenda mini + baris angka kolom terpilih.
-class DashboardChartCard extends StatelessWidget {
-  const DashboardChartCard({
+/// Batang uang keluar + angka bagian yang terpilih.
+class DashboardChart extends StatelessWidget {
+  const DashboardChart({
     super.key,
     required this.view,
     required this.buckets,
     required this.selected,
-    required this.periodKey,
     required this.onColumn,
   });
 
   final PeriodView view;
   final List<PeriodBucket> buckets;
   final int? selected;
-  final Object periodKey;
   final ValueChanged<int> onColumn;
 
   @override
   Widget build(BuildContext context) {
-    final t = NyatetTokens.of(context);
-    final theme = Theme.of(context);
-    final heading = switch (view) {
-      PeriodView.year => 'Per bulan',
-      PeriodView.month => 'Per minggu',
-      _ => 'Per hari',
-    };
-    Widget legend(Color c, String label) => Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: c,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(width: 4),
-            Text(label, style: theme.textTheme.bodySmall),
-          ],
-        );
-    final row =
-        selected == null ? null : chartLabelRow(view, buckets[selected!]);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 12, 6, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(heading,
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                // Legenda mini 3 item (D-67 butir 5).
-                ExcludeSemantics(
-                  child: Wrap(
-                    spacing: 10,
+    final i = selected;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          switch (view) {
+            PeriodView.year => 'Keluar per bulan',
+            PeriodView.month => 'Keluar per minggu',
+            _ => 'Keluar per hari',
+          },
+          style: TetesStyle.title(20),
+        ),
+        const SizedBox(height: 8),
+        KeluarBars(
+          view: view,
+          buckets: buckets,
+          selected: i,
+          onTap: onColumn,
+        ),
+        if (i != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Material(
+              color: kTetesSoft,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const Key('chart-label-row'),
+                onTap: () => onColumn(i),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                  child: Row(
                     children: [
-                      legend(
-                          ChartTokens.inShadow.withValues(alpha: 0.5), 'Masuk'),
-                      legend(ChartTokens.outShadow.withValues(alpha: 0.5),
-                          'Keluar'),
-                      legend(ChartTokens.balance, 'Balance'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            BalanceChart(
-              bars: [for (final b in buckets) ChartBar.fromBucket(b, view)],
-              selected: selected,
-              periodKey: periodKey,
-              onColumnTap: onColumn,
-            ),
-            if (row != null)
-              Container(
-                margin: const EdgeInsets.only(top: 8),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: t.divider.withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text.rich(
-                  key: const Key('chart-label-row'),
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: row.period,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      TextSpan(
-                          text: '  ${row.values.substring(
-                        0,
-                        row.values.length - row.balance.length,
-                      )}'),
-                      TextSpan(
-                        text: row.balance,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: row.negative ? t.redText : null,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              bucketPeriodLabel(view, buckets[i]),
+                              style: TetesStyle.title(16),
+                            ),
+                            Text(
+                              'Keluar ${formatRupiah(buckets[i].terpakai)}, '
+                              'masuk ${formatRupiah(buckets[i].masuk)}',
+                              style: TetesStyle.body(14),
+                            ),
+                          ],
                         ),
                       ),
+                      const Icon(Icons.chevron_right_rounded),
                     ],
-                  ),
-                  style: const TextStyle(
-                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Tampilan Hari (D-71): tanpa bar, daftar transaksi urut jam.
-class DashboardDayCard extends ConsumerWidget {
-  const DashboardDayCard({super.key, required this.rows, required this.onAll});
-
-  final List<Transaction> rows;
-  final VoidCallback onAll;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final categories = ref.watch(categoriesProvider).maybeWhen(
-          data: (list) => {for (final c in list) c.id: c},
-          orElse: () => const <String, Category>{},
-        );
-    final names = ref.watch(memberNamesProvider).maybeWhen(
-          data: (m) => m,
-          orElse: () => const <String, String>{},
-        );
-    return Card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            key: const Key('dash-day-all'),
-            title: Text('${rows.length} transaksi · urut jam'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: onAll,
-          ),
-          for (final t in rows)
-            TransactionRow(
-              txn: t,
-              category: categories[t.categoryId],
-              memberName: memberLabel(names, t.memberEmail),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
 
-/// `Lihat per` satu dropdown (D-64) + baris grup → Level drill.
+/// Uang keluar per anggota atau gelas, atau asal uang masuk.
 class DashboardGroupSection extends ConsumerWidget {
   const DashboardGroupSection({
     super.key,
@@ -297,101 +178,70 @@ class DashboardGroupSection extends ConsumerWidget {
   final LevelDrillArgs Function(String title,
       {Basket? basket, String? categoryId, String? memberEmail}) argsFor;
 
-  static const _labels = {
-    LihatPer.anggota: 'Anggota',
-    LihatPer.kategori: 'Kategori',
-    LihatPer.pemasukan: 'Pemasukan',
-    LihatPer.pengeluaran: 'Pengeluaran',
-    LihatPer.arusKas: 'Arus kas',
-  };
+  static final List<VesselTone> _memberTones = [
+    Vessel.es.tone,
+    VesselTone.biru,
+    VesselTone.hijau,
+    Vessel.mangkuk.tone,
+    Vessel.tas.tone,
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final per = ref.watch(lihatPerProvider);
     final groups = ref
         .watch(dashboardGroupsProvider((view: view, anchor: anchor, per: per)));
-    final names = ref.watch(memberNamesProvider).maybeWhen(
-          data: (m) => m,
-          orElse: () => const <String, String>{},
-        );
-    final theme = Theme.of(context);
-    final t = NyatetTokens.of(context);
+    final names = ref.watch(memberNamesProvider).value ?? const {};
 
     LevelDrillArgs drill(GroupTotal g, String label) => switch (per) {
           LihatPer.anggota =>
             argsFor(label, basket: Basket.terpakai, memberEmail: g.id),
-          LihatPer.kategori ||
-          LihatPer.pengeluaran =>
+          LihatPer.kategori =>
             argsFor(label, basket: Basket.terpakai, categoryId: g.id),
           LihatPer.pemasukan =>
             argsFor(label, basket: Basket.masuk, categoryId: g.id),
-          LihatPer.arusKas => argsFor(label,
-              basket: switch (g.id) {
-                'masuk' => Basket.masuk,
-                'terpakai' => Basket.terpakai,
-                'disisihkan' => Basket.disisihkan,
-                _ => null,
-              }),
         };
 
-    Widget leading(GroupTotal g, String label) => switch (per) {
-          LihatPer.anggota => ExcludeSemantics(
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: t.divider,
-                child: Text(label.isEmpty ? '?' : label[0].toUpperCase()),
-              ),
-            ),
-          LihatPer.arusKas => SizedBox(
-              width: 32,
-              child: Center(
-                child: Text(switch (g.id) {
-                  'masuk' => '▲',
-                  'terpakai' => '▼',
-                  'disisihkan' => '◆',
-                  _ => '=',
-                }),
-              ),
-            ),
-          _ => CategoryAvatar(
-              name: g.label,
-              type: per == LihatPer.pemasukan
-                  ? TransactionType.inFlow
-                  : TransactionType.outFlow,
-            ),
-        };
+    Widget row(int i, GroupTotal g, double max) {
+      final label =
+          per == LihatPer.anggota ? memberLabel(names, g.id) : g.label;
+      final vessel = switch (per) {
+        LihatPer.anggota => null,
+        LihatPer.kategori => Vessel.forName(g.label),
+        LihatPer.pemasukan => Vessel.lumbung,
+      };
+      return TetesBarRow(
+        key: Key('group-${g.id}'),
+        label: label,
+        amount: g.total,
+        share: max <= 0 ? 0 : g.total / max,
+        vessel: vessel,
+        tone: vessel?.tone ?? _memberTones[i % _memberTones.length],
+        onTap: () => onGroup(drill(g, label)),
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text('Lihat per',
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w700)),
-            ),
-            PopupMenuButton<LihatPer>(
-              key: const Key('lihat-per'),
-              tooltip: 'Pilih Lihat per',
-              initialValue: per,
-              onSelected: (v) => ref.read(lihatPerProvider.notifier).state = v,
-              itemBuilder: (_) => [
-                for (final e in _labels.entries)
-                  PopupMenuItem(value: e.key, child: Text(e.value)),
-              ],
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  border: Border.all(color: t.controlLine),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text('${_labels[per]} ▾'),
-              ),
-            ),
+        Text(
+          switch (per) {
+            LihatPer.anggota => 'Keluar per anggota',
+            LihatPer.kategori => 'Keluar per gelas',
+            LihatPer.pemasukan => 'Masuk dari mana',
+          },
+          style: TetesStyle.title(20),
+        ),
+        const SizedBox(height: 8),
+        TetesSegments<LihatPer>(
+          keyPrefix: 'lihat-per',
+          items: const [
+            (LihatPer.anggota, 'Anggota'),
+            (LihatPer.kategori, 'Gelas'),
+            (LihatPer.pemasukan, 'Masuk'),
           ],
+          value: per,
+          onChanged: (v) => ref.read(lihatPerProvider.notifier).state = v,
         ),
         const SizedBox(height: 8),
         groups.when(
@@ -400,49 +250,20 @@ class DashboardGroupSection extends ConsumerWidget {
             message: 'Rincian gagal dimuat',
             onRetry: () => ref.invalidate(dashboardGroupsProvider),
           ),
-          data: (list) {
-            if (list.isEmpty) {
-              return const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Belum ada transaksi di periode ini'),
+          data: (list) => list.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Belum ada di periode ini',
+                    style: TetesStyle.body(15, color: TetesStyle.grey),
+                  ),
+                )
+              : Column(
+                  children: [
+                    for (final (i, g) in list.indexed)
+                      row(i, g, list.first.total),
+                  ],
                 ),
-              );
-            }
-            final sum = list.fold(0.0, (a, g) => a + g.total);
-            return Card(
-              child: Column(
-                children: [
-                  for (final g in list)
-                    Builder(builder: (context) {
-                      final label = per == LihatPer.anggota
-                          ? memberLabel(names, g.id)
-                          : g.label;
-                      final pct = per == LihatPer.arusKas || sum == 0
-                          ? ''
-                          : ' · ${(g.total / sum * 100).round()}%';
-                      return ListTile(
-                        key: Key('group-${g.id}'),
-                        leading: leading(g, label),
-                        title: Text(label),
-                        subtitle: Text('${g.count} transaksi$pct'),
-                        trailing: Text(
-                          g.total < 0
-                              ? '▼ −${formatRupiah(g.total.abs())}'
-                              : formatRupiah(g.total),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: g.total < 0 ? t.redText : null,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        onTap: () => onGroup(drill(g, label)),
-                      );
-                    }),
-                ],
-              ),
-            );
-          },
         ),
       ],
     );

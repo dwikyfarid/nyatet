@@ -16,6 +16,7 @@ class NumberSourceData {
     required this.count,
     required this.rangeLabel,
     required this.topRows,
+    this.unit = 'transaksi',
     this.onOpenTransactions,
   });
 
@@ -26,6 +27,9 @@ class NumberSourceData {
   /// Label + nominal, mis. ('Masuk', 12500000).
   final List<(String, double)> formulaLines;
   final int count;
+
+  /// Yang dihitung [count].
+  final String unit;
   final String rangeLabel;
 
   /// Pasangan (judul baris, nominal) maksimal 5.
@@ -92,7 +96,7 @@ Future<void> showNumberSourceSheet(
             ),
             const SizedBox(height: 12),
             Text(
-              '${data.count} transaksi · ${data.rangeLabel}',
+              '${data.count} ${data.unit} · ${data.rangeLabel}',
               style: TextStyle(fontSize: 12, color: t.label),
             ),
             const SizedBox(height: 8),
@@ -103,6 +107,7 @@ Future<void> showNumberSourceSheet(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(child: Text(row.$1)),
+                    const SizedBox(width: 8),
                     Text(formatRupiah(row.$2)),
                   ],
                 ),

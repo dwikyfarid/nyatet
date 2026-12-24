@@ -108,3 +108,20 @@ DateTime shiftPeriod(PeriodView view, DateTime anchor, int step) {
     PeriodView.day => null,
   };
 }
+
+/// Nama periode satu bucket: Tahun `Nov 2026`, Bulan `22–28 Nov`,
+/// Minggu `Sab, 28 Nov`.
+String bucketPeriodLabel(PeriodView view, PeriodBucket b) {
+  final s = b.start;
+  final last = DateTime(b.end.year, b.end.month, b.end.day - 1);
+  switch (view) {
+    case PeriodView.year:
+      return '${kBulanPendek[s.month - 1]} ${s.year}';
+    case PeriodView.month:
+      if (last.day == s.day) return '${s.day} ${kBulanPendek[s.month - 1]}';
+      return '${s.day}–${last.day} ${kBulanPendek[s.month - 1]}';
+    case PeriodView.week:
+    case PeriodView.day:
+      return '${kHariPendek[s.weekday - 1]}, ${s.day} ${kBulanPendek[s.month - 1]}';
+  }
+}

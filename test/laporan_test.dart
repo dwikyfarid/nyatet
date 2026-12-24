@@ -38,6 +38,8 @@ void main() {
 
   testWidgets('Laporan: ikon rincian membuka Dashboard periode', (t) async {
     final h = await pumpScreen(t, const LaporanScreen());
+    await t.ensureVisible(find.byKey(const Key('laporan-rincian')));
+    await settleScreen(t, h);
     await t.tap(find.byKey(const Key('laporan-rincian')));
     await settleScreen(t, h);
     expect(find.byType(DashboardScreen), findsOneWidget);

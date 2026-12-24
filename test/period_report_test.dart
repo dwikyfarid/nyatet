@@ -86,20 +86,8 @@ void main() {
       expect(sum(b.map((x) => x.balance)), t.current.sisaKas);
       expect(sum(b.map((x) => x.txCount.toDouble())) > 0, isTrue);
 
-      final out =
-          await report.groupBy(admin, view, anchor, LihatPer.pengeluaran);
       final inn = await report.groupBy(admin, view, anchor, LihatPer.pemasukan);
-      expect(sum(out.map((g) => g.total)), t.current.terpakai);
       expect(sum(inn.map((g) => g.total)), t.current.masuk);
-      final flow = await report.groupBy(admin, view, anchor, LihatPer.arusKas);
-      expect(flow.map((g) => g.label),
-          ['Masuk', 'Terpakai', 'Disisihkan', 'Sisa kas']);
-      expect(flow.map((g) => g.total), [
-        t.current.masuk,
-        t.current.terpakai,
-        t.current.disisihkan,
-        t.current.sisaKas
-      ]);
       final byMember =
           await report.groupBy(admin, view, anchor, LihatPer.anggota);
       final byCat =

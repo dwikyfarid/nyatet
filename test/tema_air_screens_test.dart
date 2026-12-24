@@ -13,9 +13,7 @@ import 'package:nyatet/domain/pocket/pocket_id.dart';
 import 'package:nyatet/domain/pocket/pocket_repository.dart';
 import 'package:nyatet/home_shell.dart';
 import 'package:nyatet/ui/providers.dart';
-import 'package:nyatet/ui/screens/goals_screen.dart';
 import 'package:nyatet/ui/screens/transactions_screen.dart';
-import 'package:nyatet/ui/widgets/wish_jar.dart';
 
 import 'helpers/screen_harness.dart';
 
@@ -78,12 +76,6 @@ Future<void> _pockets(AppDatabase db) async {
 
 void main() {
   setUpScreenHarness();
-
-  testWidgets('Wishlist kosong menjelaskan fungsinya', (t) async {
-    await pumpScreen(t, const GoalsScreen(), seed: false, session: _bapak);
-    expect(find.text('Sumurmu masih kosong'), findsOneWidget);
-    await _snapshot(t, 'wishlist-kosong.png');
-  });
 
   testWidgetsScaled('Transaksi: tab Tuang = riwayat tuang antar-gelas',
       (t, s) async {
@@ -173,28 +165,6 @@ void main() {
       await settleScreen(t, h);
       await _snapshot(t, file);
     }
-    // Detail wishlist: tempayan + kalender timba.
-    await t.tap(find.byType(WishJar).first);
-    await settleScreen(t, h);
-    expect(find.byKey(const Key('wish-calendar')), findsOneWidget);
-    await _snapshot(t, 'wishlist-detail.png');
-    await t.pageBack();
-    await settleScreen(t, h);
-    // Form impian langkah 2: ritme mingguan.
-    await t.tap(find.byTooltip('Tambah impian'));
-    await settleScreen(t, h);
-    await t.enterText(find.byType(TextField).at(0), 'Sepeda');
-    await t.enterText(find.byType(TextField).at(1), '6000000');
-    await t.tap(find.text('Lanjut'));
-    await settleScreen(t, h);
-    await t.tap(find.text('Mingguan'));
-    await t.enterText(find.byKey(const Key('wish-rhythm-amount')), '100000');
-    await settleScreen(t, h);
-    expect(find.byKey(const Key('wish-rhythm-hint')), findsOneWidget);
-    await _snapshot(t, 'wishlist-ritme.png',
-        of: find.byKey(const Key('wish-rhythm')));
-    await t.tapAt(const Offset(180, 40));
-    await settleScreen(t, h);
     await t.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('Beranda')));
     await settleScreen(t, h);

@@ -6,11 +6,14 @@ import '../../data/database/app_database.dart';
 import '../../domain/period_report.dart';
 import '../../domain/report_service.dart';
 import '../../domain/transaction_filters.dart';
+import '../format.dart';
 import '../providers.dart';
-import '../v2/balance_chart.dart' show plainNumber;
 import '../v2/day_grouped_list.dart';
 import '../v2/period_labels.dart';
 import '../v2/state_views.dart';
+import '../v2/tetes_style.dart';
+import '../widgets/tetes_controls.dart';
+import '../widgets/vessel.dart';
 
 /// Periode + filter Level drill sebagai satu nilai tetap (U8). Dashboard
 /// membuatnya dari tile/baris grup; breadcrumb dan `Filter · N` membuat
@@ -99,8 +102,8 @@ class LevelDrillArgs {
       view, range.start, title, basket, categoryId, memberEmail, sort);
 }
 
-/// L17 — Level drill: breadcrumb `2026 › Nov › Mgg 4 · 23–29 Nov`, ringkasan
-/// `N transaksi · ▲ · ▼ · ◆`, `Filter · N` + urut, daftar per hari.
+/// L17 — Level drill gaya Tetes: jejak periode dan ringkasan di kepala,
+/// `Filter · N`, lalu daftar per hari.
 class LevelDrillScreen extends ConsumerStatefulWidget {
   const LevelDrillScreen({super.key, required this.args});
 
@@ -146,19 +149,22 @@ class _LevelDrillScreenState extends ConsumerState<LevelDrillScreen> {
   /// Naik level: filter dibawa, posisi gulir level itu dipulihkan.
   void _goUp(Crumb c) {
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => LevelDrillScreen(
+      tetesRoute<void>(
+        context,
+        LevelDrillScreen(
           args: _args.copyWith(view: c.view, anchor: c.anchor),
         ),
       ),
     );
   }
 
-  Future<void> _openFilter(List<Transaction> periodRows) async {
+  Future<void> _openFilter(
+      BuildContext context, List<Transaction> periodRows) async {
     final next = await showModalBottomSheet<LevelDrillArgs>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (_) => _LevelFilterSheet(
         args: _args,
         memberChoices: (periodRows.map((t) => t.memberEmail).toSet().toList()
@@ -180,164 +186,164 @@ class _LevelDrillScreenState extends ConsumerState<LevelDrillScreen> {
           data: (m) => m,
           orElse: () => const <String, String>{},
         );
-    final crumbs = periodCrumbs(_args.view, _args.anchor);
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      appBar: AppBar(title: Text(_args.title)),
-      body: rows.when(
-        loading: () => const Padding(
-          padding: EdgeInsets.all(16),
-          child: NyatetSkeletonCard(height: 240),
-        ),
-        error: (e, _) => Padding(
-          padding: const EdgeInsets.all(16),
-          child: NyatetErrorSection(
-            message: 'Transaksi gagal dimuat',
-            onRetry: () => ref.invalidate(periodRowsProvider),
-          ),
-        ),
-        data: (all) {
-          final list = _args.apply(all);
-          final sum = ReportService.summarize(list);
-          final summaryParts = [
-            if (_args.memberEmail != null)
-              'Anggota: ${memberLabel(names, _args.memberEmail!)}',
-            if (_args.categoryId != null)
-              'Kategori: ${_args.categoryId!.isEmpty ? 'Tanpa kategori' : categories[_args.categoryId]?.name ?? 'Kategori'}',
-            if (_args.basket != null) _args.basket!.label,
-          ];
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    return TetesPage(
+      body: Builder(
+        builder: (context) => rows.when(
+          loading: () => Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Wrap(
-                  key: const Key('level-breadcrumb'),
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (var i = 0; i < crumbs.length; i++) ...[
-                      if (i > 0)
-                        ExcludeSemantics(
-                          child: Text('›', style: theme.textTheme.bodyMedium),
-                        ),
-                      i == crumbs.length - 1
-                          ? Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 14),
-                              child: Text(
-                                crumbs[i].label,
-                                style: theme.textTheme.bodyMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700),
-                              ),
-                            )
-                          : TextButton(
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(48, 48),
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 8),
-                              ),
-                              onPressed: () => _goUp(crumbs[i]),
-                              child: Text(crumbs[i].label),
-                            ),
-                    ],
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  '${list.length} transaksi · ▲ ${plainNumber(sum.masuk)} · '
-                  '▼ ${plainNumber(sum.terpakai)} · '
-                  '◆ ${plainNumber(sum.disisihkan)}',
-                  key: const Key('level-summary'),
-                  style: theme.textTheme.titleSmall,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Row(
-                  children: [
-                    Semantics(
-                      label: 'Filter, ${_args.filterCount} aktif',
-                      button: true,
-                      excludeSemantics: true,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(48, 48),
-                          backgroundColor: _args.filterCount == 0
-                              ? null
-                              : theme.colorScheme.primaryContainer,
-                        ),
-                        onPressed: () => _openFilter(all),
-                        child: Text(_args.filterCount == 0
-                            ? 'Filter'
-                            : 'Filter · ${_args.filterCount}'),
-                      ),
-                    ),
-                    const Spacer(),
-                    PopupMenuButton<TxSort>(
-                      tooltip: 'Urutkan',
-                      initialValue: _args.sort,
-                      onSelected: (s) => _setArgs(_args.copyWith(sort: s)),
-                      itemBuilder: (_) => [
-                        for (final s in TxSort.values)
-                          PopupMenuItem(value: s, child: Text(s.label)),
-                      ],
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text('${_args.sort.label} ▾'),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (summaryParts.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-                  child: Text(
-                    summaryParts.join(' · '),
-                    key: const Key('level-filter-summary'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall,
-                  ),
-                ),
-              const Divider(height: 1),
-              Expanded(
-                child: list.isEmpty
-                    ? NyatetEmptyState(
-                        title: 'Tidak ada transaksi di '
-                            '${periodTitle(_args.view, _args.anchor)}',
-                        actionLabel:
-                            _args.filterCount > 0 ? 'Hapus filter' : null,
-                        action: _args.filterCount > 0
-                            ? () => _setArgs(_args.copyWith(
-                                  basket: () => null,
-                                  categoryId: () => null,
-                                  memberEmail: () => null,
-                                ))
-                            : null,
-                      )
-                    : DayGroupedList(
-                        key: ValueKey(_args),
-                        controller: _controller,
-                        rows: list,
-                        grouped: _args.sort == TxSort.dateDesc,
-                        categories: categories,
-                        names: names,
-                      ),
+              _header(context, null),
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: NyatetSkeletonCard(height: 240),
               ),
             ],
-          );
-        },
+          ),
+          error: (e, _) => Column(
+            children: [
+              _header(context, null),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: NyatetErrorSection(
+                  message: 'Transaksi gagal dimuat',
+                  onRetry: () => ref.invalidate(periodRowsProvider),
+                ),
+              ),
+            ],
+          ),
+          data: (all) => _content(context, all, categories, names),
+        ),
       ),
+    );
+  }
+
+  Widget _header(BuildContext context, List<Transaction>? list) {
+    final crumbs = periodCrumbs(_args.view, _args.anchor);
+    return SkyHeader(
+      mascot: false,
+      title: SkyHeader.heading(_args.title),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            key: const Key('level-breadcrumb'),
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final (i, c) in crumbs.indexed) ...[
+                if (i > 0)
+                  const Icon(Icons.chevron_right_rounded,
+                      size: 18, color: TetesStyle.onSky),
+                if (i == crumbs.length - 1)
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                    child: Text(
+                      c.label,
+                      style: TetesStyle.title(16, color: Colors.white),
+                    ),
+                  )
+                else
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size(44, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+                    onPressed: () => _goUp(c),
+                    child: Text(c.label),
+                  ),
+              ],
+            ],
+          ),
+          if (list != null)
+            Text(
+              _summary(list),
+              key: const Key('level-summary'),
+              style: TetesStyle.body(15, color: Colors.white),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// `12 transaksi, masuk Rp 5.000, keluar Rp 9.000`; yang nol dilewati.
+  static String _summary(List<Transaction> list) {
+    final sum = ReportService.summarize(list);
+    return [
+      '${list.length} transaksi',
+      for (final (label, v) in [
+        ('masuk', sum.masuk),
+        ('keluar', sum.terpakai),
+        ('ditimba', sum.disisihkan),
+      ])
+        if (v > 0) '$label ${formatRupiah(v)}',
+    ].join(', ');
+  }
+
+  Widget _content(
+    BuildContext context,
+    List<Transaction> all,
+    Map<String, Category> categories,
+    Map<String, String> names,
+  ) {
+    final list = _args.apply(all);
+    final active = _args.filterCount;
+    final summaryParts = [
+      if (_args.memberEmail case final email?) memberLabel(names, email),
+      if (_args.categoryId case final id?)
+        id.isEmpty ? 'Tanpa gelas' : categories[id]?.name ?? 'Gelas',
+      if (_args.basket case final b?) b.label,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _header(context, list),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Row(
+            children: [
+              TetesChip(
+                key: const Key('level-filter'),
+                label: active == 0 ? 'Filter' : 'Filter · $active',
+                selected: active > 0,
+                onTap: () => _openFilter(context, all),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  summaryParts.join(', '),
+                  key: const Key('level-filter-summary'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TetesStyle.body(14, color: TetesStyle.grey),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: list.isEmpty
+              ? NyatetEmptyState(
+                  title: 'Tidak ada transaksi di '
+                      '${periodTitle(_args.view, _args.anchor)}',
+                  actionLabel: active > 0 ? 'Hapus filter' : null,
+                  action: active > 0
+                      ? () => _setArgs(_args.copyWith(
+                            basket: () => null,
+                            categoryId: () => null,
+                            memberEmail: () => null,
+                          ))
+                      : null,
+                )
+              : DayGroupedList(
+                  key: ValueKey(_args),
+                  controller: _controller,
+                  rows: list,
+                  grouped: _args.sort == TxSort.dateDesc,
+                  categories: categories,
+                  names: names,
+                ),
+        ),
+      ],
     );
   }
 }
@@ -358,92 +364,87 @@ class _LevelFilterSheetState extends ConsumerState<_LevelFilterSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final names = ref.watch(memberNamesProvider).maybeWhen(
-          data: (m) => m,
-          orElse: () => const <String, String>{},
-        );
-    final categories = ref.watch(categoriesProvider).maybeWhen(
-          data: (l) => l,
-          orElse: () => const <Category>[],
-        );
+    final names = ref.watch(memberNamesProvider).value ?? const {};
+    final categories = ref.watch(categoriesProvider).value ?? const [];
     final active = _draft.filterCount;
 
-    Widget choice(String label, bool selected, VoidCallback onTap) =>
-        ChoiceChip(
-          label: Text(label),
+    Widget choice(String label, bool selected, LevelDrillArgs Function() next,
+            {Vessel? vessel}) =>
+        TetesChip(
+          label: label,
+          vessel: vessel,
           selected: selected,
-          onSelected: (_) => setState(onTap),
+          onTap: () => setState(() => _draft = next()),
         );
 
     return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    active == 0 ? 'Filter' : 'Filter · $active',
-                    style: theme.textTheme.titleMedium,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text('Filter', style: TetesStyle.title(24)),
+                      ),
+                      IconButton(
+                        tooltip: 'Tutup panel filter',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Tutup panel filter',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+                  TetesChoices('Urutan', [
+                    for (final s in TxSort.values)
+                      choice(s.label, _draft.sort == s,
+                          () => _draft.copyWith(sort: s)),
+                  ]),
+                  TetesChoices('Jenis', [
+                    choice('Semua', _draft.basket == null,
+                        () => _draft.copyWith(basket: () => null)),
+                    for (final b in const [
+                      Basket.masuk,
+                      Basket.terpakai,
+                      Basket.disisihkan,
+                    ])
+                      choice(b.label, _draft.basket == b,
+                          () => _draft.copyWith(basket: () => b)),
+                  ]),
+                  TetesChoices('Gelas', [
+                    choice('Semua', _draft.categoryId == null,
+                        () => _draft.copyWith(categoryId: () => null)),
+                    if (_draft.categoryId == '')
+                      choice('Tanpa gelas', true, () => _draft),
+                    for (final c in categories)
+                      choice(c.name, _draft.categoryId == c.id,
+                          () => _draft.copyWith(categoryId: () => c.id),
+                          vessel: Vessel.forTxn(c.type, c.name)),
+                  ]),
+                  TetesChoices('Siapa', [
+                    choice('Semua', _draft.memberEmail == null,
+                        () => _draft.copyWith(memberEmail: () => null)),
+                    for (final e in widget.memberChoices)
+                      choice(memberLabel(names, e), _draft.memberEmail == e,
+                          () => _draft.copyWith(memberEmail: () => e)),
+                  ]),
+                ],
+              ),
             ),
-            Text('Jenis', style: theme.textTheme.titleSmall),
-            Wrap(
-              spacing: 8,
-              children: [
-                choice('Semua', _draft.basket == null,
-                    () => _draft = _draft.copyWith(basket: () => null)),
-                for (final b in const [
-                  Basket.masuk,
-                  Basket.terpakai,
-                  Basket.disisihkan,
-                ])
-                  choice(b.label, _draft.basket == b,
-                      () => _draft = _draft.copyWith(basket: () => b)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text('Kategori', style: theme.textTheme.titleSmall),
-            Wrap(
-              spacing: 8,
-              children: [
-                choice('Semua', _draft.categoryId == null,
-                    () => _draft = _draft.copyWith(categoryId: () => null)),
-                if (_draft.categoryId == '')
-                  choice('Tanpa kategori', true, () {}),
-                for (final c in categories)
-                  choice(c.name, _draft.categoryId == c.id,
-                      () => _draft = _draft.copyWith(categoryId: () => c.id)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text('Anggota', style: theme.textTheme.titleSmall),
-            Wrap(
-              spacing: 8,
-              children: [
-                choice('Semua', _draft.memberEmail == null,
-                    () => _draft = _draft.copyWith(memberEmail: () => null)),
-                for (final e in widget.memberChoices)
-                  choice(memberLabel(names, e), _draft.memberEmail == e,
-                      () => _draft = _draft.copyWith(memberEmail: () => e)),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Row(
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Row(
+              spacing: 10,
               children: [
                 Expanded(
-                  child: OutlinedButton(
+                  child: FilledButton(
+                    style: tetesPill(kTetesSoft, SkyColors.of(context).deep),
                     onPressed: active == 0
                         ? null
                         : () => setState(() => _draft = _draft.copyWith(
@@ -451,20 +452,21 @@ class _LevelFilterSheetState extends ConsumerState<_LevelFilterSheet> {
                               categoryId: () => null,
                               memberEmail: () => null,
                             )),
-                    child: const Text('Reset semua'),
+                    child: const Text('Reset'),
                   ),
                 ),
-                const SizedBox(width: 12),
                 Expanded(
+                  flex: 2,
                   child: FilledButton(
+                    style: tetesPill(TetesStyle.gold, TetesStyle.ink),
                     onPressed: () => Navigator.of(context).pop(_draft),
-                    child: const Text('Terapkan filter'),
+                    child: const Text('Terapkan'),
                   ),
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
