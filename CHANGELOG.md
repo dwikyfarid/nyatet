@@ -4,6 +4,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## v0.5.3+13 — 2026-12-25
+
+### Untuk pengguna
+- **Baca nota tidak lagi menutup aplikasi.** Sebelumnya Nyatet mati saat membaca foto nota, baik dari kamera maupun galeri.
+
+### Catatan teknis
+- Aturan R8 mempertahankan kelas `ai.onnxruntime.*` yang dicari kode native lewat JNI. CI kini memeriksanya di APK rilis.
+- versionName `0.5.3`, versionCode `13`. Tetap `ONBOARDING=true`.
+
 ## v0.5.2+12 — 2026-12-25
 
 ### Untuk pengguna
