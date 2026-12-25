@@ -24,17 +24,30 @@ String jwt(Map<String, Object> claims) {
 final authBase = Uri.parse('https://auth.example/nyatet/auth');
 
 void main() {
-  test('Google ID token → cookie sesi disimpan → JWT dari /token', () async {
+  http.Response startResponse({String? cookie}) => http.Response(
+      jsonEncode(
+          {'url': 'https://auth.example/init?token=t', 'redirect': true}),
+      200,
+      headers: {if (cookie != null) 'set-cookie': cookie});
+
+  test('HP: URL Google → verifier + cookie tantangan → sesi → JWT', () async {
     final store = MemoryTokenStore();
-    final calls = <http.Request>[];
+    final challenge = MemoryTokenStore();
     final client = MockClient((req) async {
-      calls.add(req);
       if (req.url.path.endsWith('/sign-in/social')) {
         expect(req.headers['origin'], kNativeOrigin);
         expect(jsonDecode(req.body), {
           'provider': 'google',
-          'idToken': {'token': 'GID'},
+          'callbackURL': 'https://x.github.io/nyatet/masuk.html',
         });
+        return startResponse(
+            cookie: '__Secure-neon-auth.session_challange=CH.1; Max-Age=600; '
+                'Path=/; Expires=Fri, 25 Dec 2026 08:00:00 GMT; HttpOnly');
+      }
+      if (req.url.path.endsWith('/get-session')) {
+        expect(req.url.queryParameters[kSessionVerifierParam], 'V1');
+        expect(
+            req.headers['cookie'], '__Secure-neon-auth.session_challange=CH.1');
         return http.Response(
             jsonEncode({
               'user': {'id': 'u1', 'email': 'a@b.c', 'name': 'Ayah'}
@@ -42,12 +55,11 @@ void main() {
             200,
             headers: {
               'set-cookie':
-                  '__Secure-neon-auth.session_token=SESS.abc; Path=/; HttpOnly; Secure',
+                  '__Secure-neon-auth.session_challange=; Max-Age=0,$kSessionCookie=SESS.abc; Path=/; HttpOnly; Secure',
             });
       }
       if (req.url.path.endsWith('/token')) {
-        expect(
-            req.headers['cookie'], '__Secure-neon-auth.session_token=SESS.abc');
+        expect(req.headers['cookie'], '$kSessionCookie=SESS.abc');
         return http.Response(
             jsonEncode({
               'token': jwt({'sub': 'u1', 'exp': 4102444800})
@@ -56,17 +68,44 @@ void main() {
       }
       return http.Response('not found', 404);
     });
-    final auth = NeonAuthClient(authBase: authBase, store: store, http: client);
-    final user = await auth.signInWithGoogle('GID');
+    NeonAuthClient make() => NeonAuthClient(
+        authBase: authBase,
+        store: store,
+        challengeStore: challenge,
+        http: client);
+    final url = await make()
+        .startBrowserSignIn(Uri.parse('https://x.github.io/nyatet/masuk.html'));
+    expect(url.toString(), 'https://auth.example/init?token=t');
+    // Klien baru: app sempat dimatikan selama pengguna di browser.
+    final auth = make();
+    final user = await auth.completeBrowserSignIn('V1');
     expect(user.id, 'u1');
-    expect(user.email, 'a@b.c');
     expect(store.value, 'SESS.abc');
-    expect(await auth.hasSession(), isTrue);
-    final t1 = await auth.accessToken();
-    final t2 = await auth.accessToken();
-    expect(t1, t2);
-    expect(calls.where((c) => c.url.path.endsWith('/token')).length, 1,
-        reason: 'JWT di-cache selama belum hampir kedaluwarsa');
+    expect(challenge.value, isNull);
+    expect(jwtSubject(await auth.accessToken()), 'u1');
+  });
+
+  test('HP: verifier tanpa login yang sedang berjalan ditolak tanpa jaringan',
+      () async {
+    final auth = NeonAuthClient(
+        authBase: authBase,
+        store: MemoryTokenStore(),
+        challengeStore: MemoryTokenStore(),
+        http: MockClient((_) async => fail('tidak boleh ada permintaan')));
+    await expectLater(
+        auth.completeBrowserSignIn('V'), throwsA(isA<AuthRejected>()));
+  });
+
+  test('HP: jawaban tanpa cookie tantangan → AuthRejected', () async {
+    final auth = NeonAuthClient(
+        authBase: authBase,
+        store: MemoryTokenStore(),
+        challengeStore: MemoryTokenStore(),
+        http: MockClient((_) async => startResponse()));
+    await expectLater(
+        auth.startBrowserSignIn(Uri.parse('https://x/')),
+        throwsA(
+            isA<AuthRejected>().having((e) => e.code, 'code', 'NO_CHALLENGE')));
   });
 
   test('JWT hampir kedaluwarsa → minta ulang /token', () async {
@@ -108,8 +147,8 @@ void main() {
         authBase: authBase,
         store: store,
         http: MockClient((_) async => http.Response('{"message":"x"}', 400)));
-    await expectLater(
-        auth.signInWithGoogle('GID'), throwsA(isA<AuthRejected>()));
+    await expectLater(auth.startBrowserSignIn(Uri.parse('https://x/')),
+        throwsA(isA<AuthRejected>()));
     expect(store.value, isNull);
   });
 
@@ -135,7 +174,7 @@ void main() {
     final client = MockClient((req) async {
       expect(req.headers.containsKey('origin'), isFalse);
       expect(req.headers.containsKey('cookie'), isFalse);
-      if (req.url.path.endsWith('/sign-in/social')) {
+      if (req.url.path.endsWith('/get-session')) {
         return http.Response(
             jsonEncode({
               'user': {'id': 'u1', 'email': 'a@b.c', 'name': 'Ayah'}
@@ -153,7 +192,7 @@ void main() {
     });
     final auth = NeonAuthClient(
         authBase: authBase, store: store, http: client, browserCookies: true);
-    final user = await auth.signInWithGoogle('GID');
+    final user = await auth.completeBrowserSignIn('V');
     expect(user.id, 'u1');
     expect(store.value, kBrowserSessionMarker);
     expect(jwtSubject(await auth.accessToken()), 'u1');

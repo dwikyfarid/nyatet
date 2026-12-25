@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Masuk — Nyatet</title><link rel="stylesheet" href="style.css"></head><body>
+<h1 id="judul">Kembali ke Nyatet</h1>
+<p id="isi">Aplikasi Nyatet akan terbuka sendiri. Kalau tidak, ketuk tombol ini.</p>
+<p><a id="buka" href="com.nyatet.nyatet://masuk" style="display:inline-block;background:#1d4ed8;color:#fff;padding:12px 24px;border-radius:999px;text-decoration:none">Buka Nyatet</a></p>
+<script>
+  // Neon Auth hanya boleh redirect ke http/https, jadi halaman ini meneruskan
+  // hasilnya (?neon_auth_session_verifier=...) ke skema app.
+  const target = 'com.nyatet.nyatet://masuk' + location.search;
+  document.getElementById('buka').href = target;
+  if (new URLSearchParams(location.search).has('neon_auth_session_verifier')) {
+    location.href = target;
+  } else {
+    document.getElementById('judul').textContent = 'Belum berhasil masuk';
+    document.getElementById('isi').textContent = 'Kembali ke aplikasi Nyatet, lalu coba lagi.';
+  }
+</script>
+</body></html>

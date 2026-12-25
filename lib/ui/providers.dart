@@ -15,7 +15,7 @@ import '../data/onboarding/neon_onboarding_probe.dart';
 import '../data/onboarding/onboarding_store.dart';
 import '../data/remote/data_api_client.dart';
 import '../data/remote/family_service.dart';
-import '../data/remote/google_id_token.dart';
+import '../data/remote/sign_in_browser.dart';
 import '../data/remote/neon_auth_client.dart';
 import '../data/notification/notification_bridge.dart';
 import '../data/notification/notification_capture.dart';
@@ -1010,9 +1010,9 @@ final dataApiProvider = Provider<DataApiClient>((ref) => DataApiClient(
 final familyServiceProvider =
     Provider<FamilyService>((ref) => FamilyService(ref.watch(dataApiProvider)));
 
-/// ID token Google (google_sign_in); tes menimpanya.
-final googleIdTokenSourceProvider =
-    Provider<GoogleIdTokenSource>((ref) => PluginGoogleIdTokenSource());
+/// Browser untuk halaman masuk Google di HP; tes menimpanya.
+final signInBrowserProvider =
+    Provider<SignInBrowser>((ref) => const PlatformSignInBrowser());
 
 /// Sumber fakta langkah luar onboarding: sesi + keluarga dari Neon, setup
 /// kantong dari DB lokal. Keanggotaan dari server mengisi [sessionProvider].
