@@ -4,6 +4,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## v0.5.2+12 — 2026-12-25
+
+### Untuk pengguna
+- **Masuk dengan Google sudah diperbaiki.** Pesan "Gagal masuk (server 200)" terjadi karena cara masuk yang lama tidak diterima server.
+- Tombol Masuk kini membuka halaman Google di browser, lalu kembali sendiri ke Nyatet. Kalau tidak kembali, ketuk "Buka Nyatet" di halaman itu.
+
+### Catatan teknis
+- Login HP memakai alur redirect Neon Auth lewat `site/masuk.html` dan skema `com.nyatet.nyatet://masuk`. `google_sign_in` dihapus.
+- versionName `0.5.2`, versionCode `12`. Tetap `ONBOARDING=true`.
+
 ## v0.5.1+11 — 2026-12-25
 
 ### Untuk pengguna
