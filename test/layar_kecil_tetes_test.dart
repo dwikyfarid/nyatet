@@ -106,6 +106,22 @@ void main() {
     expect(find.text('Hijau'), findsOneWidget);
   });
 
+  testWidgets('Pengaturan: Catat otomatis hanya di build yang mampu',
+      (t) async {
+    for (final available in [true, false]) {
+      await pumpScreen(t, const SettingsScreen(),
+          seed: false,
+          session: _bapak,
+          onboardingGate: true,
+          overrides: [
+            autoCaptureAvailableProvider.overrideWithValue(available),
+          ],
+          seedExtra: seedTetes());
+      expect(find.text('Catat otomatis'),
+          available ? findsOneWidget : findsNothing);
+    }
+  });
+
   testWidgetsScaled('Undang: buat kode lalu bagikan', (t, s) async {
     final h = await pumpScreen(t, const InviteScreen(),
         textScale: s,

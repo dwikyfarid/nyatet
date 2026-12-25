@@ -4,6 +4,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
+## Belum dirilis
+
+### Untuk pengguna
+- **Bisa dipasang lagi.** Versi 0.5.0 diblokir Google Play Protect karena bisa membaca notifikasi. Bagian itu dilepas dari APK yang diunduh langsung.
+- Catat otomatis dari notifikasi belum tersedia di versi ini, jadi ajakan menyalakannya disembunyikan.
+
+### Catatan teknis
+- Layanan `NotificationCaptureService` kini hanya dideklarasikan di flavor `play`.
+
 ## v0.5.0+10 — 2026-12-25
 
 ### Untuk pengguna

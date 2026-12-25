@@ -68,6 +68,21 @@ jobs:
             echo "multiflavor=false" >> "$GITHUB_ENV"
           fi
 
+      # Play Protect memblokir pemasangan APK di luar Play yang mendeklarasikan
+      # salah satu izin ini. Dicek di APK jadi, supaya izin dari plugin terlihat.
+      - name: APK sideload bebas izin yang diblokir Play Protect
+        if: env.multiflavor == 'true'
+        run: |
+          set -euo pipefail
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$AAPT" dump xmltree --file AndroidManifest.xml \
+            build/app/outputs/flutter-apk/app-sideload-debug.apk > manifest.txt
+          grep -q "com.nyatet.nyatet" manifest.txt
+          if grep -E "BIND_NOTIFICATION_LISTENER_SERVICE|BIND_ACCESSIBILITY_SERVICE|RECEIVE_SMS|READ_SMS" manifest.txt; then
+            echo "::error::APK sideload memuat izin yang diblokir Play Protect."
+            exit 1
+          fi
+
       - name: Unggah APK debug
         uses: actions/upload-artifact@v7
         with:

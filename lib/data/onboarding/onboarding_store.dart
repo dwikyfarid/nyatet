@@ -109,9 +109,12 @@ class LocalOnboardingProbe implements OnboardingProbe {
 /// setiap [load] (supaya izin yang dicabut terdeteksi), tutorial dan
 /// pilihan "Tetap manual" disimpan di SharedPreferences.
 class OnboardingStore {
-  OnboardingStore(this.probe);
+  OnboardingStore(this.probe, {this.captureAvailable = true});
 
   final OnboardingProbe probe;
+
+  /// Lihat [OnboardingStatus.captureAvailable].
+  final bool captureAvailable;
 
   static const tutorialKey = 'onb.done.tutorial';
   static const declinedKey = 'onb.notif.declined';
@@ -129,6 +132,7 @@ class OnboardingStore {
     return OnboardingStatus(
       done: done,
       notificationDeclined: prefs.getBool(declinedKey) ?? false,
+      captureAvailable: captureAvailable,
     );
   }
 

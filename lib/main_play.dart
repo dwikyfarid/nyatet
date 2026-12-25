@@ -10,7 +10,11 @@ import 'main.dart' show bootstrap;
 const bool kUpdateCheckerEnabled = false;
 const String kDistribution = 'play';
 
+/// Pembaca notifikasi dideklarasikan di `android/app/src/play/`.
+const bool kAutoCaptureEnabled = true;
+
 Future<void> main() => bootstrap(
       enableUpdateChecker: kUpdateCheckerEnabled,
       distribution: kDistribution,
+      autoCapture: kAutoCaptureEnabled,
     );
