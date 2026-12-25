@@ -4,14 +4,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/).
 Versi mengikuti `x.y.z+build` di `pubspec.yaml`, dengan `build` = versionCode Android.
 Bagian teratas berkas ini dipakai otomatis sebagai catatan rilis GitHub.
 
-## Belum dirilis
+## v0.5.1+11 — 2026-12-25
 
 ### Untuk pengguna
 - **Bisa dipasang lagi.** Versi 0.5.0 diblokir Google Play Protect karena bisa membaca notifikasi. Bagian itu dilepas dari APK yang diunduh langsung.
 - Catat otomatis dari notifikasi belum tersedia di versi ini, jadi ajakan menyalakannya disembunyikan.
+- Semua tampilan baru dari 0.5.0 ikut di versi ini: Tetes, Jatah hari ini, catat cepat, bentuk gelas, Kamus Tetes, dan dompet Pribadi.
 
 ### Catatan teknis
 - Layanan `NotificationCaptureService` kini hanya dideklarasikan di flavor `play`.
+- versionName `0.5.1`, versionCode `11`. Tetap `ONBOARDING=true`.
 
 ## v0.5.0+10 — 2026-12-25
 
