@@ -216,7 +216,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       label: 'Kamus Tetes',
                       onTap: () => open(const KamusScreen()),
                     ),
-                    if (status != null)
+                    if (status != null && status.captureAvailable)
                       TetesRow(
                         label: 'Catat otomatis',
                         value: autoCaptureOff(status) ? 'Mati' : 'Aktif',

@@ -171,30 +171,34 @@ class _SampleNotification extends StatelessWidget {
 }
 
 /// Kemajuan langkah: satu tetes kecil per langkah, tanpa tulisan.
-class StepDrops extends StatelessWidget {
+class StepDrops extends ConsumerWidget {
   const StepDrops(this.step, {super.key});
 
   final OnboardingStep step;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        container: true,
-        label: 'Langkah ${stepNumber(step)} dari $kStepCount',
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 1; i <= kStepCount; i++)
-              Icon(
-                Icons.water_drop_rounded,
-                size: 18,
-                color: i <= stepNumber(step)
-                    ? TetesStyle.gold
-                    : SkyColors.of(context).back,
-              ),
-            const SizedBox(width: 12),
-          ],
-        ),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final steps =
+        stepsFor(captureAvailable: ref.watch(autoCaptureAvailableProvider));
+    return Semantics(
+      container: true,
+      label: 'Langkah ${steps.indexOf(step) + 1} dari ${steps.length}',
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final s in steps)
+            Icon(
+              Icons.water_drop_rounded,
+              size: 18,
+              color: s.index <= step.index
+                  ? TetesStyle.gold
+                  : SkyColors.of(context).back,
+            ),
+          const SizedBox(width: 12),
+        ],
+      ),
+    );
+  }
 }
 
 /// Layar penuh: Tetes mengapung di langit, judul dan tombol di dalam air.

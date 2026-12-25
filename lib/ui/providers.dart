@@ -190,6 +190,10 @@ final visibleTransactionsProvider = FutureProvider<List<Transaction>>((ref) {
 final notificationBridgeProvider =
     Provider<NotificationBridge>((ref) => const NoNotificationBridge());
 
+/// Apakah build ini bisa membaca notifikasi. `false` di APK sideload dan web:
+/// semua ajakan menyalakan catat otomatis disembunyikan.
+final autoCaptureAvailableProvider = Provider<bool>((ref) => true);
+
 /// Pengubah notifikasi bank/e-wallet menjadi draf (F3).
 final notificationCaptureProvider = Provider<NotificationCapture>(
   (ref) => NotificationCapture(
@@ -1043,8 +1047,10 @@ final onboardingStatusProvider =
 );
 
 class OnboardingController extends AsyncNotifier<OnboardingStatus> {
-  OnboardingStore get _store =>
-      OnboardingStore(ref.read(onboardingProbeProvider));
+  OnboardingStore get _store => OnboardingStore(
+        ref.read(onboardingProbeProvider),
+        captureAvailable: ref.read(autoCaptureAvailableProvider),
+      );
 
   @override
   Future<OnboardingStatus> build() => _store.load();

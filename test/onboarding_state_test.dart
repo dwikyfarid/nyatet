@@ -42,9 +42,20 @@ void main() {
   });
 
   test('nomor langkah', () {
-    expect(stepNumber(OnboardingStep.signIn), 1);
-    expect(stepNumber(OnboardingStep.householdSetup), 3);
-    expect(stepNumber(OnboardingStep.tutorial), 5);
-    expect(kStepCount, 5);
+    expect(stepsFor(captureAvailable: true), OnboardingStep.values);
+    expect(stepsFor(captureAvailable: false), hasLength(4));
+  });
+
+  test('build tanpa pembaca notifikasi: langkah izin dan ajakannya hilang', () {
+    const s = OnboardingStatus(
+      done: {
+        OnboardingStep.signIn,
+        OnboardingStep.family,
+        OnboardingStep.householdSetup,
+      },
+      captureAvailable: false,
+    );
+    expect(nextStep(s), OnboardingStep.tutorial);
+    expect(autoCaptureOff(s), isFalse);
   });
 }

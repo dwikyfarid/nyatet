@@ -148,4 +148,16 @@ void main() {
     await _tap(t, h, find.byKey(const Key('tebak-lagi')));
     expect(find.text('Gaji masuk ke BCA'), findsOneWidget);
   });
+
+  testWidgets('Build tanpa pembaca notifikasi: istilah Draf disembunyikan',
+      (t) async {
+    final h = await pumpScreen(t, const KamusScreen(),
+        seed: false,
+        session: _bapak,
+        overrides: [autoCaptureAvailableProvider.overrideWithValue(false)],
+        seedExtra: seedTetes());
+    await _term(t, h, 'Uang saku');
+    expect(find.text('Buka Pribadi'), findsOneWidget);
+    expect(find.byKey(const Key('kamus-Draf')), findsNothing);
+  });
 }

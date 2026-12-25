@@ -14,13 +14,19 @@ enum OnboardingStep {
   tutorial,
 }
 
-/// Jumlah langkah tol (untuk "Langkah N dari [kStepCount]").
-final int kStepCount = OnboardingStep.values.length;
+/// Langkah yang berlaku. Build tanpa pembaca notifikasi
+/// ([captureAvailable] mati) melewati langkah izinnya.
+List<OnboardingStep> stepsFor({required bool captureAvailable}) => [
+      for (final s in OnboardingStep.values)
+        if (captureAvailable || s != OnboardingStep.notificationAccess) s,
+    ];
 
 /// Status langkah saat ini.
 class OnboardingStatus {
   const OnboardingStatus(
-      {required this.done, this.notificationDeclined = false});
+      {required this.done,
+      this.notificationDeclined = false,
+      this.captureAvailable = true});
 
   /// Langkah yang sudah beres.
   final Set<OnboardingStep> done;
@@ -28,23 +34,27 @@ class OnboardingStatus {
   /// Pengguna memilih "Tetap manual" pada langkah izin notifikasi.
   final bool notificationDeclined;
 
+  /// Apakah build ini bisa membaca notifikasi (tidak di APK sideload dan web).
+  final bool captureAvailable;
+
   @override
   bool operator ==(Object other) =>
       other is OnboardingStatus &&
       other.notificationDeclined == notificationDeclined &&
+      other.captureAvailable == captureAvailable &&
       other.done.length == done.length &&
       other.done.containsAll(done);
 
   @override
-  int get hashCode =>
-      Object.hash(notificationDeclined, Object.hashAllUnordered(done));
+  int get hashCode => Object.hash(
+      notificationDeclined, captureAvailable, Object.hashAllUnordered(done));
 }
 
 /// Langkah pertama yang belum beres, atau `null` bila siap pakai.
 ///
 /// Izin notifikasi dianggap beres bila diberikan atau sengaja ditolak.
 OnboardingStep? nextStep(OnboardingStatus s) {
-  for (final step in OnboardingStep.values) {
+  for (final step in stepsFor(captureAvailable: s.captureAvailable)) {
     if (s.done.contains(step)) continue;
     if (step == OnboardingStep.notificationAccess && s.notificationDeclined) {
       continue;
@@ -54,9 +64,6 @@ OnboardingStep? nextStep(OnboardingStatus s) {
   return null;
 }
 
-/// Whether catat otomatis mati (izin notifikasi tidak menyala).
+/// Whether catat otomatis mati padahal bisa dinyalakan.
 bool autoCaptureOff(OnboardingStatus s) =>
-    !s.done.contains(OnboardingStep.notificationAccess);
-
-/// Nomor langkah 1..[kStepCount] untuk indikator "Langkah N dari M".
-int stepNumber(OnboardingStep s) => s.index + 1;
+    s.captureAvailable && !s.done.contains(OnboardingStep.notificationAccess);

@@ -35,12 +35,13 @@ Future<void> main() => kIsWeb
 Future<void> bootstrap({
   required bool enableUpdateChecker,
   String distribution = 'sideload',
+  bool autoCapture = false,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
   // D-38/REL-04: penanda build supaya QA bisa membuktikan APK mana yang
   // terpasang (logcat: "Nyatet distribution=play").
   debugPrint('Nyatet distribution=$distribution '
-      'updateChecker=$enableUpdateChecker');
+      'updateChecker=$enableUpdateChecker autoCapture=$autoCapture');
   LicenseRegistry.addLicense(() async* {
     for (final font in ['Fredoka', 'Nunito']) {
       yield LicenseEntryWithLineBreaks(
@@ -52,7 +53,8 @@ Future<void> bootstrap({
   final container = ProviderContainer(
     overrides: [
       updateEnabledProvider.overrideWithValue(enableUpdateChecker),
-      if (!kIsWeb)
+      autoCaptureAvailableProvider.overrideWithValue(autoCapture),
+      if (autoCapture)
         notificationBridgeProvider
             .overrideWithValue(const MethodChannelNotificationBridge()),
       householdSetupScreenProvider

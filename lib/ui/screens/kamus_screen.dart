@@ -206,6 +206,12 @@ class KamusScreen extends ConsumerWidget {
     // Dipanaskan supaya tombol "Lihat satu gelas" langsung tahu gelasnya.
     ref.watch(pocketEntriesProvider);
     final deep = SkyColors.of(context).deep;
+    // Draf hanya datang dari pembaca notifikasi.
+    final capture = ref.watch(autoCaptureAvailableProvider);
+    final terms = [
+      for (final t in _terms)
+        if (capture || t.name != 'Draf') t,
+    ];
     return TetesPage(
       body: ListView(
         padding: const EdgeInsets.only(bottom: 28),
@@ -257,7 +263,7 @@ class KamusScreen extends ConsumerWidget {
                 const SizedBox(height: 24),
                 Text('Istilah lain', style: TetesStyle.title(20)),
                 const SizedBox(height: 10),
-                for (var i = 0; i < _terms.length; i += 2)
+                for (var i = 0; i < terms.length; i += 2)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: IntrinsicHeight(
@@ -265,11 +271,12 @@ class KamusScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         spacing: 10,
                         children: [
-                          for (final t in _terms.skip(i).take(2))
+                          for (final t in terms.skip(i).take(2))
                             Expanded(
                               child: _TermTile(t,
                                   onTap: () => _open(context, ref, t)),
                             ),
+                          if (i + 1 == terms.length) const Spacer(),
                         ],
                       ),
                     ),

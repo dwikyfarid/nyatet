@@ -59,3 +59,5 @@ flutter build apk --release --flavor play     -t lib/main_play.dart
 ```
 
 CI dan workflow rilis mendeteksi sendiri apakah gradle punya `productFlavors`; tanpa flavor, satu APK dibangun seperti sebelumnya.
+
+Pembaca notifikasi hanya ada di flavor `play` (`android/app/src/play/AndroidManifest.xml`). Google Play Protect memblokir APK di luar Play yang mendeklarasikan `BIND_NOTIFICATION_LISTENER_SERVICE`, `BIND_ACCESSIBILITY_SERVICE`, `READ_SMS`, atau `RECEIVE_SMS`; CI menolak APK sideload yang memuatnya.
