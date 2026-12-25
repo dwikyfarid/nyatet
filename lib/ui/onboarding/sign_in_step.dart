@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 
+import '../../config/neon_config.dart';
 import '../../data/remote/neon_auth_client.dart';
 import '../../data/remote/platform/browser_nav.dart';
 import '../../domain/onboarding/onboarding_step.dart';
@@ -16,8 +16,6 @@ import 'step_screens.dart';
 /// Pesan gagal masuk, dengan kode singkat supaya penyebabnya bisa dilacak.
 String signInFailureMessage(Object e) => switch (e) {
       http.ClientException() => 'Tidak ada internet. Coba lagi.',
-      GoogleSignInException(:final code) =>
-        'Gagal masuk (Google: ${code.name}). Coba lagi.',
       AuthRejected(:final status, :final code) =>
         'Gagal masuk (server $status${code == null ? '' : ' $code'}). Coba lagi.',
       _ => 'Gagal masuk (${e.runtimeType}). Coba lagi.',
@@ -31,8 +29,30 @@ class SignInStep extends ConsumerStatefulWidget {
   ConsumerState<SignInStep> createState() => _SignInStepState();
 }
 
-class _SignInStepState extends ConsumerState<SignInStep> {
+class _SignInStepState extends ConsumerState<SignInStep>
+    with WidgetsBindingObserver {
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (kIsWeb) return;
+    WidgetsBinding.instance.addObserver(this);
+    // App bisa dimatikan Android selama pengguna di browser, lalu dibuka lagi
+    // oleh halaman balik: hasilnya sudah menunggu saat langkah ini tampil.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _finishIfReturned());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _finishIfReturned();
+  }
 
   /// Web: minta URL masuk ke Neon Auth lalu pindah ke halaman Google.
   /// Setelah kembali, `completeWebSignInIfReturning` menyelesaikan sesi.
@@ -54,25 +74,37 @@ class _SignInStepState extends ConsumerState<SignInStep> {
     }
   }
 
-  Future<void> _signIn() async {
-    final google = ref.read(googleIdTokenSourceProvider);
+  /// HP: buka halaman masuk Google di browser. Hasilnya diambil
+  /// [_finishIfReturned] saat app aktif lagi.
+  Future<void> _signIn() => _run(() async {
+        final url = await ref
+            .read(neonAuthProvider)
+            .startBrowserSignIn(kSignInReturnPage);
+        await ref.read(signInBrowserProvider).open(url);
+      });
+
+  Future<void> _finishIfReturned() async {
+    if (!mounted) return;
     final auth = ref.read(neonAuthProvider);
     final ctrl = ref.read(onboardingStatusProvider.notifier);
+    final verifier = await ref.read(signInBrowserProvider).takeVerifier();
+    if (verifier == null || !mounted) return;
+    await _run(() async {
+      await auth.completeBrowserSignIn(verifier);
+      await ctrl.refresh();
+    });
+  }
+
+  /// Jalankan [action] dengan tombol nonaktif; galat jadi pesan singkat.
+  Future<void> _run(Future<void> Function() action) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
-    String? message;
     try {
-      final token = await google.signIn();
-      if (token == null) return; // Dibatalkan: tanpa pesan.
-      await auth.signInWithGoogle(token);
-      await ctrl.refresh();
+      await action();
     } on Object catch (e) {
-      message = signInFailureMessage(e);
+      messenger.showSnackBar(SnackBar(content: Text(signInFailureMessage(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-    if (message != null) {
-      messenger.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 

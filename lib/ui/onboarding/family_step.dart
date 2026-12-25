@@ -99,7 +99,6 @@ class _FamilyStepState extends ConsumerState<FamilyStep> {
 
   Future<void> _switchAccount() async {
     final ctrl = ref.read(onboardingStatusProvider.notifier);
-    await ref.read(googleIdTokenSourceProvider).signOut();
     await ref.read(neonAuthProvider).signOut();
     // Keanggotaan akun lama tidak boleh dipakai akun berikutnya saat offline.
     await MembershipCache().write(null);

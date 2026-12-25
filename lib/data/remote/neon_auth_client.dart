@@ -17,9 +17,9 @@ abstract interface class SessionTokenStore {
 
 /// [SessionTokenStore] di Android Keystore lewat flutter_secure_storage.
 class SecureSessionTokenStore implements SessionTokenStore {
-  const SecureSessionTokenStore();
+  const SecureSessionTokenStore({String key = 'neon.session'}) : _key = key;
 
-  static const _key = 'neon.session';
+  final String _key;
   static const _storage = FlutterSecureStorage();
 
   @override
@@ -45,7 +45,7 @@ class AuthExpired implements Exception {
   const AuthExpired();
 }
 
-/// Server menolak login (mis. ID token tidak cocok dengan client ID).
+/// Server menolak login atau menjawab tanpa sesi.
 class AuthRejected implements Exception {
   const AuthRejected(this.status, this.body);
   final int status;
@@ -92,19 +92,20 @@ Map<String, dynamic>? _claims(String jwt) {
   }
 }
 
-/// Parameter URL balik dari Google di alur redirect web Neon Auth.
+/// Parameter URL balik dari Google di alur redirect Neon Auth.
 const kSessionVerifierParam = 'neon_auth_session_verifier';
 
 /// Penanda sesi tersimpan di versi web: token aslinya ada di cookie browser.
 const kBrowserSessionMarker = 'browser-cookie';
 
-/// Klien Neon Auth: tukar ID token Google dengan sesi, lalu minta JWT pendek
+/// Klien Neon Auth: masuk Google lewat browser, lalu minta JWT pendek
 /// (±15 mnt) untuk Data API. Di app native token sesi disimpan app; di web
 /// ([browserCookies]) sesi berupa cookie yang dikelola browser.
 class NeonAuthClient {
   NeonAuthClient({
     required this.authBase,
     required this.store,
+    this.challengeStore = const SecureSessionTokenStore(key: 'neon.challenge'),
     http.Client? http,
     DateTime Function()? clock,
     bool? browserCookies,
@@ -125,6 +126,10 @@ class NeonAuthClient {
 
   final Uri authBase;
   final SessionTokenStore store;
+
+  /// Cookie tantangan login yang sedang berjalan (hanya app native). Disimpan
+  /// karena Android bisa mematikan app selama pengguna ada di browser.
+  final SessionTokenStore challengeStore;
   final http.Client _http;
   final DateTime Function() _clock;
 
@@ -133,40 +138,16 @@ class NeonAuthClient {
 
   Uri _u(String path) => authBase.replace(path: '${authBase.path}/$path');
 
-  /// Masuk dengan ID token Google (dari google_sign_in).
-  Future<AuthUser> signInWithGoogle(String idToken) async {
-    final res = await withTimeout(_http.post(
-      _u('sign-in/social'),
-      headers: {'content-type': 'application/json', ..._nativeHeaders(null)},
-      body: jsonEncode({
-        'provider': 'google',
-        'idToken': {'token': idToken},
-      }),
-    ));
-    final session = browserCookies
-        ? (res.statusCode == 200 ? kBrowserSessionMarker : null)
-        : _sessionFromSetCookie(res.headers['set-cookie']);
-    if (res.statusCode != 200 || session == null) {
-      throw AuthRejected(res.statusCode, res.body);
-    }
-    await store.write(session);
-    _jwt = null;
-    final user = (jsonDecode(res.body) as Map<String, dynamic>)['user']
-        as Map<String, dynamic>;
-    return AuthUser(
-      id: user['id'] as String,
-      email: (user['email'] as String?) ?? '',
-      name: (user['name'] as String?) ?? '',
-    );
-  }
-
-  /// Web langkah 1: minta URL masuk Google (alur redirect Neon Auth).
-  /// Browser lalu dibawa ke URL itu dan kembali ke [callbackUrl] dengan
-  /// parameter [kSessionVerifierParam].
+  /// Langkah 1: minta URL masuk Google (alur redirect Neon Auth). Browser
+  /// dibawa ke URL itu lalu kembali ke [callbackUrl] dengan parameter
+  /// [kSessionVerifierParam].
+  ///
+  /// ID token dari HP tidak bisa dipakai: Neon Auth mengabaikannya dan selalu
+  /// menjawab 200 berisi URL redirect, tanpa sesi.
   Future<Uri> startBrowserSignIn(Uri callbackUrl) async {
     final res = await withTimeout(_http.post(
       _u('sign-in/social'),
-      headers: const {'content-type': 'application/json'},
+      headers: {'content-type': 'application/json', ..._nativeHeaders(null)},
       body: jsonEncode({
         'provider': 'google',
         'callbackURL': callbackUrl.toString(),
@@ -176,20 +157,42 @@ class NeonAuthClient {
         ? (jsonDecode(res.body) as Map<String, dynamic>)['url']
         : null;
     if (url is! String) throw AuthRejected(res.statusCode, res.body);
+    if (!browserCookies) {
+      final challenge = _challengeFromSetCookie(res.headers['set-cookie']);
+      if (challenge == null) {
+        throw AuthRejected(res.statusCode, '{"code":"NO_CHALLENGE"}');
+      }
+      await challengeStore.write(challenge);
+    }
     return Uri.parse(url);
   }
 
-  /// Web langkah 2: setelah kembali dari Google, tukar verifier dengan sesi
-  /// (cookie dipasang browser untuk domain Neon Auth).
+  /// Langkah 2: setelah kembali dari Google, tukar verifier dengan sesi. Di
+  /// web cookie dipasang browser; di HP cookie tantangan dari langkah 1 wajib
+  /// ikut, sehingga verifier milik orang lain tidak bisa dipakai.
   Future<AuthUser> completeBrowserSignIn(String verifier) async {
-    final res = await withTimeout(_http.get(_u('get-session')
-        .replace(queryParameters: {kSessionVerifierParam: verifier})));
+    final challenge = browserCookies ? null : await challengeStore.read();
+    if (!browserCookies && challenge == null) {
+      throw const AuthRejected(0, '{"code":"NO_CHALLENGE"}');
+    }
+    final res = await withTimeout(_http.get(
+      _u('get-session')
+          .replace(queryParameters: {kSessionVerifierParam: verifier}),
+      headers: {
+        ..._nativeHeaders(null),
+        if (challenge != null) 'cookie': challenge,
+      },
+    ));
     final body = res.statusCode == 200 ? jsonDecode(res.body) : null;
     final user = body is Map<String, dynamic> ? body['user'] : null;
-    if (user is! Map<String, dynamic>) {
+    final session = browserCookies
+        ? kBrowserSessionMarker
+        : _sessionFromSetCookie(res.headers['set-cookie']);
+    if (user is! Map<String, dynamic> || session == null) {
       throw AuthRejected(res.statusCode, res.body);
     }
-    await store.write(kBrowserSessionMarker);
+    await store.write(session);
+    if (!browserCookies) await challengeStore.clear();
     _jwt = null;
     return AuthUser(
       id: user['id'] as String,
@@ -251,5 +254,15 @@ class NeonAuthClient {
     final m =
         RegExp('${RegExp.escape(kSessionCookie)}=([^;,]+)').firstMatch(header);
     return m?.group(1);
+  }
+
+  /// Cookie tantangan sebagai `nama=nilai`. Neon menulis namanya dengan dua
+  /// ejaan (`session_challenge` dan `session_challange`).
+  static String? _challengeFromSetCookie(String? header) {
+    if (header == null) return null;
+    final all = RegExp(r'([^=;,\s]+\.session_chall[ea]nge)=([^;,\s]+)')
+        .allMatches(header)
+        .map((m) => '${m.group(1)}=${m.group(2)}');
+    return all.isEmpty ? null : all.join('; ');
   }
 }

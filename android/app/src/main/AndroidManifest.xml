@@ -28,6 +28,21 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Login Google selesai di browser: site/masuk.html membuka
+             com.nyatet.nyatet://masuk?neon_auth_session_verifier=... -->
+        <activity
+            android:name=".SignInReturnActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="com.nyatet.nyatet" android:host="masuk"/>
+            </intent-filter>
+        </activity>
         <!-- F3: pembaca notifikasi hanya dideklarasikan di flavor `play`
              (src/play/AndroidManifest.xml). Google Play Protect memblokir APK di
              luar Play yang mendeklarasikannya. -->
@@ -52,6 +67,10 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Halaman masuk Google dibuka di Custom Tab. -->
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService"/>
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
